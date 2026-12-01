@@ -17,9 +17,36 @@ export const CONFIG = {
   // Нормализация спрайтов: footX/footY — точка опоры (доли текстуры),
   // scale — масштаб текстуры в мире при ряде 1.0, facing — куда смотрит арт (1 вправо, -1 влево).
   sprites: {
-    haldor: { footX: 0.486, footY: 0.986, scale: 0.40, facing: 1 },
-    aren:   { footX: 0.467, footY: 0.992, scale: 0.36, facing: 1 },
-    naia:   { footX: 0.460, footY: 0.992, scale: 0.37, facing: 1 },
+  // bodyTexture — тело без оружия (откат: поставить исходную текстуру и weapon: null).
+  // weapon — cutout-слой: grip — точка хвата в пикселях холста героя (туда встаёт pivot),
+  // pivot — ось вращения в долях текстуры оружия, tip — навершие в пикселях текстуры оружия
+  // (отсюда стартуют снаряды и свечение), angle — градусы (плюс = вперёд), scale — относительно
+  // масштаба героя, depth — front | back. follow — запаздывание за телом (пружина) и покачивание.
+    haldor: {
+      footX: 0.486, footY: 0.986, scale: 0.40, facing: 1, bodyTexture: 'haldor_body',
+      weapon: {
+        texture: 'shield', grip: { x: 331, y: 338 }, pivot: { x: 0.514, y: 0.495 }, tip: { x: 73, y: 108 },
+        angle: 0, scale: 1, depth: 'front',
+        follow: { stiffness: 650, damping: 0.6, maxLagPx: 5, swayDeg: 1.2, swayMs: 2300 },
+      },
+    },
+    aren: {
+      footX: 0.467, footY: 0.992, scale: 0.36, facing: 1,
+      // Точка крепления оружия лидера; текстура потом берётся из экипировки (staff_wind и т.д.)
+      weapon: {
+        texture: 'staff_wood', grip: { x: 30, y: 326 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
+        angle: -8, scale: 0.62, depth: 'front',
+        follow: { stiffness: 600, damping: 0.55, maxLagPx: 6, swayDeg: 2, swayMs: 2000 },
+      },
+    },
+    naia: {
+      footX: 0.460, footY: 0.992, scale: 0.37, facing: 1, bodyTexture: 'naia_body',
+      weapon: {
+        texture: 'naia_staff', grip: { x: 296, y: 273 }, pivot: { x: 0.345, y: 0.477 }, tip: { x: 88, y: 79 },
+        angle: 0, scale: 1, depth: 'front',
+        follow: { stiffness: 600, damping: 0.55, maxLagPx: 6, swayDeg: 2, swayMs: 2200 },
+      },
+    },
     mira:   { footX: 0.454, footY: 0.992, scale: 0.36, facing: 1 },
     slime:  { footX: 0.491, footY: 0.986, scale: 0.185, facing: 1 },
   },

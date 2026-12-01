@@ -98,6 +98,8 @@ export function dust(u, n = 3) {
 
 // Точки на теле юнита в мире.
 export function handPoint(u) {
+  const tip = u.tipWorld;
+  if (tip) return tip; // снаряды и свечение — из навершия оружия
   const c = A().cast;
   return { x: u.x + u.act.x + u.facingDir * u.height * c.handX, y: u.y + u.act.oy - u.height * c.handY };
 }
@@ -313,9 +315,10 @@ export async function hit(u, { from = null, crit = false } = {}) {
   stopLayer(u, r);
   hitStop([u, from], c.hitStopMs);
   // Один белый тон (не мигание)
-  s.tweens.killTweensOf(u.white);
-  u.white.setAlpha(c.whiteAlpha);
-  s.tweens.add({ targets: u.white, alpha: 0, duration: c.whiteMs, ease: 'Quad.Out' });
+  const whites = u.whiteParts;
+  whites.forEach((w) => s.tweens.killTweensOf(w));
+  whites.forEach((w) => w.setAlpha(c.whiteAlpha));
+  s.tweens.add({ targets: whites, alpha: 0, duration: c.whiteMs, ease: 'Quad.Out' });
   const dir = from ? (Math.sign(u.x - from.x) || -u.facingDir) : -u.facingDir;
   const k = crit ? c.critMul : 1;
   await wait(u, c.hitStopMs);
@@ -332,12 +335,12 @@ export async function knockout(u) {
   u.actToken++; u.hitToken++;
   stopLayer(u, u.act); stopLayer(u, u.react);
   setIdle(u, 'none', 300);
-  u.body.setTint(c.tint);
+  u.bodyParts.forEach((b) => b.setTint(c.tint));
   await Promise.all([
     tw(u, { targets: u.act, x: 0, oy: 0, sy: c.sy, sx: c.sx, rot: c.leanDeg * DEG, duration: c.ms, ease: 'Cubic.Out' }),
     tw(u, { targets: u.react, x: 0, sx: 1, sy: 1, duration: c.ms * 0.5, ease: 'Sine.Out' }),
-    tw(u, { targets: u.body, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
-    tw(u, { targets: u.haze, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
+    tw(u, { targets: u.bodyParts, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
+    tw(u, { targets: u.hazeParts, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u, shadowMul: c.shadow, duration: c.ms, ease: 'Sine.Out' }),
   ]);
 }
@@ -346,12 +349,12 @@ export async function knockout(u) {
 export async function revive(u) {
   u.alive = true;
   u.hp = u.maxHp;
-  u.body.clearTint();
+  u.bodyParts.forEach((b) => b.clearTint());
   setIdle(u, u.defaultIdle, 400);
   await Promise.all([
     tw(u, { targets: u.act, sy: 1, sx: 1, rot: 0, duration: 360, ease: 'Back.Out' }),
-    tw(u, { targets: u.body, alpha: 1, duration: 300 }),
-    tw(u, { targets: u.haze, alpha: u.row.haze, duration: 300 }),
+    tw(u, { targets: u.bodyParts, alpha: 1, duration: 300 }),
+    tw(u, { targets: u.hazeParts, alpha: u.row.haze, duration: 300 }),
     tw(u, { targets: u, shadowMul: 1, duration: 300 }),
   ]);
 }

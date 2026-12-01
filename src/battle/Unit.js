@@ -37,14 +37,28 @@ export class Unit {
     this.idleClock = Math.random() * 1000;
 
     this.root = scene.add.container(place.x, place.y);
-    this.body = scene.add.image(0, 0, def.texture);
-    this.haze = scene.add.image(0, 0, def.texture).setTintFill(CONFIG.colors.haze);
-    this.white = scene.add.image(0, 0, def.texture).setTintFill(0xffffff).setAlpha(0);
+    const bodyTex = this.sp.bodyTexture ?? def.texture;
+    this.body = scene.add.image(0, 0, bodyTex);
+    this.haze = scene.add.image(0, 0, bodyTex).setTintFill(CONFIG.colors.haze);
+    this.white = scene.add.image(0, 0, bodyTex).setTintFill(0xffffff).setAlpha(0);
     if (this.baseTint) this.body.setTint(this.baseTint);
     const w = this.body.width * this.sp.scale * (side === 'enemy' ? 0.9 : 0.7);
     this.shadow = scene.add.ellipse(0, 0, w, w * 0.24, CONFIG.colors.shadow, 1);
-    this.fx = scene.add.container(0, 0); // место под оружие, ауру, свечение
-    this.root.add([this.shadow, this.body, this.haze, this.white, this.fx]);
+    this.fx = scene.add.container(0, 0); // аура, свечение
+    // Слой оружия (cutout-риг): картинка + дымка + белый тон, спереди или сзади тела
+    this.wpn = { x: 0, y: 0, rot: 0, s: 1 };   // поза оружия от действий (px мира, радианы)
+    this.wSpring = null;                         // состояние пружины follow-through
+    this.weapon = null;
+    const wcfg = this.sp.weapon;
+    if (wcfg) {
+      this.weapon = scene.add.image(0, 0, wcfg.texture);
+      this.wHaze = scene.add.image(0, 0, wcfg.texture).setTintFill(CONFIG.colors.haze);
+      this.wWhite = scene.add.image(0, 0, wcfg.texture).setTintFill(0xffffff).setAlpha(0);
+    }
+    const wl = this.weapon ? [this.weapon, this.wHaze, this.wWhite] : [];
+    const back = wcfg?.depth === 'back';
+    this.root.add([this.shadow, ...(back ? wl : []), this.body, this.haze, this.white, ...(back ? [] : wl), this.fx]);
+    this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
     this.barW = side === 'enemy' ? 64 : 86;
 
@@ -60,13 +74,23 @@ export class Unit {
   }
 
   get layers() { return [this.body, this.haze, this.white]; }
+  get weaponLayers() { return this.weapon ? [this.weapon, this.wHaze, this.wWhite] : []; }
+  // Всё, что тускнеет/белеет вместе с телом
+  get bodyParts() { return this.weapon ? [this.body, this.weapon] : [this.body]; }
+  get hazeParts() { return this.weapon ? [this.haze, this.wHaze] : [this.haze]; }
+  get whiteParts() { return this.weapon ? [this.white, this.wWhite] : [this.white]; }
+
+  // Сменить текстуру оружия (экипировка: staff_wood → staff_wind и т.д.)
+  setWeaponTexture(key) {
+    for (const im of this.weaponLayers) im.setTexture(key);
+  }
 
   // place: { x, y, row } — row из groundFor().rows
   setPlace(place) {
     this.x = place.x;
     this.y = place.y;
     this.row = place.row;
-    if (this.alive) this.haze.setAlpha(this.row.haze);
+    if (this.alive) this.hazeParts.forEach((h) => h.setAlpha(this.row.haze));
   }
 
   get facingDir() { return this.side === 'hero' ? 1 : -1; } // куда должен смотреть в мире
@@ -133,11 +157,62 @@ export class Unit {
       im.setScale(this.sp.scale * sx, this.sp.scale * sy);
       im.rotation = rot * this.sp.facing;
     }
+    if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
     // Тень меньше и бледнее с высотой
     const lift = Phaser.Math.Clamp(-oy / 50, 0, 1);
     this.shadow.setScale(1 - lift * 0.4);
     this.shadow.setAlpha(0.38 * (1 - lift * 0.55) * io.shadow * this.shadowMul);
     this.drawHp(oy, sy);
+  }
+
+  // Оружие: точка хвата следует за телом (поворот, сжатие), угол и сдвиг догоняют пружиной.
+  syncWeapon(dt, by, sx, sy, rot) {
+    const w = this.sp.weapon, f = w.follow, sp = this.sp, b = this.body;
+    const DEG = Math.PI / 180;
+    const br = rot * sp.facing;                       // поворот тела в локальных координатах
+    // Хват в локальных координатах тела (до поворота)
+    const lx = (w.grip.x - sp.footX * b.width) * sp.scale * sx;
+    const ly = (w.grip.y - sp.footY * b.height) * sp.scale * sy;
+    const c = Math.cos(br), s = Math.sin(br);
+    const tx = lx * c - ly * s;
+    const ty = lx * s + ly * c + by;
+    const sway = f.swayDeg * DEG * Math.sin((this.idleClock / f.swayMs) * Math.PI * 2 + this.wPhase);
+    const trot = br + (w.angle * DEG + this.wpn.rot + sway) * sp.facing;
+    // Пружина (полунеявный Эйлер), dt в секундах
+    const st = this.wSpring ??= { x: tx, y: ty, r: trot, vx: 0, vy: 0, vr: 0 };
+    const h = Math.min(0.05, (dt * this.scene.tweens.timeScale) / 1000);
+    if (this.freezeMs <= 0 && h > 0) {
+      const k = f.stiffness, d = 2 * f.damping * Math.sqrt(k);
+      st.vx += (k * (tx - st.x) - d * st.vx) * h; st.x += st.vx * h;
+      st.vy += (k * (ty - st.y) - d * st.vy) * h; st.y += st.vy * h;
+      st.vr += (k * (trot - st.r) - d * st.vr) * h; st.r += st.vr * h;
+      // Сдвиг отстаёт не больше maxLagPx, чтобы оружие не уходило из руки
+      const m = f.maxLagPx / Math.max(0.01, sp.scale);
+      st.x = Phaser.Math.Clamp(st.x, tx - m, tx + m);
+      st.y = Phaser.Math.Clamp(st.y, ty - m, ty + m);
+    }
+    const rs = this.rowScale;
+    const px = st.x + (this.wpn.x * sp.facing) / rs;
+    const py = st.y + this.wpn.y / rs;
+    const scl = w.scale * sp.scale * this.wpn.s;
+    for (const im of this.weaponLayers) {
+      im.setOrigin(w.pivot.x, w.pivot.y).setPosition(px, py).setScale(scl).setRotation(st.r);
+    }
+  }
+
+  // Точка в пикселях текстуры объекта → мир
+  worldOf(img, x, y) {
+    const p = img.getWorldTransformMatrix().transformPoint(x - img.displayOriginX, y - img.displayOriginY);
+    return { x: p.x, y: p.y };
+  }
+  // Навершие оружия (снаряды и свечение стартуют отсюда); без оружия — null
+  get tipWorld() {
+    const w = this.sp.weapon;
+    return this.weapon && w.tip ? this.worldOf(this.weapon, w.tip.x, w.tip.y) : null;
+  }
+  get gripWorld() {
+    const w = this.sp.weapon;
+    return this.weapon ? this.worldOf(this.body, w.grip.x, w.grip.y) : null;
   }
 
   drawHp(oy, sy) {

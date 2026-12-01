@@ -45,6 +45,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
       { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Босса пока нет — заглушка: увеличенный слайм' },
+      { id: 'weapon', label: 'оружие', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon ? `sprites.${u.def.texture}.weapon` : null), run: async () => {}, title: 'Ползунки рига оружия выбранного героя' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
     this.currentAction = null;
@@ -234,6 +235,10 @@ export class LabScene extends Phaser.Scene {
       // Зона касания героя 1.5× (под щит-угрозу)
       if (u.side === 'hero') g.lineStyle(1, 0xd8f3a0, 0.5).strokeRect(b.centerX - b.width * 0.75, b.centerY - b.height * 0.75, b.width * 1.5, b.height * 1.5);
       g.lineStyle(2, 0xff5a3c, 1).lineBetween(u.x - 8, u.y, u.x + 8, u.y).lineBetween(u.x, u.y - 8, u.x, u.y + 8);
+      // Риг оружия: grip (голубой) и tip (розовый)
+      const gp = u.gripWorld, tp = u.tipWorld;
+      if (gp) g.fillStyle(0x6fd3ff, 1).fillCircle(gp.x, gp.y, 5);
+      if (tp) g.fillStyle(0xff6fd8, 1).fillCircle(tp.x, tp.y, 5);
     }
   }
 }
