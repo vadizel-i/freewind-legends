@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import * as anim from './anim.js';
+import * as fx from './fx.js';
 
 // Персонаж = Container (тень, тело, дымка дальнего ряда, белый тон, слой fx).
 // Контейнер стоит в точке опоры (ноги), масштаб = ряд, зеркало по facing.
@@ -104,8 +105,7 @@ export class Unit {
   damage(amount, { crit = false, from = null } = {}) {
     if (!this.alive) return;
     this.hp = Math.max(0, this.hp - amount);
-    this.scene.floatText(this.x, this.y - this.height - 8, `${Math.round(amount)}`,
-      crit ? '#ffe9a6' : (this.side === 'hero' ? '#ffd2b8' : '#fff6dc'), crit ? 34 : 24);
+    fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `${Math.round(amount)}`, crit ? 'crit' : 'dmg');
     if (this.hp <= 0) { anim.hitStop([this, from], CONFIG.anim.hit.hitStopMs); this.die(); return; }
     anim.hit(this, { from, crit });
   }
@@ -115,7 +115,7 @@ export class Unit {
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + amount);
     const got = this.hp - before;
-    if (got > 0) this.scene.floatText(this.x, this.y - this.height - 8, `+${Math.round(got)}`, '#d8f3a0', 26);
+    if (got > 0) fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `+${Math.round(got)}`, 'heal');
     return got;
   }
 

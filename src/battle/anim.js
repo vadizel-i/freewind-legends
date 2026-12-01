@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as fx from './fx.js';
 
 // Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
 // Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
@@ -58,20 +59,13 @@ export function hitStop(units, ms) {
   list[0].scene.time.delayedCall(ms, () => paused.forEach((t) => t.isPaused() && t.resume()));
 }
 
-// Частицы с общим потолком на сцену.
-function canSpawn(scene) {
-  scene.__particles = scene.__particles ?? 0;
-  return scene.__particles < CONFIG.fx.maxParticles;
-}
-function particle(scene, x, y, r, color, alpha, depth, tween) {
-  if (!canSpawn(scene)) return null;
-  scene.__particles++;
-  const p = scene.add.circle(x, y, r, color, alpha).setDepth(depth);
-  scene.tweens.add({
-    ease: 'Quad.Out', ...tween, targets: p,
-    onComplete: () => { p.destroy(); scene.__particles--; },
-  });
-  return p;
+// Частицы с общим потолком на сцену (мягкое свечение; add=false — обычный режим, для пыли).
+const canSpawn = fx.canSpawn;
+function particle(scene, x, y, r, color, alpha, depth, tween, add = true) {
+  const size = r * 2.6;
+  const base = size / 64;
+  const t = typeof tween.scale === 'number' ? { ...tween, scale: base * tween.scale } : tween;
+  return fx.puff(scene, 'fx_glow', x, y, { size, tint: color, alpha, depth, add }, t);
 }
 
 // Частица любой формы (make создаёт объект), с тем же потолком.
@@ -90,9 +84,9 @@ export function dust(u, n = 3) {
   const s = u.scene;
   for (let i = 0; i < n; i++) {
     const back = -u.facingDir * Phaser.Math.Between(4, 22) * u.rowScale;
-    particle(s, u.x + back, u.y - 2, Phaser.Math.Between(4, 7) * u.rowScale, 0xd8bf94, 0.55, u.y - 1, {
+    particle(s, u.x + back, u.y - 2, Phaser.Math.Between(5, 9) * u.rowScale, 0xd8bf94, 0.6, u.y - 1, {
       x: u.x + back * 2, y: u.y - Phaser.Math.Between(8, 18), scale: 1.8, alpha: 0, duration: Phaser.Math.Between(360, 520),
-    });
+    }, false);
   }
 }
 
@@ -252,32 +246,48 @@ export async function cast(u, { target, point, kind = 'water', onImpact, scale =
   const impact = once(onImpact);
   const pr = A().projectiles[kind];
   const hp = handPoint(u);
-  const glow = s.add.circle(hp.x, hp.y - c.rise, c.glowRadius * scale, pr.color, 0).setDepth(u.y + 3).setScale(0.3);
+  const glow = fx.glow(s, hp.x, hp.y - c.rise, { size: c.glowRadius * 3 * scale, tint: pr.color, alpha: 0, depth: u.y + 3 });
+  const gBase = glow.scaleX;
+  glow.setScale(gBase * 0.3);
   // Подъём и свечение
   await Promise.all([
     tw(u, { targets: a, oy: -c.rise, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: -c.leanDeg * DEG, duration: c.riseMs, ease: 'Sine.Out' }),
-    tw(u, { targets: glow, alpha: c.glowAlpha, scale: 1, duration: c.riseMs, ease: 'Sine.Out' }),
+    tw(u, { targets: glow, alpha: c.glowAlpha, scale: gBase, duration: c.riseMs, ease: 'Sine.Out' }),
   ]);
   if (token !== u.actToken) { glow.destroy(); return impact(); }
   // Снаряд по дуге со шлейфом; отдача в момент выпуска
   const from = handPoint(u);
   const to = target ? chestPoint(target) : point;
   const flight = projectile(s, from, to, kind, { onImpact: impact, scale });
-  s.tweens.add({ targets: glow, alpha: 0, scale: 1.5, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glow.destroy() });
+  s.tweens.add({ targets: glow, alpha: 0, scale: gBase * 1.5, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glow.destroy() });
   await tw(u, { targets: a, x: -d * c.recoil, oy: 0, sy: 1 - c.stretch * 0.6, sx: 1 + c.stretch * 0.4, rot: c.leanDeg * DEG * 0.4, duration: c.recoilMs, ease: 'Quad.Out' });
   if (token === u.actToken) await tw(u, { targets: a, x: 0, sy: 1, sx: 1, rot: 0, duration: c.settleMs, ease: 'Back.Out' });
   await flight;
 }
 
-// Снаряд по квадратичной кривой со шлейфом. Возвращает Promise (после onImpact).
+// Снаряд по квадратичной кривой со шлейфом, на мягких текстурах (ADD).
+// water — капля, вытянутая по полёту, шлейф капель, при попадании кольцо и брызги с гравитацией;
+// leaf — листик с вращением и искрами; spark — звезда-искра со свечением.
 export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) {
   const p = A().projectiles[kind];
   const r = p.radius * scale;
-  const obj = scene.add.container(from.x, from.y).setDepth(6000);
-  if (kind === 'leaf') {
-    obj.add([scene.add.ellipse(0, 0, r * 1.2, r * 2.4, p.color), scene.add.ellipse(0, 0, r * 0.3, r * 2, p.core, 0.8)]);
+  const ADD = Phaser.BlendModes.ADD;
+  const halo = scene.add.image(from.x, from.y, 'fx_glow').setTint(p.color).setBlendMode(ADD).setDepth(6000).setAlpha(p.haloAlpha ?? 0.75);
+  let shine = null;
+  halo.setScale((r * 4.5) / 64);
+  let body;
+  if (kind === 'water') {
+    // Тело капли — обычный режим в цвет воды (ADD на светлом лесу выбеливает синий), блик — ADD
+    body = scene.add.image(from.x, from.y, 'fx_drop').setTint(p.color).setDepth(6001);
+    body.setScale((r * 2 * p.stretch) / 64, (r * 2) / 40);
+    shine = scene.add.image(from.x, from.y, 'fx_drop').setTint(p.core).setBlendMode(ADD).setDepth(6002).setAlpha(0.9);
+    shine.setScale((r * 1.1 * p.stretch) / 64, (r * 0.9) / 40);
+  } else if (kind === 'leaf') {
+    body = scene.add.image(from.x, from.y, 'fx_leaf').setTint(p.color).setDepth(6001);
+    body.setScale((r * 2.2) / 32);
   } else {
-    obj.add([scene.add.circle(0, 0, r * 1.6, p.color, 0.25), scene.add.circle(0, 0, r, p.color), scene.add.circle(-r * 0.25, -r * 0.3, r * 0.45, p.core, 0.9)]);
+    body = scene.add.image(from.x, from.y, 'fx_star').setTint(p.core).setBlendMode(ADD).setDepth(6001);
+    body.setScale((r * 3) / 64);
   }
   const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - p.arcHeight };
   const st = { t: 0 };
@@ -288,19 +298,31 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
       const t = st.t, m = 1 - t;
       const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x;
       const y = m * m * from.y + 2 * m * t * ctrl.y + t * t * to.y;
-      obj.setPosition(x, y);
-      if (p.spin) obj.rotation = t * Math.PI * 2 * p.spin;
+      // Направление полёта (производная кривой)
+      const dx = 2 * m * (ctrl.x - from.x) + 2 * t * (to.x - ctrl.x);
+      const dy = 2 * m * (ctrl.y - from.y) + 2 * t * (to.y - ctrl.y);
+      const ang = Math.atan2(dy, dx);
+      halo.setPosition(x, y);
+      body.setPosition(x, y);
+      if (kind === 'water') { body.setRotation(ang); shine.setPosition(x, y).setRotation(ang); }
+      else if (p.spin) body.setRotation(t * Math.PI * 2 * p.spin);
+      else body.setRotation(t * 3);
       if (trail < p.trail && (frame++ % 2 === 0)) {
         trail++;
-        particle(scene, x, y, r * 0.6, p.color, 0.5, 5999, { scale: 0.2, alpha: 0, duration: 280 });
+        if (kind === 'water') {
+          fx.puff(scene, 'fx_drop', x, y, { size: r * 1.6, tint: p.color, alpha: 0.75, depth: 5999, rotation: ang, add: false }, { scaleX: 0.01, scaleY: 0.01, alpha: 0, duration: 300 });
+        } else {
+          fx.puff(scene, kind === 'leaf' ? 'fx_star' : 'fx_glow', x, y, { size: r * 1.6, tint: p.core, alpha: 0.8, depth: 5999 }, { scale: 0.01, alpha: 0, duration: 300 });
+        }
       }
     },
     onComplete: () => {
-      obj.destroy();
-      for (let i = 0; i < 5; i++) {
-        const a = Math.random() * Math.PI * 2, dd = Phaser.Math.Between(16, 34) * scale;
-        particle(scene, to.x, to.y, r * 0.45, p.core, 0.9, 6001, { x: to.x + Math.cos(a) * dd, y: to.y + Math.sin(a) * dd, alpha: 0, scale: 0.4, duration: 300 });
-      }
+      halo.destroy();
+      body.destroy();
+      shine?.destroy();
+      fx.ring(scene, to.x, to.y, { size: p.ringSize * scale, tint: p.color, ms: 320 });
+      if (kind === 'water') fx.splash(scene, to.x, to.y, p.splash, { tint: p.color, size: r * 1.4, gravity: p.gravity });
+      else fx.stars(scene, to.x, to.y, 3, { tint: p.core, size: r * 2.2 });
       onImpact?.();
       res();
     },
@@ -429,7 +451,9 @@ export async function ult(u, { targets = [], onImpact, legendary = false } = {})
   const k = legendary ? L.mul : 1;
   const token = ++u.actToken;
   const cx = u.x, cy = u.y - u.height * 0.55;
-  const ring = s.add.circle(cx, cy, c.ringRadius * k, CONFIG.colors.gold, 0).setStrokeStyle(6, CONFIG.colors.goldLight, 0.9).setDepth(u.y + 4).setScale(0.2);
+  const ring = s.add.image(cx, cy, 'fx_ring').setTint(CONFIG.colors.goldLight).setBlendMode(Phaser.BlendModes.ADD).setDepth(u.y + 4).setAlpha(0);
+  const rBase = (c.ringRadius * k * 2) / ring.width;
+  ring.setScale(rBase * 0.2);
   let glowFx = null;
   if (legendary && CONFIG.fx.phaserFx && s.renderer.type === Phaser.WEBGL && u.body.preFX) {
     glowFx = u.body.preFX.addGlow(L.glowColor, 0, 0, false, 0.1, 12);
@@ -453,18 +477,20 @@ export async function ult(u, { targets = [], onImpact, legendary = false } = {})
   // Подъём и накопление
   await Promise.all([
     tw(u, { targets: a, oy: -c.rise * k, sx: 1 + c.grow * k, sy: 1 + c.grow * k, rot: -4 * DEG, duration: c.riseMs, ease: 'Back.Out' }),
-    tw(u, { targets: ring, scale: 1, fillAlpha: 0.18, duration: c.riseMs, ease: 'Back.Out' }),
+    tw(u, { targets: ring, scale: rBase, alpha: 0.9, duration: c.riseMs, ease: 'Back.Out' }),
   ]);
   if (token !== u.actToken) return abort();
   await wait(u, c.holdMs);
   if (token !== u.actToken) return abort();
   // Выброс: волна по целям
   s.cameras.main.shake(120, 0.003 * k);
-  s.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+  s.tweens.add({ targets: ring, scale: rBase * 2.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
   const points = targets.length ? targets.map(chestPoint) : [{ x: cx + u.facingDir * 220, y: cy }];
   for (const p of points) {
-    const w = s.add.circle(p.x, p.y, c.burstRadius * k * 0.5, CONFIG.colors.goldLight, 0.35).setDepth(6500).setScale(0.2);
-    s.tweens.add({ targets: w, scale: 1.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => w.destroy() });
+    fx.puff(s, 'fx_glow', p.x, p.y, { size: c.burstRadius * k * 0.3, tint: CONFIG.colors.goldLight, alpha: 0.9, depth: 6500 },
+      { scale: (c.burstRadius * k * 1.4) / 64, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out' });
+    fx.ring(s, p.x, p.y, { size: c.burstRadius * k * 1.2, tint: CONFIG.colors.goldLight, ms: c.burstMs });
+    fx.stars(s, p.x, p.y, 5, { tint: CONFIG.colors.goldLight, size: 30 });
   }
   onImpact?.();
   s.tweens.add({ targets: rays, alpha: 0, duration: c.burstMs, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
@@ -504,8 +530,8 @@ export function luckSparks(scene, from, to, onArrive) {
     scene.time.delayedCall(i * c.staggerMs, () => {
       const start = { x: from.x + Phaser.Math.Between(-20, 20), y: from.y + Phaser.Math.Between(-16, 10) };
       const ctrl = { x: Phaser.Math.Linear(start.x, to.x, 0.35) + Phaser.Math.Between(-60, 60), y: Math.min(start.y, to.y) - c.arcHeight };
-      const dot = scene.add.circle(start.x, start.y, 7, CONFIG.colors.goldLight, 1).setDepth(9600);
-      const glow = scene.add.circle(start.x, start.y, 14, CONFIG.colors.gold, 0.35).setDepth(9599);
+      const dot = scene.add.image(start.x, start.y, 'fx_star').setTint(CONFIG.colors.goldLight).setBlendMode(Phaser.BlendModes.ADD).setDepth(9600).setScale(26 / 64);
+      const glow = fx.glow(scene, start.x, start.y, { size: 40, tint: CONFIG.colors.gold, alpha: 0.6, depth: 9599 });
       const st = { t: 0 };
       scene.tweens.add({
         targets: st, t: 1, duration: c.flightMs + i * 40, ease: 'Sine.In',
@@ -514,7 +540,7 @@ export function luckSparks(scene, from, to, onArrive) {
           const x = m * m * start.x + 2 * m * t * ctrl.x + t * t * to.x;
           const y = m * m * start.y + 2 * m * t * ctrl.y + t * t * to.y;
           dot.setPosition(x, y); glow.setPosition(x, y);
-          dot.setScale(1 - t * 0.4);
+          dot.setScale((26 / 64) * (1 - t * 0.4)).setRotation(t * 4);
         },
         onComplete: () => { dot.destroy(); glow.destroy(); onArrive?.(); },
       });

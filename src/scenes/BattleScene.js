@@ -6,6 +6,7 @@ import { HeroCard, UltCard } from '../ui/HeroCard.js';
 import { computeLayout } from '../battle/layout.js';
 import { Stage } from '../battle/Stage.js';
 import * as anim from '../battle/anim.js';
+import * as fx from '../battle/fx.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -409,8 +410,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   splashFx(x, y, radius) {
-    const ring = this.add.circle(x, y, radius, 0x8fd0e8, 0.25).setStrokeStyle(5, 0xcdeffa, 0.9).setDepth(5500).setScale(0.2);
-    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'Quad.Out', onComplete: () => ring.destroy() });
+    const p = CONFIG.anim.projectiles.water;
+    fx.ring(this, x, y, { size: radius * 2.2, tint: p.color, ms: 460, depth: 5500 });
+    fx.ring(this, x, y + 30, { size: radius * 2.4, tint: p.core, ms: 520, depth: 5500, flat: 0.35 });
+    fx.splash(this, x, y, p.splash + 4, { tint: p.color, size: 18, gravity: p.gravity });
   }
 
   // ---------- Искры ----------

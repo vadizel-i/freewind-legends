@@ -4,6 +4,7 @@ import { Stage } from '../battle/Stage.js';
 import { computeLayout } from '../battle/layout.js';
 import { LabPanel } from '../lab/LabPanel.js';
 import * as anim from '../battle/anim.js';
+import * as fx from '../battle/fx.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -121,8 +122,7 @@ export class LabScene extends Phaser.Scene {
   onEnemyDeath(e) {
     const hud = this.layout.hud;
     anim.luckSparks(this, anim.chestPoint(e), { x: this.layout.W - 200, y: hud.top + hud.h / 2 }, () => {
-      const r = this.add.circle(this.layout.W - 200, hud.top + hud.h / 2, 16, CONFIG.colors.gold, 0.6).setDepth(9600);
-      this.tweens.add({ targets: r, scale: 2, alpha: 0, duration: CONFIG.anim.enemyDeath.pulseMs, ease: 'Sine.Out', onComplete: () => r.destroy() });
+      fx.ring(this, this.layout.W - 200, hud.top + hud.h / 2, { size: 70, tint: CONFIG.colors.gold, ms: CONFIG.anim.enemyDeath.pulseMs, depth: 9600 });
     });
   }
 

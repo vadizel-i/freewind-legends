@@ -209,6 +209,11 @@ export const CONFIG = {
     shakeMs: 90, shakeIntensity: 0.0025,
     phaserFx: true,          // glow Phaser (WebGL) только на ульте и легендарке
     maxParticles: 90,        // потолок частиц (пыль, шлейфы, всплески) на всю сцену
+    // Цифры урона и лечения: поп, потом подъём и затухание
+    numbers: {
+      dmgSize: 36, critSize: 48, healSize: 34, dmgColor: '#ffffff', healColor: '#c6f28a',
+      stroke: '#3b3428', strokeW: 7, popMs: 150, riseMs: 700, rise: 54,
+    },
   },
 
   // Все числа анимаций (src/battle/anim.js). Углы в градусах, время в мс, смещения в px мира.
@@ -234,9 +239,10 @@ export const CONFIG = {
       glowRadius: 30, glowAlpha: 0.45, recoilMs: 200, recoil: 9, settleMs: 220,
     },
     projectiles: {
-      water: { color: 0x8fd0e8, core: 0xe8f8ff, radius: 11, flightMs: 400, arcHeight: 80, trail: 12 },
-      leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5 },
-      spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10 },
+      // stretch — вытягивание капли по полёту; splash — брызги при попадании (гравитация px/с²)
+      water: { color: 0x5aa6d6, core: 0xe8f8ff, haloAlpha: 0.45, radius: 11, flightMs: 400, arcHeight: 80, trail: 12, stretch: 1.7, splash: 7, gravity: 900, ringSize: 90 },
+      leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5, ringSize: 70 },
+      spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10, ringSize: 80 },
     },
     hit: { hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240 },
     knockout: { ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5 },

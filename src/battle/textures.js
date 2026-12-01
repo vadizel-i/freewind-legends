@@ -10,7 +10,70 @@ function canvasTex(scene, key, w, h, draw) {
   t.refresh();
 }
 
+// Мягкие белые текстуры эффектов (красятся tint, рисуются в ADD): свечение, искра, кольцо, капля, листик.
+function ensureFxTextures(scene) {
+  // Радиальное свечение с мягким краем
+  canvasTex(scene, 'fx_glow', 64, 64, (ctx, w) => {
+    const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.25, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, w);
+  });
+  // Звёздочка-искра: 4 луча + ядро
+  canvasTex(scene, 'fx_star', 64, 64, (ctx, w) => {
+    const c = w / 2;
+    ctx.translate(c, c);
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 2);
+      const g = ctx.createLinearGradient(0, 0, 0, -c);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(0, -c); ctx.lineTo(4, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 12);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(-12, -12, 24, 24);
+  });
+  // Мягкое кольцо
+  canvasTex(scene, 'fx_ring', 128, 128, (ctx, w) => {
+    const g = ctx.createRadialGradient(w / 2, w / 2, w * 0.3, w / 2, w / 2, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.75, 'rgba(255,255,255,0.35)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, w);
+  });
+  // Капля, остриём назад (летит вправо, к +x)
+  canvasTex(scene, 'fx_drop', 64, 40, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w * 0.68, h / 2, 1, w * 0.68, h / 2, h / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.7, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(2, h / 2);
+    ctx.quadraticCurveTo(w * 0.45, h * 0.12, w * 0.7, h * 0.08);
+    ctx.arc(w * 0.68, h / 2, h * 0.42, -Math.PI / 2, Math.PI / 2);
+    ctx.quadraticCurveTo(w * 0.45, h * 0.88, 2, h / 2);
+    ctx.fill();
+  });
+  // Листик (обычный режим, красится tint)
+  canvasTex(scene, 'fx_leaf', 32, 48, (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(255,255,255,1)';
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 2);
+    ctx.quadraticCurveTo(w - 1, h * 0.4, w / 2, h - 2);
+    ctx.quadraticCurveTo(1, h * 0.4, w / 2, 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(w / 2, 6); ctx.lineTo(w / 2, h - 4); ctx.stroke();
+  });
+}
+
 export function ensureTextures(scene) {
+  ensureFxTextures(scene);
   // Мягкое облако тумана
   canvasTex(scene, 'fx_fog', 256, 128, (ctx, w, h) => {
     const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);

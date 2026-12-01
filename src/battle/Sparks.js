@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as fx from './fx.js';
 
 // Искры: появляются только внутри полосы сцены (её нижняя половина), кольцо сужается к ядру.
 // Perfect/Good определяются отклонением момента тапа от closeMs (окна в config).
@@ -44,7 +45,10 @@ export class SparkSystem {
     }
     const col = CONFIG.colors;
     const root = this.scene.add.container(x, y).setDepth(5000);
-    const glow = this.scene.add.circle(0, 0, this.cfg.glowRadius, col.gold, 0.22);
+    // Мягкий ореол (ADD); ядро сплошное — чтобы искра читалась на любом фоне
+    const glow = this.scene.add.image(0, 0, 'fx_glow').setTint(col.gold).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55);
+    const gBase = (this.cfg.glowRadius * 2.6) / glow.width;
+    glow.setScale(gBase);
     const core = this.scene.add.circle(0, 0, this.cfg.coreRadius, col.gold, 1);
     const heart = this.scene.add.circle(-6, -7, this.cfg.coreRadius * 0.42, col.goldLight, 0.9);
     const ring = this.scene.add.graphics();
@@ -52,7 +56,7 @@ export class SparkSystem {
     root.setScale(0);
     this.scene.tweens.add({ targets: root, scale: 1, duration: 170, ease: 'Back.Out' });
     // Ядро мягко «дышит»
-    this.scene.tweens.add({ targets: glow, scale: 1.12, alpha: 0.3, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.scene.tweens.add({ targets: glow, scale: gBase * 1.12, alpha: 0.7, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
     this.list.push({ x, y, born: now, root, ring, glow });
   }
 
@@ -100,15 +104,8 @@ export class SparkSystem {
   }
 
   burst(x, y, n) {
-    for (let i = 0; i < n; i++) {
-      const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
-      const p = this.scene.add.circle(x, y, Phaser.Math.Between(4, 7), CONFIG.colors.goldLight, 0.95).setDepth(5001);
-      const dist = Phaser.Math.Between(50, 85);
-      this.scene.tweens.add({
-        targets: p, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, scale: 0.4,
-        duration: 380, ease: 'Quad.Out', onComplete: () => p.destroy(),
-      });
-    }
+    fx.ring(this.scene, x, y, { size: this.cfg.ringStartRadius * 2.2, tint: CONFIG.colors.goldLight, ms: 300, depth: 5001 });
+    fx.stars(this.scene, x, y, Math.ceil(n / 2), { tint: CONFIG.colors.goldLight, size: 28, dist: [50, 85], depth: 5001 });
   }
 
   clear() {

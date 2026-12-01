@@ -62,7 +62,8 @@ export class Stage {
   buildPollen() {
     const P = CONFIG.parallax.pollen;
     this.pollen = Array.from({ length: P.count }, () => ({
-      dot: this.scene.add.circle(0, 0, Phaser.Math.FloatBetween(P.radius[0], P.radius[1]), P.color, 0).setDepth(D.pollen).setBlendMode(Phaser.BlendModes.ADD),
+      dot: this.scene.add.image(0, 0, 'fx_glow').setScale((Phaser.Math.FloatBetween(P.radius[0], P.radius[1]) * 4) / 64)
+        .setTint(P.color).setAlpha(0).setDepth(D.pollen).setBlendMode(Phaser.BlendModes.ADD),
       u: Math.random(), v: Math.random(), ph: Math.random() * Math.PI * 2, sp: Phaser.Math.FloatBetween(0.6, 1.4),
     }));
   }
@@ -184,8 +185,8 @@ export class Stage {
       const x = Phaser.Math.Between(W * 0.2, W * 1.05);
       const y = band.bottom - Phaser.Math.Between(10, band.h * 0.12);
       const ms = Phaser.Math.Between(P.flightMs[0], P.flightMs[1]);
-      particleShape(this.scene, () => this.scene.add.ellipse(x, y, 9, 18, Phaser.Utils.Array.GetRandom(P.colors), 0.95)
-        .setDepth(D.front + 1).setRotation(Math.random() * 3), {
+      particleShape(this.scene, () => this.scene.add.image(x, y, 'fx_leaf').setScale(20 / 48)
+        .setTint(Phaser.Utils.Array.GetRandom(P.colors)).setAlpha(0.95).setDepth(D.front + 1).setRotation(Math.random() * 3), {
         x: x - Phaser.Math.Between(260, 520), y: y - Phaser.Math.Between(80, band.h * 0.45),
         rotation: `+=${Phaser.Math.FloatBetween(4, 9)}`, alpha: 0, duration: ms, ease: 'Sine.Out',
       });
