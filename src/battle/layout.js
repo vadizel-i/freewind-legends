@@ -38,15 +38,28 @@ export function computeLayout(scene) {
   };
 }
 
+// Положение фона по вертикали: картинка масштабирована по высоте полосы сцены × zoom,
+// точка-якорь (центр тропы) остаётся на своей доле полосы.
+export function bgFrame(layout, bgId) {
+  const bg = CONFIG.backgrounds[bgId];
+  const s = layout.scene;
+  const z = CONFIG.stage.zoom ?? 1;
+  const anchor = (bg.pathY[0] + bg.pathY[1]) / 2;
+  const h = s.h * z;                               // высота картинки на экране
+  const top = s.top + anchor * s.h - anchor * h;   // верх картинки (выше полосы — под HUD)
+  return { top, h, anchor, zoom: z, yOf: (frac) => top + frac * h };
+}
+
 // Земля и ряды формации для данного фона.
 export function groundFor(layout, bgId) {
   const bg = CONFIG.backgrounds[bgId];
-  const s = layout.scene;
-  const top = s.top + bg.pathY[0] * s.h;
-  const bottom = s.top + bg.pathY[1] * s.h;
+  const f = bgFrame(layout, bgId);
+  const top = f.yOf(bg.pathY[0]);
+  const bottom = f.yOf(bg.pathY[1]);
+  const k = CONFIG.formation.unitScale ?? 1;
   const rows = {};
   for (const [name, r] of Object.entries(CONFIG.formation.rows)) {
-    rows[name] = { ...r, name, y: Phaser.Math.Linear(top, bottom, r.t) };
+    rows[name] = { ...r, name, scale: r.scale * k, y: Phaser.Math.Linear(top, bottom, r.t) };
   }
   return { top, bottom, rows };
 }

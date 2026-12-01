@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { ensureSeamTexture } from './textures.js';
+import { bgFrame } from './layout.js';
 
 // Полоса фона, которая скроллится бесконечно из копий одной картинки.
 // mirror: каждая вторая копия зеркальная (стык непрерывен);
@@ -22,13 +23,16 @@ export class BgStrip {
     }
   }
 
-  layout(band, W) {
+  // layoutObj — вся раскладка (нужна для привязки фона к тропе)
+  layout(band, W, layoutObj) {
     this.band = band;
     this.W = W;
     const tex = this.imgs[0].frame;
     this.texW = tex.width;
     this.texH = tex.height;
-    this.scale = band.h / this.texH;
+    const fr = bgFrame(layoutObj, this.bgId);
+    this.y0 = fr.top;
+    this.scale = fr.h / this.texH;
     this.w = this.texW * this.scale;
     this.seamTexW = this.seams.length ? this.scene.textures.get(`${this.def.key}_seam`).getSourceImage().width : 0;
     this.step = this.w - this.seamTexW * this.scale;
@@ -46,7 +50,7 @@ export class BgStrip {
     const base = (this.def.static ? 0 : scrollX) + this.def.focusX * this.w - W / 2;
     if (this.def.static) {
       this.imgs.forEach((im, k) => im.setVisible(k === 0));
-      this.imgs[0].setFlipX(false).setScale(this.scale).setPosition(-base, band.top);
+      this.imgs[0].setFlipX(false).setScale(this.scale).setPosition(-base, this.y0);
       return;
     }
     const i0 = Math.floor(base / this.step) - 1;
@@ -54,13 +58,13 @@ export class BgStrip {
       const idx = i0 + k;
       const x = idx * this.step - base;
       const visible = x < W && x + this.w > 0;
-      im.setVisible(visible).setScale(this.scale).setPosition(x, band.top);
+      im.setVisible(visible).setScale(this.scale).setPosition(x, this.y0);
       if (this.mode === 'mirror') {
         im.setFlipX(Math.abs(idx) % 2 === 1);
       } else {
         // blend: основная часть без левого края + перо поверх стыка
         im.setCrop(this.seamTexW, 0, this.texW - this.seamTexW, this.texH);
-        this.seams[k]?.setVisible(visible).setScale(this.scale).setPosition(x, band.top);
+        this.seams[k]?.setVisible(visible).setScale(this.scale).setPosition(x, this.y0);
       }
     });
   }

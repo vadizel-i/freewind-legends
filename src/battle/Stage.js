@@ -95,7 +95,7 @@ export class Stage {
     if (bgId === this.bgId || this.transition) return Promise.resolve();
     const s = this.scene, L = this.layout, band = L.scene;
     this.next = new BgStrip(s, bgId, D.bg + 100);
-    this.next.layout(band, L.W);
+    this.next.layout(band, L.W, L);
     this.next.setAlpha(0);
     this.next.update(this.scrollX);
     this.transition = { from: this.bgId, to: bgId, t: 0 };
@@ -199,8 +199,8 @@ export class Stage {
     const { W, H } = layout;
     const s = layout.scene;
     const col = CONFIG.colors;
-    this.main.layout(s, W);
-    this.next?.layout(s, W);
+    this.main.layout(s, W, layout);
+    this.next?.layout(s, W, layout);
     this.vignette.setPosition(0, s.top).setDisplaySize(W, s.h).setAlpha(CONFIG.parallax.vignette.alpha);
 
     // Затемнение низа сцены полосами (одинаково в Canvas и WebGL).
