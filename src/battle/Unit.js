@@ -72,7 +72,7 @@ export class Unit {
     this.root.add([this.shadow, ...(back ? wl : []), this.body, this.haze, this.white, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
     this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
-    this.barW = side === 'enemy' ? 64 : 86;
+    this.hpShownAt = -Infinity;   // когда последний раз получил урон (полоска HP видна после урона)
 
     this.applySprite();
     this.setPlace(place);
@@ -118,6 +118,7 @@ export class Unit {
   damage(amount, { crit = false, from = null } = {}) {
     if (!this.alive) return;
     this.hp = Math.max(0, this.hp - amount);
+    this.hpShownAt = this.scene.time.now;
     fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `${Math.round(amount)}`, crit ? 'crit' : 'dmg');
     if (this.hp <= 0) { anim.hitStop([this, from], CONFIG.anim.hit.hitStopMs); this.die(); return; }
     anim.hit(this, { from, crit });
@@ -248,12 +249,17 @@ export class Unit {
     const g = this.hpBar;
     g.clear();
     if (!this.alive) return;
-    const w = this.barW * this.rowScale, h = 10;
+    const B = CONFIG.hud.hpBar;
+    // Видна после урона showMs, потом гаснет за fadeMs (Sine)
+    const t = this.scene.time.now - this.hpShownAt;
+    const a = t < B.showMs ? 1 : 1 - Phaser.Math.Easing.Sine.In(Math.min(1, (t - B.showMs) / B.fadeMs));
+    if (a <= 0.01) return;
+    const w = (this.side === 'enemy' ? B.enemyW : B.heroW) * this.rowScale, h = B.height;
     const x = this.x - w / 2;
-    const y = this.y - this.height * sy + oy - 18;
+    const y = this.y - this.height * sy + oy - B.offsetY;
     g.setDepth(this.y + 2000);
-    g.fillStyle(CONFIG.colors.hpBack, 0.85).fillRoundedRect(x - 2, y - 2, w + 4, h + 4, 6);
+    g.fillStyle(CONFIG.colors.hpBack, 0.85 * a).fillRoundedRect(x - 2, y - 2, w + 4, h + 4, (h + 4) / 2);
     const fill = this.side === 'hero' ? CONFIG.colors.heroHp : CONFIG.colors.enemyHp;
-    if (this.hp > 0) g.fillStyle(fill, 1).fillRoundedRect(x, y, Math.max(h, w * this.hpRatio), h, 5);
+    if (this.hp > 0) g.fillStyle(fill, a).fillRoundedRect(x, y, Math.max(h, w * this.hpRatio), h, h / 2);
   }
 }
