@@ -88,12 +88,16 @@ export class LabPanel {
     const branch = lab.actionBranch;
 
     this.el.replaceChildren(
-      ...this.group('Фон', this.buttons(Object.keys(CONFIG.backgrounds).map((id) => opt(id, id)), (o) => o.value === bgId, (o) => { lab.setBackground(o.value); this.render(); })),
+      ...this.group('Фон', this.buttons(Object.keys(CONFIG.backgrounds).map((id) => opt(id, id)), (o) => o.value === bgId, (o) => { lab.setBackground(o.value).then(() => this.render()); })),
+      ...this.group('Стык фона и скролл',
+        this.buttons([opt('mirror', 'mirror'), opt('blend', 'blend'), opt('прокрутка', 'scroll')],
+          (o) => (o.value === 'scroll' ? lab.autoScroll : CONFIG.stage.tileMode === o.value),
+          (o) => { if (o.value === 'scroll') lab.autoScroll = !lab.autoScroll; else lab.setTileMode(o.value); this.render(); })),
       ...this.group('Персонаж', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === sel, (o) => { lab.selected = o.value; this.render(); })),
       ...this.group('Цель', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === tgt, (o) => { lab.target = o.value; this.render(); })),
       ...this.group('Действия',
         this.buttons(actions, (o) => o.value === lab.currentAction, (o) => lab.play(o.value)),
-        this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. Серые — сессия 3. «Смерть врага» пока временная.' })),
+        this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. «Вход босса» — на заглушке (слайм ×2), босса пока нет.' })),
       ...(branch ? this.group(`Числа: ${branch}`, ...this.autoSliders(branch)) : []),
       ...this.group('Просмотр',
         this.buttons([0.25, 0.5, 1].map((s) => opt(`${s}×`, s)), (o) => o.value === lab.speed, (o) => { lab.setSpeed(o.value); this.render(); }),

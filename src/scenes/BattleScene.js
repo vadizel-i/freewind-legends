@@ -23,7 +23,10 @@ export class BattleScene extends Phaser.Scene {
     this.startedAt = this.time.now;
 
     this.layout = computeLayout(this);
-    this.stage = new Stage(this, this.layout);
+    this.stage = new Stage(this, this.layout, this.bgForWave(0));
+    this.marching = false;
+    this.bossActive = false;
+    this.luckPulse = 0;
 
     this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
     this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
@@ -38,6 +41,21 @@ export class BattleScene extends Phaser.Scene {
 
     track('run_start', { waves: CONFIG.waves.length, party: CONFIG.party.join(',') });
     this.time.delayedCall(700, () => this.startWave(0));
+  }
+
+  // ---------- Ход похода (config.run) ----------
+  segmentForWave(i) { return CONFIG.run.segments.find((s) => s.waves?.includes(i)); }
+  bgForWave(i) { return this.segmentForWave(i)?.bg ?? CONFIG.stage.background; }
+  // Сегмент босса играется, только если его враг есть в config.enemies
+  get bossSegment() {
+    const s = CONFIG.run.segments.find((x) => x.boss);
+    return s && CONFIG.enemies[s.enemy] ? s : null;
+  }
+
+  // Ряды следуют за землёй (при смене фона плавно сдвигаются вместе с ней)
+  placeUnits() {
+    this.heroes.forEach((h) => h.setPlace(this.heroPlace(h.id)));
+    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x)));
   }
 
   // ---------- Раскладка ----------
@@ -70,8 +88,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   applyLayout() {
-    this.heroes.forEach((h) => h.setPlace(this.heroPlace(h.id)));
-    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x)));
+    this.placeUnits();
     const rects = this.cardRects();
     this.cards.forEach((c, i) => c.place(rects[i]));
     this.ultCard.place(rects[rects.length - 1]);
@@ -82,8 +99,8 @@ export class BattleScene extends Phaser.Scene {
   createHud() {
     const col = CONFIG.colors;
     this.wavePips = CONFIG.waves.map(() => this.add.circle(0, 0, 10, col.woodDark, 1).setStrokeStyle(3, col.shadow).setDepth(9500));
-    // Значок босса появляется, если в волнах есть boss: true (босс — сессия 3)
-    this.bossPip = CONFIG.waves.some((w) => w.boss)
+    // Значок босса — если в config.run есть играбельный сегмент босса
+    this.bossPip = this.bossSegment
       ? this.add.star(0, 0, 5, 7, 15, col.enemyHp).setStrokeStyle(3, col.shadow).setDepth(9500) : null;
     this.luckBar = this.add.graphics().setDepth(9500);
     this.luckShown = 0;
@@ -101,6 +118,7 @@ export class BattleScene extends Phaser.Scene {
     this.hudY = y;
     this.wavePips.forEach((p, i) => p.setPosition(40 + i * 34, y));
     this.bossPip?.setPosition(40 + this.wavePips.length * 34 + 6, y);
+    this.bossPip?.setFillStyle(this.bossActive ? CONFIG.colors.goldLight : CONFIG.colors.enemyHp);
     this.luckRect = { x: this.layout.W - 330, y: y - 13, w: 250, h: 26 };
     this.scoreText.setPosition(this.luckRect.x + this.luckRect.w + 14, y);
     this.comboText.setPosition(this.luckRect.x - 12, y);
@@ -117,7 +135,11 @@ export class BattleScene extends Phaser.Scene {
     // Шкала удачи: плавно догоняет очки
     const target = Math.min(1, this.score / CONFIG.hud.luckMax);
     this.luckShown += (target - this.luckShown) * 0.12;
-    const r = this.luckRect, g = this.luckBar.clear();
+    const r0 = this.luckRect, g = this.luckBar.clear();
+    // Короткий пульс, когда прилетает искра удачи
+    const pp = this.luckPulse * 4;
+    const r = { x: r0.x - pp, y: r0.y - pp / 2, w: r0.w + pp * 2, h: r0.h + pp };
+    if (this.luckPulse > 0.01) g.fillStyle(CONFIG.colors.gold, 0.35 * this.luckPulse).fillRoundedRect(r.x - 8, r.y - 8, r.w + 16, r.h + 16, (r.h + 16) / 2);
     g.fillStyle(CONFIG.colors.shadow, 1).fillRoundedRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, (r.h + 6) / 2);
     g.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
     if (this.luckShown > 0.01) {
@@ -154,13 +176,64 @@ export class BattleScene extends Phaser.Scene {
     const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
     e.slot = slot;
     this.enemies.push(e);
+    return e;
   }
 
   onWaveCleared() {
     this.waveCleared = true;
     track('wave_complete', { wave: this.waveIndex + 1, ms: Math.round(this.time.now - this.waveStartedAt) });
-    if (this.waveIndex + 1 >= CONFIG.waves.length) { this.endRun('win'); return; }
-    this.time.delayedCall(CONFIG.wavePauseMs, () => this.startWave(this.waveIndex + 1));
+    const last = this.waveIndex + 1 >= CONFIG.waves.length;
+    if (this.bossActive || (last && !this.bossSegment)) { this.endRun('win'); return; }
+    if (last) { this.startBoss(); return; }
+    this.startMarch(this.waveIndex + 1);
+  }
+
+  // Марш между волнами: фон разгоняется и тормозит, герои шагают на месте,
+  // смена фона по config.run, следующая группа выходит, пока фон тормозит.
+  startMarch(next) {
+    const R = CONFIG.run;
+    this.marching = true;
+    if (!R.sparksDuringMarch) this.sparks.paused = true;
+    this.aliveHeroes().forEach((h) => anim.step(h));
+    const bg = this.bgForWave(next);
+    if (bg !== this.stage.bgId) this.time.delayedCall(R.marchMs * R.bgChangeAt, () => this.stage.changeBackground(bg));
+    this.time.delayedCall(CONFIG.wavePauseMs, () => this.startWave(next));
+    this.stage.march().then(() => {
+      this.marching = false;
+      this.sparks.paused = false;
+      this.aliveHeroes().forEach((h) => anim.idle(h));
+    });
+  }
+
+  // Вход босса: фон босса, туман, пауза, тяжёлое приземление.
+  async startBoss() {
+    const seg = this.bossSegment;
+    this.waveIndex = CONFIG.waves.length;
+    this.waveCleared = false;
+    this.bossActive = true;
+    this.spawning = true;
+    this.sparks.paused = true;
+    await this.stage.changeBackground(seg.bg);
+    await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
+    if (this.state !== 'fight') return;
+    const e = this.spawnEnemy(seg.enemy);
+    e.x = CONFIG.formation.enemySlots[e.slot].x * this.layout.W;
+    e.busyUntil = this.time.now + 1500;
+    this.banner('Boss');
+    await anim.bossEntry(e);
+    this.spawning = false;
+    this.sparks.paused = false;
+  }
+
+  // Смерть врага: искры удачи летят по дуге в шкалу, шкала коротко пульсирует.
+  onEnemyDeath(e) {
+    const r = this.luckRect;
+    const to = { x: r.x + r.w * Math.max(0.06, this.luckShown), y: r.y + r.h / 2 };
+    anim.luckSparks(this, anim.chestPoint(e), to, () => {
+      this.luckPulse = 1;
+      this.luckTween?.stop();
+      this.luckTween = this.tweens.add({ targets: this, luckPulse: 0, duration: CONFIG.anim.enemyDeath.pulseMs, ease: 'Sine.Out' });
+    });
   }
 
   // ---------- Цели ----------
@@ -193,6 +266,8 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- Основной цикл ----------
   update(time, delta) {
+    this.stage.update(delta);
+    this.placeUnits();
     if (this.state === 'fight') {
       this.updateEnemies(time, delta);
       this.updateHeroes(time, delta);

@@ -74,6 +74,18 @@ function particle(scene, x, y, r, color, alpha, depth, tween) {
   return p;
 }
 
+// Частица любой формы (make создаёт объект), с тем же потолком.
+export function particleShape(scene, make, tween) {
+  if (!canSpawn(scene)) return null;
+  scene.__particles++;
+  const p = make();
+  scene.tweens.add({
+    ease: 'Quad.Out', ...tween, targets: p,
+    onComplete: () => { p.destroy(); scene.__particles--; },
+  });
+  return p;
+}
+
 export function dust(u, n = 3) {
   const s = u.scene;
   for (let i = 0; i < n; i++) {
@@ -458,4 +470,80 @@ export async function ult(u, { targets = [], onImpact, legendary = false } = {})
     await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
     u.body.preFX.remove(glowFx);
   }
+}
+
+// ---------- Смерть врага ----------
+// Сплющивание, исчезновение, всплеск частиц. Искры удачи — luckSparks (летят в HUD).
+export async function enemyDeath(u) {
+  const c = A().enemyDeath, s = u.scene;
+  u.actToken++; u.hitToken++;
+  stopLayer(u, u.act);
+  setIdle(u, 'none', 100);
+  const p = chestPoint(u);
+  for (let i = 0; i < c.burst; i++) {
+    const a = (Math.PI * 2 * i) / c.burst + Math.random() * 0.5;
+    const d = Phaser.Math.Between(30, 70) * u.rowScale;
+    particle(s, p.x, p.y, Phaser.Math.Between(4, 8) * u.rowScale, c.burstColor, 0.9, u.y + 5, {
+      x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.7, alpha: 0, scale: 0.3, duration: Phaser.Math.Between(320, 480),
+    });
+  }
+  await Promise.all([
+    tw(u, { targets: u.act, sy: 0.22, sx: 1.4, oy: 0, duration: c.squashMs, ease: 'Quad.In' }),
+    tw(u, { targets: u.root, alpha: 0, duration: c.fadeMs, delay: c.squashMs * 0.5, ease: 'Sine.In' }),
+  ]);
+}
+
+// 2–4 искры удачи летят по дуге из точки from в точку to; onArrive на каждой.
+export function luckSparks(scene, from, to, onArrive) {
+  const c = A().enemyDeath;
+  const n = Phaser.Math.Between(c.luckSparks[0], c.luckSparks[1]);
+  for (let i = 0; i < n; i++) {
+    scene.time.delayedCall(i * c.staggerMs, () => {
+      const start = { x: from.x + Phaser.Math.Between(-20, 20), y: from.y + Phaser.Math.Between(-16, 10) };
+      const ctrl = { x: Phaser.Math.Linear(start.x, to.x, 0.35) + Phaser.Math.Between(-60, 60), y: Math.min(start.y, to.y) - c.arcHeight };
+      const dot = scene.add.circle(start.x, start.y, 7, CONFIG.colors.goldLight, 1).setDepth(9600);
+      const glow = scene.add.circle(start.x, start.y, 14, CONFIG.colors.gold, 0.35).setDepth(9599);
+      const st = { t: 0 };
+      scene.tweens.add({
+        targets: st, t: 1, duration: c.flightMs + i * 40, ease: 'Sine.In',
+        onUpdate: () => {
+          const t = st.t, m = 1 - t;
+          const x = m * m * start.x + 2 * m * t * ctrl.x + t * t * to.x;
+          const y = m * m * start.y + 2 * m * t * ctrl.y + t * t * to.y;
+          dot.setPosition(x, y); glow.setPosition(x, y);
+          dot.setScale(1 - t * 0.4);
+        },
+        onComplete: () => { dot.destroy(); glow.destroy(); onArrive?.(); },
+      });
+    });
+  }
+}
+
+// ---------- Вход босса ----------
+// Падает сверху с вытягиванием, тяжело приземляется: сплющивание, пыль, мягкая тряска,
+// камера 1.0 → zoom → 1.0, затухающее оседание.
+export async function bossEntry(u) {
+  const c = A().bossEntry, a = u.act, s = u.scene, cam = s.cameras.main;
+  u.actToken++;
+  a.oy = -c.dropHeight; a.sy = 1 + c.stretch; a.sx = 1 - c.stretch * 0.6;
+  u.root.setAlpha(1);
+  await tw(u, { targets: a, oy: 0, duration: c.fallMs, ease: 'Quad.In' });
+  // Удар о землю
+  dust(u, c.dust);
+  cam.shake(c.shakeMs, c.shakeIntensity);
+  s.tweens.add({
+    targets: cam, zoom: c.zoom, duration: c.zoomInMs, ease: 'Quad.Out',
+    onComplete: () => s.tweens.add({ targets: cam, zoom: 1, duration: c.zoomOutMs, ease: 'Sine.InOut' }),
+  });
+  await tw(u, { targets: a, sy: 1 - c.land, sx: 1 + c.land * 0.9, duration: c.landMs, ease: 'Quad.Out' });
+  const st = { t: 0 };
+  await tw(u, {
+    targets: st, t: 1, duration: c.settleMs, ease: 'Linear',
+    onUpdate: () => {
+      const e = Math.exp(-4 * st.t) * Math.cos(Math.PI * 2 * 2 * st.t);
+      a.sy = 1 - c.land * e;
+      a.sx = 1 + c.land * 0.9 * e;
+    },
+  });
+  a.sx = 1; a.sy = 1;
 }

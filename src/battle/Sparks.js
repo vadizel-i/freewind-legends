@@ -21,7 +21,9 @@ export class SparkSystem {
 
   update(now) {
     const c = this.cfg;
-    if (this.enabled && now >= this.nextAt && this.list.length < c.maxActive) {
+    // paused — во время марша новые искры не появляются (config.run.sparksDuringMarch)
+    if (this.paused) this.nextAt = Math.max(this.nextAt, now + c.spawnEveryMs * 0.5);
+    if (this.enabled && !this.paused && now >= this.nextAt && this.list.length < c.maxActive) {
       this.spawn(now);
       this.nextAt = now + c.spawnEveryMs * Phaser.Math.FloatBetween(0.85, 1.15);
     }

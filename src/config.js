@@ -29,11 +29,42 @@ export const CONFIG = {
   backgrounds: {
     forest_1: { key: 'bg_forest_1', file: 'assets/bg_forest_1.jpg', pathY: [0.67, 0.82], focusX: 0.5 },
     forest_2: { key: 'bg_forest_2', file: 'assets/bg_forest_2.jpg', pathY: [0.67, 0.82], focusX: 0.5 },
-    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.62, 0.80], focusX: 0.5 },
+    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.62, 0.80], focusX: 0.5, static: true },
   },
   stage: {
-    background: 'forest_1',  // статичный фон боя (смена фонов по волнам — сессия 3, config.run)
-    tileMode: 'mirror',      // mirror | blend — для скролла в сессии 3
+    background: 'forest_1',  // фон в начале боя (дальше по config.run)
+    // Повтор фона при скролле: mirror — каждая вторая копия зеркальная;
+    // blend — копии внахлёст, мягкая маска на стыке seamFrac ширины.
+    tileMode: 'mirror',
+    seamFrac: 0.1,
+    changeMs: 1000,          // новый фон проявляется поверх старого (0.8–1.2 с)
+    fogBand: { alpha: 0.75, widthFrac: 0.55 },  // полоса тумана при смене фона
+  },
+
+  // Ход похода: какой фон на каких волнах, марш между волнами, босс.
+  // Сегмент босса играется, только если в config.enemies есть запись enemy (сейчас нет арта).
+  run: {
+    segments: [
+      { waves: [0, 1], bg: 'forest_1' },
+      { waves: [2], bg: 'forest_2' },
+      { boss: true, enemy: 'guardian', bg: 'forest_3' },
+    ],
+    marchMs: 2600,           // 2–3 с
+    marchDistance: 900,      // px мира, на сколько уезжает основной слой
+    sparksDuringMarch: false,
+    bgChangeAt: 0.3,         // доля марша, когда начинается смена фона
+    bossPauseMs: 500,        // пауза после тумана перед приземлением босса
+  },
+
+  // Слои параллакса и атмосфера (всё кодом).
+  parallax: {
+    far: 0.3, main: 1.0, front: 1.6,
+    fog: { count: 6, alpha: 0.16, yFrac: [0.25, 0.6], scale: [2.2, 3.6], driftPxS: 6 },
+    rays: { count: 3, alpha: 0.12, pulseMs: 5200, angleDeg: 24, lengthFrac: 0.75 },
+    frontBushes: { heightFrac: 0.15, alpha: 0.9, color: 0x3d3a22, offsetFrac: 0.035 },
+    pollen: { count: 20, color: 0xfff1c4, alpha: [0.25, 0.85], radius: [1.6, 3.2], driftPxS: 10, twinkleMs: 2200 },
+    vignette: { alpha: 0.38 },
+    leaves: { perSecond: 7, colors: [0x8fae48, 0xb1a944, 0xc9a04e], flightMs: [1300, 1900] },
   },
 
   // Формация: ряды считаются от pathY активного фона (t: 0 = верх тропы, 1 = низ).
@@ -188,6 +219,14 @@ export const CONFIG = {
     },
     lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 24, hop: 8, returnMs: 240 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
+    enemyDeath: {
+      squashMs: 220, fadeMs: 260, burst: 10, burstColor: 0xbfe8e0,
+      luckSparks: [2, 4], flightMs: 700, arcHeight: 170, staggerMs: 80, pulseMs: 320,
+    },
+    bossEntry: {
+      dropHeight: 650, fallMs: 420, stretch: 0.25, land: 0.3, landMs: 90, settleMs: 520,
+      dust: 14, shakeMs: 180, shakeIntensity: 0.005, zoom: 1.05, zoomInMs: 140, zoomOutMs: 620,
+    },
     ult: {
       riseMs: 320, rise: 26, grow: 0.08, holdMs: 260, ringRadius: 90, burstMs: 520, burstRadius: 170, returnMs: 320,
       legendary: { mul: 1.4, rays: 10, glowStrength: 4, glowColor: 0xffe39a },

@@ -42,9 +42,10 @@ export class LabScene extends Phaser.Scene {
       { id: 'bossAttack', label: 'атака босса', branch: () => 'anim.boss', run: (u, t) => anim.bossAttack(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'ult', label: 'ульта', branch: () => 'anim.ult', run: (u, t) => anim.ult(u, { targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
       { id: 'ultLegend', label: 'ульта легенд.', branch: () => 'anim.ult', run: (u) => anim.ult(u, { legendary: true, targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
-      { id: 'enemyDeath', label: 'смерть врага', run: () => this.enemyDeath(), title: 'Временная; частицы и искры удачи — сессия 3' },
-      { id: 'march', label: 'марш', later: 'Сессия 3' },
-      { id: 'boss', label: 'вход босса', later: 'Сессия 3' },
+      { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
+      { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
+      { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Босса пока нет — заглушка: увеличенный слайм' },
+      { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
     this.currentAction = null;
     this.playToken = 0;
@@ -81,9 +82,47 @@ export class LabScene extends Phaser.Scene {
     this.refresh();
   }
 
+  // Смена фона с туманом и плавным сдвигом рядов (как в бою)
   setBackground(id) {
-    this.stage.setBackground(id);
-    this.refresh();
+    return this.stage.changeBackground(id);
+  }
+
+  // Переключить режим стыка фона (mirror | blend) — пересоздаёт полосу фона
+  setTileMode(mode) {
+    CONFIG.stage.tileMode = mode;
+    this.panel.changed.add('stage');
+    this.stage.setBackground(this.stage.bgId);
+  }
+
+  // Марш: фон разгоняется и тормозит, герои шагают на месте
+  async march() {
+    const heroes = CONFIG.party.map((id) => this.units[id]).filter((u) => u.alive);
+    heroes.forEach((h) => anim.step(h));
+    await this.stage.march();
+    heroes.forEach((h) => anim.idle(h));
+  }
+
+  // Вход босса: фон 3, туман, пауза, приземление. Заглушка босса — слайм ×2.
+  async bossEntrance() {
+    this.boss?.destroy();
+    this.boss = null;
+    if (this.stage.bgId === 'forest_3') { this.stage.setBackground('forest_1'); await new Promise((r) => this.time.delayedCall(300, r)); }
+    await this.stage.changeBackground('forest_3');
+    await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
+    const p = this.placeFor('slime');
+    const row = { ...p.row, scale: p.row.scale * 2.1 };
+    this.boss = new Unit(this, 'boss', { ...CONFIG.enemies.slime, tint: 0xc8e6b0 }, 'enemy', { x: CONFIG.formation.enemySlots[1].x * this.layout.W + 40, y: p.y, row });
+    this.boss.bossScale = 2.1;
+    await anim.bossEntry(this.boss);
+  }
+
+  // Смерть врага в лаборатории: искры удачи летят в правый верхний угол (где шкала удачи в бою)
+  onEnemyDeath(e) {
+    const hud = this.layout.hud;
+    anim.luckSparks(this, anim.chestPoint(e), { x: this.layout.W - 200, y: hud.top + hud.h / 2 }, () => {
+      const r = this.add.circle(this.layout.W - 200, hud.top + hud.h / 2, 16, CONFIG.colors.gold, 0.6).setDepth(9600);
+      this.tweens.add({ targets: r, scale: 2, alpha: 0, duration: CONFIG.anim.enemyDeath.pulseMs, ease: 'Sine.Out', onComplete: () => r.destroy() });
+    });
   }
 
   setSpeed(s) {
@@ -137,7 +176,6 @@ export class LabScene extends Phaser.Scene {
     await anim.slimeJump(s, { dx: s.jumpDir * CONFIG.anim.slimeJump.hopDist });
   }
 
-  // Временная смерть врага (частицы и искры удачи — сессия 3)
   async enemyDeath() {
     const s = this.units.slime;
     if (!s?.alive) return;
@@ -155,6 +193,20 @@ export class LabScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    const ts = this.tweens.timeScale;
+    if (this.autoScroll) this.stage.scrollX += delta * ts * 0.18;
+    this.stage.update(delta * ts);
+    // Ряды следуют за землёй (x не трогаем — прыжки двигают слайма)
+    const rows = this.stage.ground.rows;
+    for (const [id, u] of Object.entries(this.units)) {
+      const f = CONFIG.formation.heroes[id] ?? CONFIG.formation.enemySlots[0];
+      u.setPlace({ x: u.x, y: rows[f.row].y, row: rows[f.row] });
+    }
+    if (this.boss?.root.active) {
+      const r = rows[CONFIG.formation.enemySlots[0].row];
+      this.boss.setPlace({ x: this.boss.x, y: r.y, row: { ...r, scale: r.scale * this.boss.bossScale } });
+      this.boss.sync(delta);
+    }
     for (const u of Object.values(this.units)) u.sync(delta);
     this.drawOverlay();
   }

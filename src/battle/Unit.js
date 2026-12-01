@@ -99,11 +99,9 @@ export class Unit {
     this.alive = false;
     this.hpBar.clear();
     if (this.side === 'hero') { anim.knockout(this); return; }
-    // Временная смерть врага (частицы и искры удачи — сессия 3)
-    this.actToken++;
-    anim.setIdle(this, 'none', 120);
-    this.scene.tweens.add({ targets: this.act, sy: 0.25, sx: 1.35, oy: 0, duration: 260, ease: 'Quad.In' });
-    this.scene.tweens.add({ targets: this.root, alpha: 0, duration: 320, delay: 120, ease: 'Sine.In', onComplete: () => this.destroy() });
+    // Смерть врага: сплющивание, исчезновение, всплеск; искры удачи запускает сцена
+    this.scene.onEnemyDeath?.(this);
+    anim.enemyDeath(this).then(() => this.destroy());
   }
 
   destroy() {
