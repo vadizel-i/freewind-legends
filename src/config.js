@@ -30,14 +30,23 @@ export const CONFIG = {
         follow: { stiffness: 650, damping: 0.6, maxLagPx: 5, swayDeg: 1.2, swayMs: 2300 },
       },
     },
+    // Aren: тело без левой кисти (aren_body.webp, 897×1753) + посох + кулак (aren_hand.webp).
+    // Старый aren.png — портрет карточки и откат (bodyTexture: 'aren', без hand, scale 0.36).
     aren: {
-      footX: 0.467, footY: 0.992, scale: 0.36, facing: 1,
+      footX: 0.514, footY: 0.993, scale: 0.105, facing: 1, bodyTexture: 'aren_body',
       // Точка крепления оружия лидера; текстура потом берётся из экипировки (staff_wind и т.д.)
       weapon: {
-        texture: 'staff_wood', grip: { x: 30, y: 326 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
-        // rigid — кулак в теле, посох отдельно: посох не отходит от руки, только поворачивается
-        angle: -8, scale: 0.62, depth: 'front', rigid: true,
+        texture: 'staff_wood', grip: { x: 163, y: 1157 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
+        // rigid — посох не отходит от руки, только поворачивается вокруг хвата
+        angle: -4, scale: 2.13, depth: 'front', rigid: true,
         follow: { stiffness: 600, damping: 0.55, maxLagPx: 0, swayDeg: 2, swayMs: 2000 },
+        // Кулак: pivot — центр туннеля хвата в px текстуры кулака (встаёт на ось посоха),
+        // scale — px тела на px кулака, follow — доля поворота посоха, которую повторяет кулак,
+        // frontCrop — полоса текстуры (px по y), которая рисуется поверх древка (пальцы).
+        hand: {
+          texture: 'aren_hand', pivot: { x: 573, y: 720 }, scale: 0.25, angle: 0, follow: 0.7,
+          frontCrop: { top: 470, bottom: 975 },
+        },
       },
     },
     naia: {

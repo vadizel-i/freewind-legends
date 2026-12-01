@@ -16,6 +16,8 @@ export class BootScene extends Phaser.Scene {
     for (const key of ['aren', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind']) {
       this.load.image(key, `assets/${key}.png`);
     }
+    this.load.image('aren_body', 'assets/aren_body.webp');
+    this.load.image('aren_hand', 'assets/aren_hand.webp');
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
   }
 

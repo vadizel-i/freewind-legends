@@ -57,9 +57,19 @@ export class Unit {
       this.wHaze = scene.add.image(0, 0, wcfg.texture).setTintFill(CONFIG.colors.haze);
       this.wWhite = scene.add.image(0, 0, wcfg.texture).setTintFill(0xffffff).setAlpha(0);
     }
+    // Кулак, держащий оружие (weapon.hand): сзади — вся кисть, спереди — только пальцы (обрезка),
+    // между ними оружие: древко проходит сквозь хват.
+    this.handBack = null;
+    this.handFront = null;
+    if (wcfg?.hand) {
+      this.handBack = scene.add.image(0, 0, wcfg.hand.texture);
+      this.handFront = scene.add.image(0, 0, wcfg.hand.texture);
+    }
     const wl = this.weapon ? [this.weapon, this.wHaze, this.wWhite] : [];
     const back = wcfg?.depth === 'back';
-    this.root.add([this.shadow, ...(back ? wl : []), this.body, this.haze, this.white, ...(back ? [] : wl), this.fx]);
+    const hb = this.handBack ? [this.handBack] : [];
+    const hf = this.handFront ? [this.handFront] : [];
+    this.root.add([this.shadow, ...(back ? wl : []), this.body, this.haze, this.white, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
     this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
     this.barW = side === 'enemy' ? 64 : 86;
@@ -78,7 +88,9 @@ export class Unit {
   get layers() { return [this.body, this.haze, this.white]; }
   get weaponLayers() { return this.weapon ? [this.weapon, this.wHaze, this.wWhite] : []; }
   // Всё, что тускнеет/белеет вместе с телом
-  get bodyParts() { return this.weapon ? [this.body, this.weapon] : [this.body]; }
+  get bodyParts() {
+    return [this.body, this.weapon, this.handBack, this.handFront].filter(Boolean);
+  }
   get hazeParts() { return this.weapon ? [this.haze, this.wHaze] : [this.haze]; }
   get whiteParts() { return this.weapon ? [this.white, this.wWhite] : [this.white]; }
 
@@ -202,6 +214,19 @@ export class Unit {
     for (const im of this.weaponLayers) {
       im.setOrigin(w.pivot.x, w.pivot.y).setPosition(px, py).setScale(scl).setRotation(st.r);
     }
+    if (this.handBack) this.syncHand(w, px, py, br, st.r, (w.angle * DEG) * sp.facing);
+  }
+
+  // Кулак стоит на оси оружия; поворачивается вместе с телом и на долю follow — вслед за оружием.
+  syncHand(w, px, py, br, wr, restOff) {
+    const h = w.hand, sp = this.sp, DEG = Math.PI / 180;
+    const tex = this.handBack.frame;
+    const r = br + h.angle * DEG * sp.facing + h.follow * (wr - br - restOff);
+    const scl = h.scale * sp.scale;
+    const ox = h.pivot.x / tex.width, oy = h.pivot.y / tex.height;
+    this.handBack.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r);
+    this.handFront.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r)
+      .setCrop(0, h.frontCrop.top, tex.width, h.frontCrop.bottom - h.frontCrop.top);
   }
 
   // Точка в пикселях текстуры объекта → мир

@@ -52,6 +52,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
       { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Босса пока нет — заглушка: увеличенный слайм' },
       { id: 'weapon', label: 'оружие', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon ? `sprites.${u.def.texture}.weapon` : null), run: async () => {}, title: 'Ползунки рига оружия выбранного героя' },
+      { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon?.hand ? `sprites.${u.def.texture}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
     this.currentAction = null;
