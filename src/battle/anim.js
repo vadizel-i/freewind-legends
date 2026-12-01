@@ -1,0 +1,461 @@
+import { CONFIG } from '../config.js';
+
+// Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
+// Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
+// Урон и реакция цели — в кадр контакта через onImpact.
+//
+// Поза юнита складывается из трёх слоёв (см. Unit.sync):
+//   idle  — процедурный (дыхание, желе, парение, шаг), своя фаза и период у каждого;
+//   act   — действие (атака, каст, прыжок), твины;
+//   react — реакция на удар, твины.
+// Смещения x/oy — в px мира, rot — радианы (плюс = наклон вперёд), sx/sy — множители.
+
+const A = () => CONFIG.anim;
+const DEG = Math.PI / 180;
+
+// ---------- Базовые помощники ----------
+
+// Твин юнита: регистрируется в u.tw (для hit-stop), резолвится по окончании или остановке.
+export function tw(u, cfg) {
+  return new Promise((resolve) => {
+    let t = null;
+    const done = () => { if (t) u.tw.delete(t); resolve(); };
+    t = u.scene.tweens.add({ ease: 'Sine.InOut', ...cfg, onComplete: done, onStop: done });
+    u.tw.add(t);
+  });
+}
+
+export const wait = (u, ms) => tw(u, { targets: { v: 0 }, v: 1, duration: ms });
+
+// Остановить твины слоя (например, react перед новой реакцией).
+function stopLayer(u, layer) {
+  for (const t of u.scene.tweens.getTweensOf(layer)) t.stop();
+}
+
+// onImpact, который срабатывает ровно один раз: если действие прервали до контакта
+// (например, способностью), урон всё равно наносится — числа геймплея не теряются.
+function once(fn) {
+  let done = false;
+  return () => { if (!done) { done = true; fn?.(); } };
+}
+
+// Прервать текущее действие и плавно вернуть позу (отброс, смена действия).
+export function resetAct(u, ms = 160) {
+  u.actToken++;
+  stopLayer(u, u.act);
+  return tw(u, { targets: u.act, x: 0, oy: 0, sx: 1, sy: 1, rot: 0, duration: ms, ease: 'Quad.Out' });
+}
+
+// Hit-stop: оба участника замирают (твины на паузе, idle-часы стоят).
+export function hitStop(units, ms) {
+  const list = units.filter((u) => u && u.root.active);
+  if (!list.length || ms <= 0) return;
+  const paused = [];
+  for (const u of list) {
+    u.freezeMs = Math.max(u.freezeMs, ms);
+    for (const t of u.tw) if (!t.isPaused()) { t.pause(); paused.push(t); }
+  }
+  list[0].scene.time.delayedCall(ms, () => paused.forEach((t) => t.isPaused() && t.resume()));
+}
+
+// Частицы с общим потолком на сцену.
+function canSpawn(scene) {
+  scene.__particles = scene.__particles ?? 0;
+  return scene.__particles < CONFIG.fx.maxParticles;
+}
+function particle(scene, x, y, r, color, alpha, depth, tween) {
+  if (!canSpawn(scene)) return null;
+  scene.__particles++;
+  const p = scene.add.circle(x, y, r, color, alpha).setDepth(depth);
+  scene.tweens.add({
+    ease: 'Quad.Out', ...tween, targets: p,
+    onComplete: () => { p.destroy(); scene.__particles--; },
+  });
+  return p;
+}
+
+export function dust(u, n = 3) {
+  const s = u.scene;
+  for (let i = 0; i < n; i++) {
+    const back = -u.facingDir * Phaser.Math.Between(4, 22) * u.rowScale;
+    particle(s, u.x + back, u.y - 2, Phaser.Math.Between(4, 7) * u.rowScale, 0xd8bf94, 0.55, u.y - 1, {
+      x: u.x + back * 2, y: u.y - Phaser.Math.Between(8, 18), scale: 1.8, alpha: 0, duration: Phaser.Math.Between(360, 520),
+    });
+  }
+}
+
+// Точки на теле юнита в мире.
+export function handPoint(u) {
+  const c = A().cast;
+  return { x: u.x + u.act.x + u.facingDir * u.height * c.handX, y: u.y + u.act.oy - u.height * c.handY };
+}
+export function chestPoint(u) {
+  return { x: u.x + u.act.x + u.react.x, y: u.y - u.height * 0.5 };
+}
+
+// ---------- Idle-слой (процедурный) ----------
+
+export function setIdle(u, mode, blendMs = 220) {
+  if (u.idle.mode === mode) return Promise.resolve();
+  u.idle.prev = u.idle.mode;
+  u.idle.mode = mode;
+  u.idle.blend = 0;
+  u.scene.tweens.killTweensOf(u.idle);
+  return new Promise((res) => u.scene.tweens.add({
+    targets: u.idle, blend: 1, duration: blendMs, ease: 'Sine.InOut', onComplete: res,
+  }));
+}
+
+export const idle = (u, mode = u.defaultIdle) => setIdle(u, mode);
+export const step = (u) => setIdle(u, 'step', 260);
+
+const ZERO = () => ({ oy: 0, sx: 1, sy: 1, rot: 0, shadow: 1 });
+
+function modeOffsets(u, mode) {
+  const o = ZERO();
+  if (!mode || mode === 'none') return o;
+  const c = mode === 'step' ? A().step : A().idle[mode];
+  if (!c) return o;
+  const ph = (u.idleClock / (c.periodMs * u.tempo)) * Math.PI * 2 + u.phase;
+  const s = Math.sin(ph);
+  switch (mode) {
+    case 'breath': {
+      const k = 0.5 + 0.5 * s;
+      o.sy = 1 + c.sy * k;
+      o.sx = 1 + c.sx * k;
+      o.rot = c.leanDeg * DEG * Math.sin(ph * 0.5);
+      break;
+    }
+    case 'jelly':
+      o.sx = 1 + c.amp * s;
+      o.sy = 1 - c.amp * s;
+      break;
+    case 'sway':
+      o.rot = c.leanDeg * DEG * s;
+      o.oy = -c.oy * Math.abs(Math.cos(ph));
+      break;
+    case 'hover':
+      o.oy = -c.base - c.oy * (0.5 + 0.5 * s);
+      o.sy = 1 + c.sy * s;
+      o.shadow = c.shadowAlpha;
+      break;
+    case 'step': {
+      const a = Math.abs(Math.sin(ph));
+      o.oy = -c.lift * a;
+      o.rot = c.leanDeg * DEG + c.wobbleDeg * DEG * Math.sin(ph);
+      o.sy = 1 - c.squash * (1 - a);
+      o.sx = 1 + c.squash * 0.6 * (1 - a);
+      // Пыль в момент касания земли (каждые dustEvery шагов)
+      const n = Math.floor(ph / Math.PI);
+      if (n !== u.lastStep) {
+        u.lastStep = n;
+        if (n % c.dustEvery === 0) dust(u, 2);
+      }
+      break;
+    }
+  }
+  return o;
+}
+
+export function idleOffsets(u) {
+  const cur = modeOffsets(u, u.idle.mode);
+  const b = u.idle.blend;
+  if (b >= 1 || !u.idle.prev) return cur;
+  const p = modeOffsets(u, u.idle.prev);
+  const L = Phaser.Math.Linear;
+  return { oy: L(p.oy, cur.oy, b), sx: L(p.sx, cur.sx, b), sy: L(p.sy, cur.sy, b), rot: L(p.rot, cur.rot, b), shadow: L(p.shadow, cur.shadow, b) };
+}
+
+// ---------- Ближняя атака (воин) ----------
+
+export async function melee(u, { target, onImpact, power = 1 } = {}) {
+  const c = A().melee, a = u.act, d = u.facingDir;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  const gap = target ? Math.max(0, Math.abs(target.x - u.x) - c.contactGap) : 120;
+  // Подготовка: присед и замах назад
+  await tw(u, { targets: a, x: -d * c.windupBack, sy: 1 - c.windupSquash, sx: 1 + c.windupSquash * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' });
+  if (token !== u.actToken) return impact();
+  // Рывок на долю дистанции с растяжением
+  await tw(u, { targets: a, x: d * gap * c.dashFrac, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
+  if (token !== u.actToken) return impact();
+  // Дуга удара до цели, onImpact в кадр контакта
+  await slash(u, target, power, impact);
+  if (token !== u.actToken) return;
+  // Возврат с перелётом и оседанием
+  await tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: -c.leanDeg * DEG * 0.25, duration: c.returnMs, ease: 'Cubic.Out' });
+  if (token !== u.actToken) return;
+  await Promise.all([
+    tw(u, { targets: a, x: 0, rot: 0, duration: c.settleMs, ease: 'Sine.Out' }),
+    tw(u, { targets: a, sy: 1 - c.settleSquash, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
+  ]);
+}
+
+function slash(u, target, power, onImpact) {
+  const c = A().melee, s = u.scene, d = u.facingDir;
+  const fromX = u.x + u.act.x + d * u.height * 0.18;
+  const toX = target ? target.x : fromX + d * 100;
+  const cx = (fromX + toX) / 2;
+  const cy = u.y - u.height * 0.45;
+  const r = Math.max(c.arcRadius, Math.abs(toX - fromX) / 2 + 12) * power;
+  // Замах сверху-сзади вниз-вперёд
+  const a0 = d > 0 ? -110 * DEG : -70 * DEG;
+  const sweep = d > 0 ? 140 * DEG : -140 * DEG;
+  const g = s.add.graphics().setDepth(Math.max(u.y, target?.y ?? 0) + 5);
+  const st = { p: 0 };
+  let hit = false;
+  return new Promise((res) => {
+    const t = s.tweens.add({
+      targets: st, p: 1, duration: c.arcMs, ease: 'Cubic.Out',
+      onUpdate: () => {
+        g.clear();
+        const end = a0 + sweep * st.p;
+        const start = a0 + sweep * Math.max(0, st.p - 0.45);
+        for (let i = 0; i < 3; i++) {
+          g.lineStyle(c.arcWidth * power * (1 - i * 0.3), i === 0 ? 0xfff6dc : CONFIG.colors.gold, 0.85 - i * 0.25);
+          g.beginPath();
+          g.arc(cx, cy, r - i * 6, start, end, d < 0);
+          g.strokePath();
+        }
+        if (!hit && st.p >= c.impactAt) { hit = true; onImpact?.(); }
+      },
+      onComplete: () => {
+        u.tw.delete(t);
+        if (!hit) onImpact?.();
+        s.tweens.add({ targets: g, alpha: 0, duration: 140, ease: 'Quad.Out', onComplete: () => g.destroy() });
+        res();
+      },
+    });
+    u.tw.add(t);
+  });
+}
+
+// ---------- Каст (лидер, маг) ----------
+
+export async function cast(u, { target, point, kind = 'water', onImpact, scale = 1 } = {}) {
+  const c = A().cast, a = u.act, d = u.facingDir, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  const pr = A().projectiles[kind];
+  const hp = handPoint(u);
+  const glow = s.add.circle(hp.x, hp.y - c.rise, c.glowRadius * scale, pr.color, 0).setDepth(u.y + 3).setScale(0.3);
+  // Подъём и свечение
+  await Promise.all([
+    tw(u, { targets: a, oy: -c.rise, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: -c.leanDeg * DEG, duration: c.riseMs, ease: 'Sine.Out' }),
+    tw(u, { targets: glow, alpha: c.glowAlpha, scale: 1, duration: c.riseMs, ease: 'Sine.Out' }),
+  ]);
+  if (token !== u.actToken) { glow.destroy(); return impact(); }
+  // Снаряд по дуге со шлейфом; отдача в момент выпуска
+  const from = handPoint(u);
+  const to = target ? chestPoint(target) : point;
+  const flight = projectile(s, from, to, kind, { onImpact: impact, scale });
+  s.tweens.add({ targets: glow, alpha: 0, scale: 1.5, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glow.destroy() });
+  await tw(u, { targets: a, x: -d * c.recoil, oy: 0, sy: 1 - c.stretch * 0.6, sx: 1 + c.stretch * 0.4, rot: c.leanDeg * DEG * 0.4, duration: c.recoilMs, ease: 'Quad.Out' });
+  if (token === u.actToken) await tw(u, { targets: a, x: 0, sy: 1, sx: 1, rot: 0, duration: c.settleMs, ease: 'Back.Out' });
+  await flight;
+}
+
+// Снаряд по квадратичной кривой со шлейфом. Возвращает Promise (после onImpact).
+export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) {
+  const p = A().projectiles[kind];
+  const r = p.radius * scale;
+  const obj = scene.add.container(from.x, from.y).setDepth(6000);
+  if (kind === 'leaf') {
+    obj.add([scene.add.ellipse(0, 0, r * 1.2, r * 2.4, p.color), scene.add.ellipse(0, 0, r * 0.3, r * 2, p.core, 0.8)]);
+  } else {
+    obj.add([scene.add.circle(0, 0, r * 1.6, p.color, 0.25), scene.add.circle(0, 0, r, p.color), scene.add.circle(-r * 0.25, -r * 0.3, r * 0.45, p.core, 0.9)]);
+  }
+  const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - p.arcHeight };
+  const st = { t: 0 };
+  let trail = 0, frame = 0;
+  return new Promise((res) => scene.tweens.add({
+    targets: st, t: 1, duration: p.flightMs, ease: 'Sine.InOut',
+    onUpdate: () => {
+      const t = st.t, m = 1 - t;
+      const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x;
+      const y = m * m * from.y + 2 * m * t * ctrl.y + t * t * to.y;
+      obj.setPosition(x, y);
+      if (p.spin) obj.rotation = t * Math.PI * 2 * p.spin;
+      if (trail < p.trail && (frame++ % 2 === 0)) {
+        trail++;
+        particle(scene, x, y, r * 0.6, p.color, 0.5, 5999, { scale: 0.2, alpha: 0, duration: 280 });
+      }
+    },
+    onComplete: () => {
+      obj.destroy();
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * Math.PI * 2, dd = Phaser.Math.Between(16, 34) * scale;
+        particle(scene, to.x, to.y, r * 0.45, p.core, 0.9, 6001, { x: to.x + Math.cos(a) * dd, y: to.y + Math.sin(a) * dd, alpha: 0, scale: 0.4, duration: 300 });
+      }
+      onImpact?.();
+      res();
+    },
+  }));
+}
+
+// ---------- Реакция на удар ----------
+
+export async function hit(u, { from = null, crit = false } = {}) {
+  const c = A().hit, r = u.react, s = u.scene;
+  const token = ++u.hitToken;
+  stopLayer(u, r);
+  hitStop([u, from], c.hitStopMs);
+  // Один белый тон (не мигание)
+  s.tweens.killTweensOf(u.white);
+  u.white.setAlpha(c.whiteAlpha);
+  s.tweens.add({ targets: u.white, alpha: 0, duration: c.whiteMs, ease: 'Quad.Out' });
+  const dir = from ? (Math.sign(u.x - from.x) || -u.facingDir) : -u.facingDir;
+  const k = crit ? c.critMul : 1;
+  await wait(u, c.hitStopMs);
+  if (token !== u.hitToken) return;
+  await tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * k, sy: 1 - c.squash * k, duration: c.outMs, ease: 'Quad.Out' });
+  if (token !== u.hitToken) return;
+  await tw(u, { targets: r, x: 0, sx: 1, sy: 1, duration: c.backMs, ease: 'Back.Out' });
+}
+
+// ---------- Выбывание героя ----------
+
+export async function knockout(u) {
+  const c = A().knockout;
+  u.actToken++; u.hitToken++;
+  stopLayer(u, u.act); stopLayer(u, u.react);
+  setIdle(u, 'none', 300);
+  u.body.setTint(c.tint);
+  await Promise.all([
+    tw(u, { targets: u.act, x: 0, oy: 0, sy: c.sy, sx: c.sx, rot: c.leanDeg * DEG, duration: c.ms, ease: 'Cubic.Out' }),
+    tw(u, { targets: u.react, x: 0, sx: 1, sy: 1, duration: c.ms * 0.5, ease: 'Sine.Out' }),
+    tw(u, { targets: u.body, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
+    tw(u, { targets: u.haze, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
+    tw(u, { targets: u, shadowMul: c.shadow, duration: c.ms, ease: 'Sine.Out' }),
+  ]);
+}
+
+// Для ?lab: вернуть героя после выбывания.
+export async function revive(u) {
+  u.alive = true;
+  u.hp = u.maxHp;
+  u.body.clearTint();
+  setIdle(u, u.defaultIdle, 400);
+  await Promise.all([
+    tw(u, { targets: u.act, sy: 1, sx: 1, rot: 0, duration: 360, ease: 'Back.Out' }),
+    tw(u, { targets: u.body, alpha: 1, duration: 300 }),
+    tw(u, { targets: u.haze, alpha: u.row.haze, duration: 300 }),
+    tw(u, { targets: u, shadowMul: 1, duration: 300 }),
+  ]);
+}
+
+// ---------- Слайм: прыжок ----------
+// присел → вылет с вытягиванием → полёт → приземление со сплющиванием → затухающее колебание.
+export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurationMs } = {}) {
+  const c = A().slimeJump, a = u.act;
+  const token = ++u.actToken;
+  const tc = durationMs * c.crouchFrac;
+  const ta = durationMs * c.airFrac;
+  const tw0 = Math.max(80, durationMs - tc - ta - c.landMs);
+  await tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.8, duration: tc, ease: 'Quad.Out' });
+  if (token !== u.actToken) return;
+  // Полёт: x движется плавно, высота — вверх Quad.Out, вниз Quad.In, форма — вытянута на взлёте
+  const fly = tw(u, { targets: u, x: u.x + dx, duration: ta, ease: 'Sine.InOut' });
+  await tw(u, { targets: a, oy: -c.height, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.7, duration: ta / 2, ease: 'Quad.Out' });
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, oy: 0, sy: 1 + c.stretch * 0.4, sx: 1 - c.stretch * 0.3, duration: ta / 2, ease: 'Quad.In' });
+  await fly;
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, sy: 1 - c.land, sx: 1 + c.land * 0.8, duration: c.landMs, ease: 'Quad.Out' });
+  if (token !== u.actToken) return;
+  dust(u, 3);
+  // Затухающее колебание 2–3 цикла
+  const st = { t: 0 };
+  await tw(u, {
+    targets: st, t: 1, duration: tw0, ease: 'Linear',
+    onUpdate: () => {
+      const e = Math.exp(-c.wobbleDecay * st.t) * Math.cos(Math.PI * 2 * c.wobbleCycles * st.t);
+      a.sy = 1 - c.land * e;
+      a.sx = 1 + c.land * 0.8 * e;
+    },
+  });
+  a.sx = 1; a.sy = 1;
+}
+
+// ---------- Общий набор врагов: выпад ----------
+
+export async function lunge(u, { target, onImpact } = {}) {
+  const c = A().lunge, a = u.act, d = u.facingDir;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  await tw(u, { targets: a, x: -d * c.back, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Quad.Out' });
+  if (token !== u.actToken) return impact();
+  await tw(u, { targets: a, x: d * c.dist, oy: -c.hop, sy: 1 + c.squash, sx: 1 - c.squash * 0.7, duration: c.dashMs, ease: 'Quad.In' });
+  impact();
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, x: 0, oy: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
+}
+
+// ---------- Босс: атака с заметной подготовкой ----------
+
+export async function bossAttack(u, { target, onImpact } = {}) {
+  const c = A().boss, a = u.act, d = u.facingDir;
+  const token = ++u.actToken;
+  await tw(u, { targets: a, oy: -c.rise, rot: c.leanDeg * DEG, sx: 1 + c.grow, sy: 1 + c.grow, x: -d * c.dist * 0.3, duration: c.windupMs, ease: 'Sine.InOut' });
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, oy: 0, x: d * c.dist, rot: -c.leanDeg * DEG * 0.8, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.strikeMs, ease: 'Quad.In' });
+  u.scene.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  dust(u, 5);
+  onImpact?.();
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
+}
+
+// ---------- Ульта (заготовка) ----------
+// legendary: сильнее, лучи, glow Phaser (если включён в config.fx и есть WebGL).
+
+export async function ult(u, { targets = [], onImpact, legendary = false } = {}) {
+  const c = A().ult, L = c.legendary, s = u.scene, a = u.act;
+  const k = legendary ? L.mul : 1;
+  const token = ++u.actToken;
+  const cx = u.x, cy = u.y - u.height * 0.55;
+  const ring = s.add.circle(cx, cy, c.ringRadius * k, CONFIG.colors.gold, 0).setStrokeStyle(6, CONFIG.colors.goldLight, 0.9).setDepth(u.y + 4).setScale(0.2);
+  let glowFx = null;
+  if (legendary && CONFIG.fx.phaserFx && s.renderer.type === Phaser.WEBGL && u.body.preFX) {
+    glowFx = u.body.preFX.addGlow(L.glowColor, 0, 0, false, 0.1, 12);
+    s.tweens.add({ targets: glowFx, outerStrength: L.glowStrength, duration: c.riseMs, ease: 'Sine.Out' });
+  }
+  const rays = [];
+  if (legendary) {
+    for (let i = 0; i < L.rays; i++) {
+      const r = s.add.rectangle(cx, cy, 6, c.ringRadius * k * 1.6, L.glowColor, 0).setOrigin(0.5, 1).setDepth(u.y - 2);
+      r.rotation = (i / L.rays) * Math.PI * 2;
+      rays.push(r);
+    }
+    s.tweens.add({ targets: rays, alpha: 0.35, duration: c.riseMs, ease: 'Sine.Out' });
+    s.tweens.add({ targets: rays, rotation: '+=0.6', duration: c.riseMs + c.holdMs + c.burstMs, ease: 'Sine.InOut' });
+  }
+  // Уборка, если ульту прервали до выброса
+  const abort = () => {
+    s.tweens.add({ targets: [ring, ...rays], alpha: 0, duration: 200, onComplete: () => { ring.destroy(); rays.forEach((r) => r.destroy()); } });
+    if (glowFx) u.body.preFX?.remove(glowFx);
+  };
+  // Подъём и накопление
+  await Promise.all([
+    tw(u, { targets: a, oy: -c.rise * k, sx: 1 + c.grow * k, sy: 1 + c.grow * k, rot: -4 * DEG, duration: c.riseMs, ease: 'Back.Out' }),
+    tw(u, { targets: ring, scale: 1, fillAlpha: 0.18, duration: c.riseMs, ease: 'Back.Out' }),
+  ]);
+  if (token !== u.actToken) return abort();
+  await wait(u, c.holdMs);
+  if (token !== u.actToken) return abort();
+  // Выброс: волна по целям
+  s.cameras.main.shake(120, 0.003 * k);
+  s.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
+  const points = targets.length ? targets.map(chestPoint) : [{ x: cx + u.facingDir * 220, y: cy }];
+  for (const p of points) {
+    const w = s.add.circle(p.x, p.y, c.burstRadius * k * 0.5, CONFIG.colors.goldLight, 0.35).setDepth(6500).setScale(0.2);
+    s.tweens.add({ targets: w, scale: 1.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => w.destroy() });
+  }
+  onImpact?.();
+  s.tweens.add({ targets: rays, alpha: 0, duration: c.burstMs, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
+  await tw(u, { targets: a, oy: 0, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Back.Out' });
+  if (glowFx) {
+    await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
+    u.body.preFX.remove(glowFx);
+  }
+}

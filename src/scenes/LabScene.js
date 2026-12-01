@@ -3,6 +3,7 @@ import { Unit } from '../battle/Unit.js';
 import { Stage } from '../battle/Stage.js';
 import { computeLayout } from '../battle/layout.js';
 import { LabPanel } from '../lab/LabPanel.js';
+import * as anim from '../battle/anim.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -25,20 +26,28 @@ export class LabScene extends Phaser.Scene {
     this.showDebug = true;
     this.overlay = this.add.graphics().setDepth(9900);
 
-    // Действия: run = временная реализация; later = в какой сессии появится настоящая (anim.js).
+    // Действия: run(u, t) → Promise; branch — ветка config для ползунков; later — когда появится.
+    const impactOn = (t, u) => () => t?.root.active && t.alive && anim.hit(t, { from: u });
     this.actions = [
-      { id: 'idle', label: 'idle', run: (u) => u.startIdle() },
-      { id: 'step', label: 'шаг', later: 'Сессия 2' },
-      { id: 'attack', label: 'атака', later: 'Сессия 2' },
-      { id: 'cast', label: 'каст', later: 'Сессия 2' },
-      { id: 'hit', label: 'удар', run: (u) => { u.flash(); u.lunge(-u.facingDir, 10, 80); } },
-      { id: 'knockout', label: 'выбывание', run: (u) => this.knockout(u) },
-      { id: 'slimeJump', label: 'прыжок слайма', run: () => this.slimeJump() },
-      { id: 'enemyDeath', label: 'смерть врага', run: () => this.enemyDeath() },
+      { id: 'idle', label: 'idle', branch: (u) => `anim.idle.${u.defaultIdle}`, run: (u) => anim.idle(u) },
+      { id: 'sway', label: 'покачивание', branch: () => 'anim.idle.sway', run: (u) => anim.setIdle(u, 'sway') },
+      { id: 'hover', label: 'парение (дух)', branch: () => 'anim.idle.hover', run: (u) => anim.setIdle(u, 'hover') },
+      { id: 'step', label: 'шаг', branch: () => 'anim.step', run: (u) => anim.step(u) },
+      { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
+      { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
+      { id: 'hit', label: 'удар', branch: () => 'anim.hit', run: (u, t) => anim.hit(u, { from: t }) },
+      { id: 'knockout', label: 'выбывание', branch: () => 'anim.knockout', run: (u) => this.knockout(u) },
+      { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
+      { id: 'lunge', label: 'выпад', branch: () => 'anim.lunge', run: (u, t) => anim.lunge(u, { target: t, onImpact: impactOn(t, u) }) },
+      { id: 'bossAttack', label: 'атака босса', branch: () => 'anim.boss', run: (u, t) => anim.bossAttack(u, { target: t, onImpact: impactOn(t, u) }) },
+      { id: 'ult', label: 'ульта', branch: () => 'anim.ult', run: (u, t) => anim.ult(u, { targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
+      { id: 'ultLegend', label: 'ульта легенд.', branch: () => 'anim.ult', run: (u) => anim.ult(u, { legendary: true, targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
+      { id: 'enemyDeath', label: 'смерть врага', run: () => this.enemyDeath(), title: 'Временная; частицы и искры удачи — сессия 3' },
       { id: 'march', label: 'марш', later: 'Сессия 3' },
       { id: 'boss', label: 'вход босса', later: 'Сессия 3' },
     ];
-    this.repeatTimer = null;
+    this.currentAction = null;
+    this.playToken = 0;
 
     this.add.text(CONFIG.view.width / 2, this.layout.hud.top + this.layout.hud.h / 2, 'LAB', {
       fontFamily: FONT, fontSize: '30px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
@@ -83,45 +92,59 @@ export class LabScene extends Phaser.Scene {
     this.time.timeScale = s;
   }
 
-  play(actionId) {
+  // Живые противники юнита (для ульты).
+  foes(u) {
+    return Object.values(this.units).filter((o) => o.side !== u.side && o.alive && o.root.active);
+  }
+
+  get actionBranch() {
+    const a = this.actions.find((x) => x.id === this.currentAction);
+    return a?.branch ? a.branch(this.units[this.selected]) : null;
+  }
+
+  async play(actionId) {
     const a = this.actions.find((x) => x.id === actionId);
     if (!a?.run) return;
-    this.repeatTimer?.remove();
-    a.run(this.units[this.selected], this.units[this.target]);
-    if (this.repeat) this.repeatTimer = this.time.delayedCall(1600, () => this.play(actionId));
+    const token = ++this.playToken;
+    if (this.currentAction !== actionId) { this.currentAction = actionId; this.panel.render(); }
+    const u = this.units[this.selected];
+    let t = this.units[this.target];
+    if (t === u) t = Object.values(this.units).find((o) => o !== u && o.alive);
+    if (!u?.root.active) return;
+    await a.run(u, t);
+    // Повтор: после окончания действия и короткой паузы
+    if (this.repeat && token === this.playToken) {
+      this.time.delayedCall(450, () => token === this.playToken && this.play(actionId));
+    }
   }
 
-  // --- Временные действия (заменяются anim.js в сессии 2) ---
-  knockout(u) {
-    u.die();
-    this.time.delayedCall(1200, () => this.revive(u));
+  // --- Действия-обёртки ---
+  async knockout(u) {
+    if (!u.alive) return;
+    if (u.side === 'enemy') return this.enemyDeath();
+    u.alive = false;
+    u.hpBar.clear();
+    await anim.knockout(u);
+    await new Promise((r) => this.time.delayedCall(700, r));
+    await anim.revive(u);
   }
 
-  revive(u) {
-    if (u.side === 'enemy') return;
-    u.alive = true;
-    u.hp = u.maxHp;
-    u.body.clearTint().setAlpha(1);
-    u.haze.setAlpha(u.row.haze);
-    u.anim.sx = 1; u.anim.sy = 1;
-    u.startIdle();
-  }
-
-  slimeJump() {
+  async slimeJump() {
     const s = this.units.slime;
-    if (!s?.alive) return;
-    s.setMoving(true);
-    this.time.delayedCall(920, () => s.setMoving(false));
+    if (!s?.alive || !s.root.active) return;
+    // Туда и обратно, чтобы слайм не уходил со сцены
+    s.jumpDir = -(s.jumpDir ?? -1);
+    await anim.slimeJump(s, { dx: s.jumpDir * CONFIG.anim.slimeJump.hopDist });
   }
 
-  enemyDeath() {
+  // Временная смерть врага (частицы и искры удачи — сессия 3)
+  async enemyDeath() {
     const s = this.units.slime;
     if (!s?.alive) return;
     s.die();
-    this.time.delayedCall(900, () => {
-      this.units.slime = new Unit(this, 'slime', CONFIG.enemies.slime, 'enemy', this.placeFor('slime'));
-      this.units.slime.slot = 0;
-    });
+    await new Promise((r) => this.time.delayedCall(900, r));
+    this.units.slime = new Unit(this, 'slime', CONFIG.enemies.slime, 'enemy', this.placeFor('slime'));
+    this.units.slime.slot = 0;
   }
 
   floatText(x, y, str, color, size = 26) {
@@ -131,8 +154,8 @@ export class LabScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 46, alpha: 0, duration: 760, ease: 'Sine.Out', onComplete: () => t.destroy() });
   }
 
-  update() {
-    for (const u of Object.values(this.units)) u.sync();
+  update(time, delta) {
+    for (const u of Object.values(this.units)) u.sync(delta);
     this.drawOverlay();
   }
 

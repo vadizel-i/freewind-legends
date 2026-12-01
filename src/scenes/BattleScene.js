@@ -5,6 +5,7 @@ import { SparkSystem } from '../battle/Sparks.js';
 import { HeroCard, UltCard } from '../ui/HeroCard.js';
 import { computeLayout } from '../battle/layout.js';
 import { Stage } from '../battle/Stage.js';
+import * as anim from '../battle/anim.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -152,7 +153,6 @@ export class BattleScene extends Phaser.Scene {
     if (slot < 0) slot = this.enemies.length % slots.length;
     const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
     e.slot = slot;
-    e.setMoving(true);
     this.enemies.push(e);
   }
 
@@ -202,8 +202,8 @@ export class BattleScene extends Phaser.Scene {
       if (this.aliveHeroes().length === 0) this.endRun('lose');
     }
     for (const c of this.cards) c.update();
-    for (const u of this.heroes) u.sync();
-    for (const e of this.enemies) e.sync();
+    for (const u of this.heroes) u.sync(delta);
+    for (const e of this.enemies) e.sync(delta);
     this.updateHud();
   }
 
@@ -214,23 +214,32 @@ export class BattleScene extends Phaser.Scene {
     const W = this.layout.W;
     const front0 = Math.max(...Object.values(CONFIG.formation.heroes).map((f) => f.x)) * W;
     const shift = target.x - front0;
+    const jump = CONFIG.anim.slimeJump;
     for (const e of this.aliveEnemies()) {
       if (time < e.stunUntil) continue;
       const stopX = CONFIG.formation.enemySlots[e.slot].x * W + shift;
       if (e.x > stopX + 2) {
-        e.setMoving(true);
-        e.x -= (e.def.speed * delta) / 1000;
+        // Передвигается прыжками; средняя скорость = def.speed
+        if (!e.isBusy(time)) {
+          const dist = Math.min(jump.hopDist, e.x - stopX);
+          const ms = Math.max(350, (dist / e.def.speed) * 1000);
+          e.busyUntil = time + ms;
+          anim.slimeJump(e, { dx: -dist, durationMs: ms });
+        }
         continue;
       }
-      e.setMoving(false);
       e.attackTimer += delta;
-      if (e.attackTimer >= e.def.attackMs) {
+      if (e.attackTimer >= e.def.attackMs && !e.isBusy(time)) {
         e.attackTimer = 0;
-        e.lunge(-1, 18);
-        this.time.delayedCall(90, () => {
-          if (!e.alive || !target.alive) return;
-          target.damage(e.def.atk);
-          if (!target.alive) track('hero_death', { hero: target.id, wave: this.waveIndex + 1 });
+        e.busyUntil = time + 500;
+        const t = target;
+        anim[e.def.attackAnim](e, {
+          target: t,
+          onImpact: () => {
+            if (!e.alive || !t.alive) return;
+            t.damage(e.def.atk, { from: e });
+            if (!t.alive) track('hero_death', { hero: t.id, wave: this.waveIndex + 1 });
+          },
         });
       }
     }
@@ -239,34 +248,19 @@ export class BattleScene extends Phaser.Scene {
   updateHeroes(time, delta) {
     for (const h of this.aliveHeroes()) {
       h.attackTimer += delta;
-      if (h.attackTimer < h.def.attackMs) continue;
+      if (h.attackTimer < h.def.attackMs || h.isBusy(time)) continue;
       const t = this.frontEnemy();
       if (!t || t.x - h.x > h.def.range) { h.attackTimer = h.def.attackMs; continue; }
       h.attackTimer = 0;
-      if (h.def.ranged) {
-        this.fireOrb(h.x + 30, h.y - h.height * 0.62, t, h.def.atk, { color: h.def.projectileColor, radius: 9 });
-        h.lunge(1, 8, 80);
+      const onImpact = () => h.alive && t.alive && t.damage(h.def.atk, { from: h });
+      if (h.def.attackAnim === 'melee') {
+        h.busyUntil = time + 800;
+        anim.melee(h, { target: t, onImpact });
       } else {
-        h.lunge(1, 26, 90);
-        this.time.delayedCall(90, () => t.alive && t.damage(h.def.atk));
+        h.busyUntil = time + 550;
+        anim.cast(h, { target: t, kind: h.def.projectile, onImpact });
       }
     }
-  }
-
-  fireOrb(x, y, target, dmg, { color = CONFIG.colors.goldLight, radius = 10, crit = false, speed = 950 } = {}) {
-    const orb = this.add.circle(x, y, radius, color, 1).setDepth(6000);
-    const tx = target.x, ty = target.y - target.height * 0.45;
-    const ms = Math.max(120, (Phaser.Math.Distance.Between(x, y, tx, ty) / speed) * 1000);
-    this.tweens.add({
-      targets: orb, x: tx, y: ty, duration: ms, ease: 'Quad.In',
-      onComplete: () => {
-        orb.destroy();
-        if (target.alive) {
-          target.damage(dmg, { crit });
-          if (crit) this.softShake();
-        }
-      },
-    });
   }
 
   softShake() {
@@ -274,30 +268,44 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ---------- Способности ----------
+  // Анимация способности перебивает автоатаку (урон автоатаки при этом не теряется).
   castAbility(hero) {
     if (this.state !== 'fight' || !hero.alive) return false;
     const ab = hero.def.ability;
     let targets = 0;
+    hero.busyUntil = this.time.now + 700;
 
     if (ab.type === 'heal') {
       const t = this.mostWounded();
       if (!t) return false;
-      const got = t.heal(ab.amount);
-      this.healGlow(t);
       targets = 1;
-      track('heal_cast', { by: hero.id, target: t.id, amount: Math.round(got), hpBefore: Math.round((t.hp - got) / t.maxHp * 100) + '%' });
+      anim.cast(hero, {
+        target: t, kind: 'leaf',
+        onImpact: () => {
+          const before = t.hp;
+          const got = t.heal(ab.amount);
+          this.healGlow(t);
+          track('heal_cast', { by: hero.id, target: t.id, amount: Math.round(got), hpBefore: Math.round((before / t.maxHp) * 100) + '%' });
+        },
+      });
     } else if (ab.type === 'bash') {
       const hit = this.aliveEnemies().filter((e) => e.x - hero.x <= ab.radius + 90);
       if (!hit.length) return false;
-      hero.lunge(1, 40, 110);
-      this.time.delayedCall(110, () => {
-        for (const e of hit) {
-          if (!e.alive) continue;
-          e.damage(ab.damage);
-          e.stunUntil = this.time.now + 350;
-          this.tweens.add({ targets: e, x: e.x + ab.knockback, duration: 260, ease: 'Quad.Out' });
-        }
-        this.softShake();
+      const front = hit.reduce((a, b) => (b.x < a.x ? b : a), hit[0]);
+      anim.melee(hero, {
+        target: front, power: CONFIG.anim.melee.bashPower,
+        onImpact: () => {
+          for (const e of hit) {
+            if (!e.alive) continue;
+            e.damage(ab.damage, { from: hero });
+            e.stunUntil = this.time.now + 350;
+            e.busyUntil = 0;
+            anim.resetAct(e);
+            this.tweens.getTweensOf(e).forEach((t) => t.stop());
+            this.tweens.add({ targets: e, x: e.x + ab.knockback, duration: 260, ease: 'Quad.Out' });
+          }
+          this.softShake();
+        },
       });
       targets = hit.length;
     } else if (ab.type === 'splash') {
@@ -305,8 +313,13 @@ export class BattleScene extends Phaser.Scene {
       if (!c) return false;
       const cx = c.x, cy = c.y - c.height * 0.3;
       const hit = this.aliveEnemies().filter((e) => Phaser.Math.Distance.Between(cx, cy, e.x, e.y - e.height * 0.3) <= ab.radius);
-      this.splashFx(cx, cy, ab.radius);
-      this.time.delayedCall(140, () => hit.forEach((e) => e.alive && e.damage(ab.damage)));
+      anim.cast(hero, {
+        point: { x: cx, y: cy }, kind: 'water', scale: 1.5,
+        onImpact: () => {
+          this.splashFx(cx, cy, ab.radius);
+          hit.forEach((e) => e.alive && e.damage(ab.damage, { from: hero }));
+        },
+      });
       targets = hit.length;
     }
     track('ability_cast', { hero: hero.id, ability: ab.type, targets });
@@ -354,7 +367,12 @@ export class BattleScene extends Phaser.Scene {
       const isP = result === 'perfect';
       this.floatText(x, y - 56, isP ? CONFIG.text.perfect : CONFIG.text.good, isP ? '#ffe9a6' : '#fff6dc', isP ? 40 : 32);
       const t = this.frontEnemy();
-      if (t) this.fireOrb(x, y, t, r.damage, { crit: isP, radius: isP ? 14 : 10, speed: 1400 });
+      if (t) {
+        anim.projectile(this, { x, y }, anim.chestPoint(t), 'spark', {
+          scale: isP ? 1.2 : 0.9,
+          onImpact: () => { if (t.alive) { t.damage(r.damage, { crit: isP }); if (isP) this.softShake(); } },
+        });
+      }
       if (r.heal > 0) {
         const w = this.mostWounded();
         if (w) w.heal(r.heal);
@@ -385,7 +403,6 @@ export class BattleScene extends Phaser.Scene {
     this.state = 'end';
     this.endedAt = this.time.now;
     this.sparks.clear();
-    for (const e of this.aliveEnemies()) e.setMoving(false);
     track('run_end', {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,
       seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1),

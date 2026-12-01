@@ -87,21 +87,21 @@ export const CONFIG = {
   heroes: {
     haldor: {
       name: 'Haldor', texture: 'haldor',
-      hp: 220, atk: 8, attackMs: 1300, range: 220, ranged: false,
+      hp: 220, atk: 8, attackMs: 1300, range: 220, attackAnim: 'melee',
       portrait: { cx: 200, cy: 120, half: 108 },
       // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
       ability: { type: 'bash', icon: 'shield', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
     },
     aren: {
       name: 'Aren', texture: 'aren',
-      hp: 130, atk: 10, attackMs: 1100, range: 340, ranged: false,
+      hp: 130, atk: 10, attackMs: 1100, range: 340, attackAnim: 'cast', projectile: 'leaf',
       portrait: { cx: 152, cy: 136, half: 94 },
       // [ПРЕДЛОЖЕНИЕ] без шмоток у лидера базовое лечение самого раненого (иконка «лист»)
       ability: { type: 'heal', icon: 'leaf', amount: 40, cooldownMs: 6000 },
     },
     naia: {
       name: 'Naia', texture: 'naia',
-      hp: 95, atk: 13, attackMs: 1500, range: 9999, ranged: true, projectileColor: 0x8fd0e8,
+      hp: 95, atk: 13, attackMs: 1500, range: 9999, attackAnim: 'cast', projectile: 'water',
       portrait: { cx: 186, cy: 116, half: 106 },
       // [ПРЕДЛОЖЕНИЕ] водный всплеск по самой плотной группе
       ability: { type: 'splash', icon: 'water', damage: 22, radius: 150, cooldownMs: 8000 },
@@ -111,7 +111,8 @@ export const CONFIG = {
   enemies: {
     slime: {
       texture: 'slime', hp: 40, atk: 4, attackMs: 1400,
-      speed: 60,                 // px/с
+      speed: 60,                 // px/с (передвигается прыжками, средняя скорость та же)
+      attackAnim: 'lunge', idle: 'jelly',
       tint: null,                // слайм уже бирюзовый и читается на траве; можно задать оттенок
     },
   },
@@ -147,7 +148,49 @@ export const CONFIG = {
   },
 
   fx: {
-    hitTint: 0xffe2c4, hitTintMs: 110,
     shakeMs: 90, shakeIntensity: 0.0025,
+    phaserFx: true,          // glow Phaser (WebGL) только на ульте и легендарке
+    maxParticles: 90,        // потолок частиц (пыль, шлейфы, всплески) на всю сцену
+  },
+
+  // Все числа анимаций (src/battle/anim.js). Углы в градусах, время в мс, смещения в px мира.
+  // jitter — разброс периода у каждого персонажа (±), чтобы ничего не было синхронно.
+  anim: {
+    defaults: { hero: 'breath', slime: 'jelly' },
+    idle: {
+      breath: { periodMs: 1800, sy: 0.026, sx: -0.01, leanDeg: 1.2, jitter: 0.15 },
+      jelly:  { periodMs: 950, amp: 0.045, jitter: 0.15 },
+      sway:   { periodMs: 1500, leanDeg: 3, oy: 3, jitter: 0.15 },
+      hover:  { periodMs: 2300, base: 18, oy: 12, sy: 0.02, shadowAlpha: 0.45, jitter: 0.15 },
+    },
+    step: { periodMs: 560, lift: 7, leanDeg: 5, wobbleDeg: 1.5, squash: 0.04, jitter: 0.15, dustEvery: 2 },
+    melee: {
+      windupMs: 170, windupBack: 16, windupSquash: 0.08, leanDeg: 8,
+      dashMs: 120, dashFrac: 0.4, stretch: 0.12, contactGap: 40,
+      arcMs: 170, arcRadius: 62, arcWidth: 9, impactAt: 0.55,
+      returnMs: 260, overshoot: 7, settleMs: 170, settleSquash: 0.035,
+      bashPower: 1.3,
+    },
+    cast: {
+      riseMs: 200, rise: 10, stretch: 0.05, leanDeg: 4, handX: 0.22, handY: 0.6,
+      glowRadius: 30, glowAlpha: 0.45, recoilMs: 200, recoil: 9, settleMs: 220,
+    },
+    projectiles: {
+      water: { color: 0x8fd0e8, core: 0xe8f8ff, radius: 11, flightMs: 400, arcHeight: 80, trail: 12 },
+      leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5 },
+      spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10 },
+    },
+    hit: { hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240 },
+    knockout: { ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5 },
+    slimeJump: {
+      hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
+      land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
+    },
+    lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 24, hop: 8, returnMs: 240 },
+    boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
+    ult: {
+      riseMs: 320, rise: 26, grow: 0.08, holdMs: 260, ringRadius: 90, burstMs: 520, burstRadius: 170, returnMs: 320,
+      legendary: { mul: 1.4, rays: 10, glowStrength: 4, glowColor: 0xffe39a },
+    },
   },
 };

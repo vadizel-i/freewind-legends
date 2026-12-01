@@ -84,15 +84,17 @@ export class LabPanel {
     const bg = CONFIG.backgrounds[bgId];
     const opt = (label, value) => ({ label, value });
 
-    const actions = lab.actions.map((a) => ({ label: a.label, value: a.id, disabled: !a.run, title: a.run ? '' : a.later }));
+    const actions = lab.actions.map((a) => ({ label: a.label, value: a.id, disabled: !a.run, title: a.run ? (a.title || '') : a.later }));
+    const branch = lab.actionBranch;
 
     this.el.replaceChildren(
       ...this.group('Фон', this.buttons(Object.keys(CONFIG.backgrounds).map((id) => opt(id, id)), (o) => o.value === bgId, (o) => { lab.setBackground(o.value); this.render(); })),
       ...this.group('Персонаж', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === sel, (o) => { lab.selected = o.value; this.render(); })),
       ...this.group('Цель', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === tgt, (o) => { lab.target = o.value; this.render(); })),
       ...this.group('Действия',
-        this.buttons(actions, () => false, (o) => lab.play(o.value)),
-        this.h('div', { className: 'note', textContent: 'Серые — появятся в сессиях 2–3 (anim.js). Остальные пока на временных твинах.' })),
+        this.buttons(actions, (o) => o.value === lab.currentAction, (o) => lab.play(o.value)),
+        this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. Серые — сессия 3. «Смерть врага» пока временная.' })),
+      ...(branch ? this.group(`Числа: ${branch}`, ...this.autoSliders(branch)) : []),
       ...this.group('Просмотр',
         this.buttons([0.25, 0.5, 1].map((s) => opt(`${s}×`, s)), (o) => o.value === lab.speed, (o) => { lab.setSpeed(o.value); this.render(); }),
         this.buttons([opt('Повтор', 'repeat'), opt('Опоры и хитбоксы', 'debug')],
@@ -121,6 +123,26 @@ export class LabPanel {
         this.buttons([opt('Copy config', 'copy')], () => false, () => this.copy()),
         this.out = this.h('textarea', { readOnly: true, placeholder: 'Изменённые ветки появятся здесь' })),
     );
+  }
+
+  // Ползунки для всех чисел ветки config (один уровень вложенности), цвета пропускаются.
+  autoSliders(branch) {
+    const obj = branch.split('.').reduce((o, k) => o[k], CONFIG);
+    const out = [];
+    const add = (o, prefix) => {
+      for (const [k, v] of Object.entries(o)) {
+        if (v && typeof v === 'object' && !Array.isArray(v)) { if (!prefix) add(v, `${k}.`); continue; }
+        if (typeof v !== 'number' || /color|tint|core/i.test(k)) continue;
+        const a = Math.abs(v);
+        let min, max, step;
+        if (/Deg$/.test(k)) { max = Math.max(20, a * 3); min = -max; step = 0.5; }
+        else if (a <= 1 && !Number.isInteger(v)) { min = v < 0 ? -1 : 0; max = 1; step = 0.001; }
+        else { min = v < 0 ? -a * 3 : 0; max = Math.max(10, a * 3); step = (a >= 10 || Number.isInteger(v)) ? 1 : 0.01; }
+        out.push(this.slider(prefix + k, o, k, min, max, step, branch));
+      }
+    };
+    add(obj, '');
+    return out;
   }
 
   // JSON изменённых веток в буфер; textarea — запасной вариант.
