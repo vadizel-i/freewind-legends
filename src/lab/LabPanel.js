@@ -1,0 +1,155 @@
+import { CONFIG } from '../config.js';
+
+// DOM-панель лаборатории: кнопки, ползунки, «Copy config». Меняет CONFIG вживую.
+const CSS = `
+#lab { position: fixed; top: 0; right: 0; bottom: 0; width: min(330px, 62vw); z-index: 20;
+  overflow-y: auto; background: rgba(46, 39, 30, 0.93); color: #f3e6c4; font: 12px/1.3 system-ui, sans-serif;
+  padding: 8px 10px 40px; box-sizing: border-box; touch-action: pan-y; user-select: none; }
+#lab.collapsed { transform: translateX(100%); }
+#lab-toggle { position: fixed; top: 8px; right: 8px; z-index: 21; background: #7a5b45; color: #fff6dc;
+  border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px system-ui; }
+#lab h4 { margin: 12px 0 5px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #e4c16b; }
+#lab .row { display: flex; flex-wrap: wrap; gap: 4px; }
+#lab button { background: #6e5944; color: #f3e6c4; border: 1px solid #8a6a50; border-radius: 5px; padding: 5px 7px; font: 12px system-ui; }
+#lab button.on { background: #e4c16b; color: #3b3428; border-color: #e4c16b; }
+#lab button[disabled] { opacity: .4; }
+#lab label.sl { display: grid; grid-template-columns: 96px 1fr 50px; gap: 6px; align-items: center; margin: 3px 0; }
+#lab label.sl input { width: 100%; }
+#lab label.sl span.v { text-align: right; font-variant-numeric: tabular-nums; }
+#lab textarea { width: 100%; height: 120px; background: #2b241c; color: #f3e6c4; border: 1px solid #6e5944; font: 11px monospace; }
+#lab .note { opacity: .7; font-size: 11px; }
+`;
+
+export class LabPanel {
+  constructor(lab) {
+    this.lab = lab;
+    this.changed = new Set(); // ветки config, которые меняли ползунками, например 'sprites.haldor'
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    this.el = document.createElement('div');
+    this.el.id = 'lab';
+    this.toggle = document.createElement('button');
+    this.toggle.id = 'lab-toggle';
+    this.toggle.textContent = 'Lab';
+    this.toggle.onclick = () => this.el.classList.toggle('collapsed');
+    // Не пропускаем касания панели в игру
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) this.el.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.append(this.el, this.toggle);
+    this.render();
+  }
+
+  destroy() { this.el.remove(); this.toggle.remove(); }
+
+  h(tag, props = {}, ...kids) {
+    const e = document.createElement(tag);
+    Object.assign(e, props);
+    e.append(...kids.filter((k) => k != null));
+    return e;
+  }
+
+  group(title, ...kids) { return [this.h('h4', { textContent: title }), ...kids]; }
+
+  buttons(items, isOn, onClick) {
+    return this.h('div', { className: 'row' }, ...items.map((it) => {
+      const b = this.h('button', { textContent: it.label, className: isOn(it) ? 'on' : '', disabled: !!it.disabled, title: it.title || '' });
+      b.onclick = () => onClick(it);
+      return b;
+    }));
+  }
+
+  // Ползунок на поле obj[key]; branch — путь ветки для «Copy config».
+  slider(label, obj, key, min, max, step, branch) {
+    const v = this.h('span', { className: 'v', textContent: String(obj[key]) });
+    const input = this.h('input', { type: 'range', min, max, step, value: obj[key] });
+    input.oninput = () => {
+      obj[key] = parseFloat(input.value);
+      v.textContent = input.value;
+      this.changed.add(branch);
+      this.lab.refresh();
+    };
+    return this.h('label', { className: 'sl' }, this.h('span', { textContent: label }), input, v);
+  }
+
+  render() {
+    const lab = this.lab;
+    const ids = lab.unitIds;
+    const sel = lab.selected, tgt = lab.target;
+    const bgId = lab.stage.bgId;
+    const tex = lab.unit(sel).def.texture;
+    const sp = CONFIG.sprites[tex];
+    const isHero = !!CONFIG.formation.heroes[sel];
+    const place = isHero ? CONFIG.formation.heroes[sel] : CONFIG.formation.enemySlots[0];
+    const placeBranch = isHero ? `formation.heroes.${sel}` : 'formation.enemySlots';
+    const bg = CONFIG.backgrounds[bgId];
+    const opt = (label, value) => ({ label, value });
+
+    const actions = lab.actions.map((a) => ({ label: a.label, value: a.id, disabled: !a.run, title: a.run ? '' : a.later }));
+
+    this.el.replaceChildren(
+      ...this.group('Фон', this.buttons(Object.keys(CONFIG.backgrounds).map((id) => opt(id, id)), (o) => o.value === bgId, (o) => { lab.setBackground(o.value); this.render(); })),
+      ...this.group('Персонаж', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === sel, (o) => { lab.selected = o.value; this.render(); })),
+      ...this.group('Цель', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === tgt, (o) => { lab.target = o.value; this.render(); })),
+      ...this.group('Действия',
+        this.buttons(actions, () => false, (o) => lab.play(o.value)),
+        this.h('div', { className: 'note', textContent: 'Серые — появятся в сессиях 2–3 (anim.js). Остальные пока на временных твинах.' })),
+      ...this.group('Просмотр',
+        this.buttons([0.25, 0.5, 1].map((s) => opt(`${s}×`, s)), (o) => o.value === lab.speed, (o) => { lab.setSpeed(o.value); this.render(); }),
+        this.buttons([opt('Повтор', 'repeat'), opt('Опоры и хитбоксы', 'debug')],
+          (o) => (o.value === 'repeat' ? lab.repeat : lab.showDebug),
+          (o) => { if (o.value === 'repeat') lab.repeat = !lab.repeat; else lab.showDebug = !lab.showDebug; this.render(); })),
+      ...this.group(`Спрайт: ${tex}`,
+        this.slider('footX', sp, 'footX', 0.3, 0.7, 0.001, `sprites.${tex}`),
+        this.slider('footY', sp, 'footY', 0.8, 1.0, 0.001, `sprites.${tex}`),
+        this.slider('scale', sp, 'scale', 0.1, 0.6, 0.005, `sprites.${tex}`),
+        this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`)),
+      ...this.group(`Место: ${sel}`,
+        this.slider('x (доля)', place, 'x', 0, 1, 0.005, placeBranch),
+        this.buttons(['near', 'far'].map((r) => opt(r, r)), (o) => o.value === place.row,
+          (o) => { place.row = o.value; this.changed.add(placeBranch); lab.refresh(); this.render(); })),
+      ...this.group('Ряды формации',
+        ...['near', 'far'].flatMap((r) => [
+          this.slider(`${r}.t`, CONFIG.formation.rows[r], 't', 0, 1, 0.01, 'formation.rows'),
+          this.slider(`${r}.scale`, CONFIG.formation.rows[r], 'scale', 0.6, 1.2, 0.01, 'formation.rows'),
+          this.slider(`${r}.haze`, CONFIG.formation.rows[r], 'haze', 0, 0.5, 0.01, 'formation.rows'),
+        ])),
+      ...this.group(`Фон: ${bgId}`,
+        this.slider('pathY верх', bg.pathY, 0, 0.4, 1, 0.005, `backgrounds.${bgId}`),
+        this.slider('pathY низ', bg.pathY, 1, 0.4, 1, 0.005, `backgrounds.${bgId}`),
+        this.slider('focusX', bg, 'focusX', 0, 1, 0.01, `backgrounds.${bgId}`)),
+      ...this.group('Config',
+        this.buttons([opt('Copy config', 'copy')], () => false, () => this.copy()),
+        this.out = this.h('textarea', { readOnly: true, placeholder: 'Изменённые ветки появятся здесь' })),
+    );
+  }
+
+  // JSON изменённых веток в буфер; textarea — запасной вариант.
+  async copy() {
+    const out = {};
+    for (const path of this.changed) {
+      const keys = path.split('.');
+      let src = CONFIG, dst = out;
+      keys.forEach((k, i) => {
+        src = src[k];
+        if (i === keys.length - 1) dst[k] = structuredClone(src);
+        else dst = dst[k] ??= {};
+      });
+    }
+    const text = JSON.stringify(out, null, 2);
+    this.out.value = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.out.placeholder = '';
+      this.flashNote('Скопировано в буфер');
+    } catch {
+      this.out.select();
+      this.flashNote('Буфер недоступен — скопируй из поля');
+    }
+  }
+
+  flashNote(msg) {
+    const n = this.h('div', { className: 'note', textContent: msg });
+    this.out.after(n);
+    setTimeout(() => n.remove(), 2000);
+  }
+}
