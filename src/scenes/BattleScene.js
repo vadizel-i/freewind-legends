@@ -72,13 +72,13 @@ export class BattleScene extends Phaser.Scene {
     return { x, y: row.y, row };
   }
 
-  // Слоты карточек: 3 героя + ульта, по центру панели.
+  // Слоты карточек: 3 героя + ульта, прижаты к низу панели (над safe-area).
   cardRects() {
-    const p = this.layout.panel;
-    const n = this.cards.length + 1, gap = 14;
+    const p = this.layout.panel, C = CONFIG.layout.cards;
+    const n = this.cards.length + 1, gap = C.gap;
     const w = (this.layout.W - gap * (n + 1)) / n;
-    const h = Math.min(p.h * 0.78, w * 1.75);
-    const y = p.top + p.h * 0.52;
+    const h = Math.min(p.h - C.topPad - C.bottomPad, w * C.maxAspect);
+    const y = p.bottom - C.bottomPad - h / 2;
     return Array.from({ length: n }, (_, i) => ({ x: gap + i * (w + gap) + w / 2, y, w, h }));
   }
 
