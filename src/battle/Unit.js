@@ -192,9 +192,12 @@ export class Unit {
       st.x = Phaser.Math.Clamp(st.x, tx - m, tx + m);
       st.y = Phaser.Math.Clamp(st.y, ty - m, ty + m);
     }
+    // rigid: кулак нарисован в теле, а оружие отдельно — ось оружия всегда точно в руке,
+    // оружие может только поворачиваться (запаздывание по углу остаётся)
+    if (w.rigid) { st.x = tx; st.y = ty; st.vx = 0; st.vy = 0; }
     const rs = this.rowScale;
-    const px = st.x + (this.wpn.x * sp.facing) / rs;
-    const py = st.y + this.wpn.y / rs;
+    const px = st.x + (w.rigid ? 0 : (this.wpn.x * sp.facing) / rs);
+    const py = st.y + (w.rigid ? 0 : this.wpn.y / rs);
     const scl = w.scale * sp.scale * this.wpn.s;
     for (const im of this.weaponLayers) {
       im.setOrigin(w.pivot.x, w.pivot.y).setPosition(px, py).setScale(scl).setRotation(st.r);

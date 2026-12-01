@@ -35,8 +35,9 @@ export const CONFIG = {
       // Точка крепления оружия лидера; текстура потом берётся из экипировки (staff_wind и т.д.)
       weapon: {
         texture: 'staff_wood', grip: { x: 30, y: 326 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
-        angle: -8, scale: 0.62, depth: 'front',
-        follow: { stiffness: 600, damping: 0.55, maxLagPx: 6, swayDeg: 2, swayMs: 2000 },
+        // rigid — кулак в теле, посох отдельно: посох не отходит от руки, только поворачивается
+        angle: -8, scale: 0.62, depth: 'front', rigid: true,
+        follow: { stiffness: 600, damping: 0.55, maxLagPx: 0, swayDeg: 2, swayMs: 2000 },
       },
     },
     naia: {
