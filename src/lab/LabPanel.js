@@ -139,7 +139,7 @@ export class LabPanel {
         if (typeof v !== 'number' || /color|tint|core/i.test(k)) continue;
         const a = Math.abs(v);
         let min, max, step;
-        if (/Deg$/.test(k)) { max = Math.max(20, a * 3); min = -max; step = 0.5; }
+        if (/Deg$|^angle$/.test(k)) { max = Math.max(45, a * 3); min = -max; step = 0.5; }
         else if (a <= 1 && !Number.isInteger(v)) { min = v < 0 ? -1 : 0; max = 1; step = 0.001; }
         else { min = v < 0 ? -a * 3 : 0; max = Math.max(10, a * 3); step = (a >= 10 || Number.isInteger(v)) ? 1 : 0.01; }
         out.push(this.slider(prefix + k, o, k, min, max, step, branch));
