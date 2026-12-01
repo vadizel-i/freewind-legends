@@ -30,6 +30,7 @@ export class Unit {
     this.hitToken = 0;
     this.freezeMs = 0;
     this.shadowMul = 1;
+    this.depthBias = 0;   // атакующий на время удара рисуется поверх цели в том же ряду
     this.lastStep = 0;
     // Свой темп и фаза: ничего не синхронно
     const jit = (CONFIG.anim.idle[this.defaultIdle]?.jitter ?? 0.15);
@@ -151,7 +152,7 @@ export class Unit {
     const rs = this.rowScale;
     this.root.setPosition(this.x + a.x + r.x, this.y);
     this.root.setScale(rs * mirror, rs);
-    this.root.setDepth(this.y);
+    this.root.setDepth(this.y + this.depthBias);
     for (const im of this.layers) {
       im.setPosition(0, oy / rs);
       im.setScale(this.sp.scale * sx, this.sp.scale * sy);

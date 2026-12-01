@@ -43,6 +43,7 @@ function once(fn) {
 // Прервать текущее действие и плавно вернуть позу (отброс, смена действия).
 export function resetAct(u, ms = 160) {
   u.actToken++;
+  u.depthBias = 0;
   stopLayer(u, u.act);
   return tw(u, { targets: u.act, x: 0, oy: 0, sx: 1, sy: 1, rot: 0, duration: ms, ease: 'Quad.Out' });
 }
@@ -180,6 +181,7 @@ export async function melee(u, { target, onImpact, power = 1 } = {}) {
   const c = A().melee, a = u.act, d = u.facingDir;
   const token = ++u.actToken;
   const impact = once(onImpact);
+  u.depthBias = 1;
   const gap = target ? Math.max(0, Math.abs(target.x - u.x) - c.contactGap) : 120;
   // Подготовка: присед и замах назад
   await tw(u, { targets: a, x: -d * c.windupBack, sy: 1 - c.windupSquash, sx: 1 + c.windupSquash * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' });
@@ -192,6 +194,7 @@ export async function melee(u, { target, onImpact, power = 1 } = {}) {
   if (token !== u.actToken) return;
   // Возврат с перелётом и оседанием
   await tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: -c.leanDeg * DEG * 0.25, duration: c.returnMs, ease: 'Cubic.Out' });
+  if (token === u.actToken) u.depthBias = 0;
   if (token !== u.actToken) return;
   await Promise.all([
     tw(u, { targets: a, x: 0, rot: 0, duration: c.settleMs, ease: 'Sine.Out' }),
@@ -342,10 +345,13 @@ export async function hit(u, { from = null, crit = false } = {}) {
   whites.forEach((w) => w.setAlpha(c.whiteAlpha));
   s.tweens.add({ targets: whites, alpha: 0, duration: c.whiteMs, ease: 'Quad.Out' });
   const dir = from ? (Math.sign(u.x - from.x) || -u.facingDir) : -u.facingDir;
-  const k = crit ? c.critMul : 1;
+  // Тяжёлый удар (щит): отброс и сплющивание сильнее
+  const heavy = from?.heavyHit;
+  const k = (crit ? c.critMul : 1) * (heavy?.knockMul ?? 1);
+  const q = heavy?.squashMul ?? 1;
   await wait(u, c.hitStopMs);
   if (token !== u.hitToken) return;
-  await tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * k, sy: 1 - c.squash * k, duration: c.outMs, ease: 'Quad.Out' });
+  await tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * q * (crit ? c.critMul : 1), sy: 1 - c.squash * q * (crit ? c.critMul : 1), duration: c.outMs, ease: 'Quad.Out' });
   if (token !== u.hitToken) return;
   await tw(u, { targets: r, x: 0, sx: 1, sy: 1, duration: c.backMs, ease: 'Back.Out' });
 }
@@ -356,6 +362,8 @@ export async function knockout(u) {
   const c = A().knockout;
   u.actToken++; u.hitToken++;
   stopLayer(u, u.act); stopLayer(u, u.react);
+  u.depthBias = 0;
+  resetWeapon(u, 300);
   setIdle(u, 'none', 300);
   u.bodyParts.forEach((b) => b.setTint(c.tint));
   await Promise.all([
@@ -575,4 +583,222 @@ export async function bossEntry(u) {
     },
   });
   a.sx = 1; a.sy = 1;
+}
+
+// ---------- Оружие: общие помощники ----------
+
+// Держать картинку на навершии оружия, пока она жива
+function stickToTip(u, img) {
+  const s = u.scene;
+  const fn = () => { const t = u.tipWorld; if (t && img.active) img.setPosition(t.x, t.y); };
+  s.events.on('postupdate', fn);
+  img.once('destroy', () => s.events.off('postupdate', fn));
+  fn();
+}
+
+// Вернуть оружие в покой (после прерывания или выбывания)
+export function resetWeapon(u, ms = 200) {
+  stopLayer(u, u.wpn);
+  return tw(u, { targets: u.wpn, x: 0, y: 0, rot: 0, s: 1, duration: ms, ease: 'Back.Out' });
+}
+
+// ---------- Каст посохом (Naia — вода, Aren — лист) ----------
+// посох назад 30–40° с приседом, свет стягивается к навершию → взмах вперёд с перелётом →
+// снаряд из tip → отдача → возврат пружиной.
+export async function staffCast(u, { target, point, kind = 'water', onImpact, scale = 1 } = {}) {
+  if (!u.weapon) return cast(u, { target, point, kind, onImpact, scale });
+  const c = A().staffCast, a = u.act, w = u.wpn, d = u.facingDir, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  const pr = A().projectiles[kind];
+  const tip0 = u.tipWorld;
+  const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * scale, tint: pr.color, alpha: 0, depth: 6000 });
+  const gBase = glowImg.scaleX;
+  glowImg.setScale(gBase * 0.3);
+  stickToTip(u, glowImg);
+  const core = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 0.45 * scale, tint: pr.core, alpha: 0, depth: 6001 });
+  stickToTip(u, core);
+  // Частицы света стягиваются к навершию
+  for (let i = 0; i < c.gather; i++) {
+    const ang = Math.random() * Math.PI * 2, rr = c.gatherRadius * Phaser.Math.FloatBetween(0.7, 1.2);
+    const tp = u.tipWorld;
+    fx.puff(s, 'fx_glow', tp.x + Math.cos(ang) * rr, tp.y + Math.sin(ang) * rr, { size: 14, tint: pr.core, alpha: 0.9, depth: 6001 },
+      { x: tp.x, y: tp.y, scale: 0.05, alpha: 0.2, duration: c.windupMs * Phaser.Math.FloatBetween(0.7, 1), delay: i * 12, ease: 'Quad.In' });
+  }
+  const cleanup = () => { glowImg.destroy(); core.destroy(); };
+  // 1. Подготовка
+  await Promise.all([
+    tw(u, { targets: w, rot: -c.backDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    tw(u, { targets: glowImg, scale: gBase, alpha: 0.95, duration: c.windupMs, ease: 'Sine.Out' }),
+    tw(u, { targets: core, alpha: 0.9, duration: c.windupMs, ease: 'Sine.Out' }),
+  ]);
+  if (token !== u.actToken) { cleanup(); resetWeapon(u); return impact(); }
+  // 2. Взмах вперёд с перелётом
+  await Promise.all([
+    tw(u, { targets: w, rot: (c.swingDeg + c.overshootDeg) * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+    tw(u, { targets: a, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+  ]);
+  if (token !== u.actToken) { cleanup(); resetWeapon(u); return impact(); }
+  // 3. Снаряд из навершия
+  const from = u.tipWorld;
+  const to = target ? chestPoint(target) : point;
+  const flight = projectile(s, from, to, kind, { onImpact: impact, scale });
+  s.tweens.add({ targets: glowImg, scale: gBase * 1.6, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glowImg.destroy() });
+  s.tweens.add({ targets: core, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => core.destroy() });
+  // 4. Отдача
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.recoil, sy: 1, sx: 1, rot: 0, duration: c.recoilMs, ease: 'Quad.Out' }),
+    tw(u, { targets: w, rot: c.swingDeg * DEG, duration: c.recoilMs, ease: 'Sine.Out' }),
+  ]);
+  // 5. Возврат пружиной
+  if (token === u.actToken) {
+    await Promise.all([
+      tw(u, { targets: a, x: 0, duration: c.returnMs, ease: 'Back.Out' }),
+      tw(u, { targets: w, rot: 0, duration: c.returnMs, ease: 'Back.Out' }),
+    ]);
+  }
+  await flight;
+}
+
+// ---------- Удар щитом (Haldor) ----------
+export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
+  if (!u.weapon) return melee(u, { target, onImpact, power });
+  const c = A().shieldBash, a = u.act, w = u.wpn, d = u.facingDir, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  u.depthBias = 1;
+  const done = () => { if (token === u.actToken) u.depthBias = 0; };
+  const gap = target ? Math.max(0, Math.abs(target.x - u.x) - c.contactGap) : 120;
+  // 1. Щит к груди, присед
+  await Promise.all([
+    tw(u, { targets: w, x: c.pullX, rot: c.pullDeg * DEG, s: c.pullScale, duration: c.pullMs, ease: 'Quad.Out' }),
+    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.pullMs, ease: 'Quad.Out' }),
+  ]);
+  if (token !== u.actToken) { resetWeapon(u); return impact(); }
+  // 2. Рывок
+  await tw(u, { targets: a, x: d * gap * c.dashFrac, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
+  if (token !== u.actToken) { resetWeapon(u); return impact(); }
+  // 3. Щит выбрасывается вперёд
+  await tw(u, { targets: w, x: c.thrustX * power, rot: c.thrustDeg * DEG, s: c.thrustScale, duration: c.thrustMs, ease: 'Quad.Out' });
+  // 4. Кадр контакта: белый силуэт щита (ADD), кольцо, звёздочки, пыль; враг отлетает дальше
+  const p = u.tipWorld;
+  const ww = u.wWhite;
+  s.tweens.killTweensOf(ww);
+  ww.setBlendMode(Phaser.BlendModes.ADD).setAlpha(c.flashAlpha);
+  s.tweens.add({ targets: ww, alpha: 0, duration: c.flashMs, ease: 'Quad.Out', onComplete: () => ww.setBlendMode(Phaser.BlendModes.NORMAL) });
+  fx.ring(s, p.x + d * 14, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });
+  fx.stars(s, p.x + d * 18, p.y, c.stars, { tint: CONFIG.colors.goldLight, size: 30 });
+  dust(u, c.dust);
+  u.heavyHit = { knockMul: c.knockMul * power, squashMul: c.squashMul };
+  impact();
+  u.heavyHit = null;
+  if (token !== u.actToken) { resetWeapon(u); return; }
+  // 5. Возврат с перелётом
+  await Promise.all([
+    tw(u, { targets: w, x: -c.overshoot * 0.5, rot: -3 * DEG, s: 1, duration: c.returnMs, ease: 'Back.Out' }),
+    tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
+  ]);
+  if (token !== u.actToken) return;
+  done();
+  await Promise.all([
+    tw(u, { targets: w, x: 0, rot: 0, duration: c.settleMs, ease: 'Sine.Out' }),
+    tw(u, { targets: a, x: 0, duration: c.settleMs, ease: 'Sine.Out' }),
+    tw(u, { targets: a, sy: 1 - 0.035, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
+  ]);
+}
+
+// ---------- Лечение (Aren) — без летящего снаряда ----------
+// Посох вертикально, навершие светится; светлячки по изогнутым траекториям к цели;
+// у цели — кольцо на земле, искорки и листья вверх, мягкий пульс подсветки. onImpact — с первым светлячком.
+export async function heal(u, { target, onImpact } = {}) {
+  const c = A().heal, a = u.act, w = u.wpn, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  const wcfg = u.sp.weapon;
+  const tip0 = u.tipWorld ?? handPoint(u);
+  const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize, tint: c.color, alpha: 0, depth: 6000 });
+  const core = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 0.45, tint: c.color2, alpha: 0, depth: 6001 });
+  if (u.weapon) { stickToTip(u, glowImg); stickToTip(u, core); }
+  // 1. Посох поднимается вертикально
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: -(wcfg.angle * DEG), y: -c.lift, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    tw(u, { targets: a, oy: -4, sy: 1.03, sx: 0.99, duration: c.raiseMs, ease: 'Sine.Out' }),
+    tw(u, { targets: glowImg, alpha: 0.9, duration: c.raiseMs, ease: 'Sine.Out' }),
+    tw(u, { targets: core, alpha: 0.9, duration: c.raiseMs, ease: 'Sine.Out' }),
+  ]);
+  if (token !== u.actToken) { glowImg.destroy(); core.destroy(); resetWeapon(u); return impact(); }
+  // 2. Светлячки
+  const from = u.tipWorld ?? handPoint(u);
+  const arrivals = [];
+  let first = true;
+  for (let i = 0; i < c.flies; i++) {
+    arrivals.push(new Promise((res) => s.time.delayedCall(i * c.flyStaggerMs, () => {
+      const to = target ? chestPoint(target) : { x: from.x + 150, y: from.y };
+      firefly(s, from, to, c, i % 2 ? c.color : c.color2, () => {
+        if (first && target) { first = false; impact(); healTargetFx(target, c); }
+        res();
+      });
+    })));
+  }
+  await wait(u, c.holdMs + c.flies * c.flyStaggerMs);
+  s.tweens.add({ targets: [glowImg, core], alpha: 0, duration: 260, ease: 'Sine.In', onComplete: () => { glowImg.destroy(); core.destroy(); } });
+  // 3. Возврат
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: 0, y: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
+    tw(u, { targets: a, oy: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Sine.Out' }),
+  ]);
+  await Promise.all(arrivals);
+  impact();
+}
+
+// Светлячок: мягкое свечение по изогнутой кривой с лёгким дрожанием
+function firefly(s, from, to, c, tint, onArrive) {
+  const ADD = Phaser.BlendModes.ADD;
+  const g = s.add.image(from.x, from.y, 'fx_glow').setTint(tint).setBlendMode(ADD).setDepth(6050).setScale(c.flySize / 64);
+  const st = s.add.image(from.x, from.y, 'fx_star').setTint(0xffffff).setBlendMode(ADD).setDepth(6051).setScale((c.flySize * 0.6) / 64);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2;
+  const nx = -(to.y - from.y), ny = to.x - from.x;
+  const nl = Math.hypot(nx, ny) || 1;
+  const off = side * c.curve * Phaser.Math.FloatBetween(0.5, 1.2);
+  const ctrl = { x: mx + (nx / nl) * off, y: my + (ny / nl) * off - 30 };
+  const o = { t: 0 };
+  const ph = Math.random() * 6;
+  s.tweens.add({
+    targets: o, t: 1, duration: Phaser.Math.Between(c.flyMs[0], c.flyMs[1]), ease: 'Sine.InOut',
+    onUpdate: () => {
+      const t = o.t, m = 1 - t;
+      const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x + Math.sin(t * 14 + ph) * 3;
+      const y = m * m * from.y + 2 * m * t * ctrl.y + t * t * to.y + Math.cos(t * 12 + ph) * 3;
+      g.setPosition(x, y); st.setPosition(x, y).setRotation(t * 5);
+    },
+    onComplete: () => { g.destroy(); st.destroy(); onArrive?.(); },
+  });
+}
+
+// Эффект у цели лечения
+function healTargetFx(t, c) {
+  const s = t.scene;
+  // Кольцо света на земле под ногами
+  fx.ring(s, t.x, t.y - 2, { size: c.ringSize * t.rowScale, tint: c.color, ms: c.ringMs, flat: 0.32, depth: t.y - 1 });
+  // Искорки и листья поднимаются
+  for (let i = 0; i < c.sparkles; i++) {
+    const x = t.x + Phaser.Math.Between(-40, 40) * t.rowScale;
+    const y = t.y - Phaser.Math.Between(0, 30);
+    fx.puff(s, 'fx_star', x, y, { size: Phaser.Math.Between(14, 24), tint: i % 2 ? c.color : c.color2, depth: t.y + 3 },
+      { y: y - Phaser.Math.Between(c.rise[0], c.rise[1]), scale: 0.02, alpha: 0, rotation: '+=2', duration: Phaser.Math.Between(c.riseMs[0], c.riseMs[1]), ease: 'Sine.Out', delay: i * 25 });
+  }
+  for (let i = 0; i < c.leaves; i++) {
+    const x = t.x + Phaser.Math.Between(-30, 30) * t.rowScale;
+    fx.puff(s, 'fx_leaf', x, t.y - 6, { size: 16, tint: 0x8fae48, depth: t.y + 3, add: false, rotation: Math.random() * 3 },
+      { x: x + Phaser.Math.Between(-30, 30), y: t.y - Phaser.Math.Between(c.rise[0], c.rise[1]) - 20, rotation: '+=3', alpha: 0, duration: Phaser.Math.Between(c.riseMs[0], c.riseMs[1]), ease: 'Sine.Out', delay: 60 + i * 60 });
+  }
+  // Мягкий пульс подсветки (белый слой, окрашенный в цвет лечения)
+  const whites = t.whiteParts;
+  whites.forEach((wi) => { s.tweens.killTweensOf(wi); wi.setTintFill(c.color).setAlpha(0); });
+  s.tweens.add({
+    targets: whites, alpha: c.pulseAlpha, duration: c.pulseMs / 2, yoyo: true, ease: 'Sine.InOut',
+    onComplete: () => whites.forEach((wi) => wi.setTintFill(0xffffff).setAlpha(0)),
+  });
 }

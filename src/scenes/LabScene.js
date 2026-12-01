@@ -36,6 +36,11 @@ export class LabScene extends Phaser.Scene {
       { id: 'step', label: 'шаг', branch: () => 'anim.step', run: (u) => anim.step(u) },
       { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
+      { id: 'shieldBash', label: 'удар щитом', branch: () => 'anim.shieldBash', run: (u, t) => this.runAs('haldor', (h, f) => anim.shieldBash(h, { target: f, onImpact: impactOn(f, h) })) },
+      { id: 'castNaia', label: 'каст Naia', branch: () => 'anim.staffCast', run: () => this.runAs('naia', (h, f) => anim.staffCast(h, { target: f, kind: 'water', onImpact: impactOn(f, h) })) },
+      { id: 'castAren', label: 'каст Aren', branch: () => 'anim.staffCast', run: () => this.runAs('aren', (h, f) => anim.staffCast(h, { target: f, kind: 'leaf', onImpact: impactOn(f, h) })) },
+      { id: 'healAren', label: 'лечение Aren', branch: () => 'anim.heal', run: () => this.healAren() },
+      { id: 'water', label: 'снаряды', branch: () => 'anim.projectiles', run: async () => {}, title: 'Ползунки снарядов (вода, лист, искра)' },
       { id: 'hit', label: 'удар', branch: () => 'anim.hit', run: (u, t) => anim.hit(u, { from: t }) },
       { id: 'knockout', label: 'выбывание', branch: () => 'anim.knockout', run: (u) => this.knockout(u) },
       { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
@@ -159,6 +164,24 @@ export class LabScene extends Phaser.Scene {
   }
 
   // --- Действия-обёртки ---
+  // Действие конкретного героя по текущей цели-врагу (или по слайму)
+  runAs(heroId, fn) {
+    const h = this.units[heroId];
+    if (!h?.alive) return Promise.resolve();
+    let f = this.units[this.target];
+    if (!f || f.side === h.side || !f.alive) f = this.units.slime?.alive ? this.units.slime : null;
+    return fn(h, f);
+  }
+
+  // Лечение Aren: цель — выбранный герой (если цель не герой — Haldor); если цель целая, сначала ранить
+  async healAren() {
+    const a = this.units.aren;
+    let t = this.units[this.target];
+    if (!t || t.side !== 'hero' || !t.alive) t = this.units.haldor;
+    if (t.hp >= t.maxHp) t.hp = Math.round(t.maxHp * 0.55);
+    await anim.heal(a, { target: t, onImpact: () => t.heal(40) });
+  }
+
   async knockout(u) {
     if (!u.alive) return;
     if (u.side === 'enemy') return this.enemyDeath();

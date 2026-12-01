@@ -145,21 +145,21 @@ export const CONFIG = {
   heroes: {
     haldor: {
       name: 'Haldor', texture: 'haldor',
-      hp: 220, atk: 8, attackMs: 1300, range: 220, attackAnim: 'melee',
+      hp: 220, atk: 8, attackMs: 1300, range: 220, attackAnim: 'shieldBash',
       portrait: { cx: 200, cy: 120, half: 108 },
       // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
       ability: { type: 'bash', icon: 'shield', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
     },
     aren: {
       name: 'Aren', texture: 'aren',
-      hp: 130, atk: 10, attackMs: 1100, range: 340, attackAnim: 'cast', projectile: 'leaf',
+      hp: 130, atk: 10, attackMs: 1100, range: 340, attackAnim: 'staffCast', projectile: 'leaf',
       portrait: { cx: 152, cy: 136, half: 94 },
       // [ПРЕДЛОЖЕНИЕ] без шмоток у лидера базовое лечение самого раненого (иконка «лист»)
       ability: { type: 'heal', icon: 'leaf', amount: 40, cooldownMs: 6000 },
     },
     naia: {
       name: 'Naia', texture: 'naia',
-      hp: 95, atk: 13, attackMs: 1500, range: 9999, attackAnim: 'cast', projectile: 'water',
+      hp: 95, atk: 13, attackMs: 1500, range: 9999, attackAnim: 'staffCast', projectile: 'water',
       portrait: { cx: 186, cy: 116, half: 106 },
       // [ПРЕДЛОЖЕНИЕ] водный всплеск по самой плотной группе
       ability: { type: 'splash', icon: 'water', damage: 22, radius: 150, cooldownMs: 8000 },
@@ -252,6 +252,27 @@ export const CONFIG = {
     },
     lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 24, hop: 8, returnMs: 240 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
+    // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
+    // взмах вперёд с перелётом, снаряд из tip, отдача, возврат пружиной.
+    staffCast: {
+      windupMs: 200, backDeg: 35, crouch: 0.06, leanDeg: 3, gather: 7, gatherRadius: 60, glowSize: 46,
+      swingMs: 140, swingDeg: 20, overshootDeg: 6, stretch: 0.04, recoilMs: 170, recoil: 8, returnMs: 420,
+    },
+    // Удар щитом (Haldor): щит к груди + присед → рывок → щит вперёд → вспышка-силуэт, кольцо, звёздочки.
+    shieldBash: {
+      pullMs: 170, pullX: -8, pullDeg: -6, pullScale: 0.95, crouch: 0.08, back: 12, leanDeg: 6,
+      dashMs: 120, dashFrac: 0.4, stretch: 0.1, contactGap: 40,
+      thrustMs: 70, thrustX: 15, thrustDeg: 10, thrustScale: 1.1,
+      flashMs: 90, flashAlpha: 0.85, ringSize: 130, ringMs: 320, stars: 4, dust: 5,
+      knockMul: 1.7, squashMul: 1.6, overshoot: 7, returnMs: 320, settleMs: 170,
+    },
+    // Лечение (Aren): посох вертикально, навершие светится, светлячки к цели, кольцо на земле, искорки и листья.
+    heal: {
+      raiseMs: 220, lift: 10, glowSize: 60, color: 0xbff07a, color2: 0xffe39a,
+      flies: 8, flySize: 30, flyMs: [520, 760], flyStaggerMs: 45, curve: 80,
+      ringSize: 130, ringMs: 650, sparkles: 10, leaves: 3, riseMs: [600, 800], rise: [60, 110],
+      pulseMs: 200, pulseAlpha: 0.35, holdMs: 200, returnMs: 340,
+    },
     enemyDeath: {
       squashMs: 220, fadeMs: 260, burst: 10, burstColor: 0xbfe8e0,
       luckSparks: [2, 4], flightMs: 700, arcHeight: 170, staggerMs: 80, pulseMs: 320,

@@ -329,13 +329,8 @@ export class BattleScene extends Phaser.Scene {
       if (!t || t.x - h.x > h.def.range) { h.attackTimer = h.def.attackMs; continue; }
       h.attackTimer = 0;
       const onImpact = () => h.alive && t.alive && t.damage(h.def.atk, { from: h });
-      if (h.def.attackAnim === 'melee') {
-        h.busyUntil = time + 800;
-        anim.melee(h, { target: t, onImpact });
-      } else {
-        h.busyUntil = time + 550;
-        anim.cast(h, { target: t, kind: h.def.projectile, onImpact });
-      }
+      h.busyUntil = time + (h.def.attackAnim === 'shieldBash' || h.def.attackAnim === 'melee' ? 800 : 600);
+      anim[h.def.attackAnim](h, { target: t, kind: h.def.projectile, onImpact });
     }
   }
 
@@ -355,12 +350,11 @@ export class BattleScene extends Phaser.Scene {
       const t = this.mostWounded();
       if (!t) return false;
       targets = 1;
-      anim.cast(hero, {
-        target: t, kind: 'leaf',
+      anim.heal(hero, {
+        target: t,
         onImpact: () => {
           const before = t.hp;
           const got = t.heal(ab.amount);
-          this.healGlow(t);
           track('heal_cast', { by: hero.id, target: t.id, amount: Math.round(got), hpBefore: Math.round((before / t.maxHp) * 100) + '%' });
         },
       });
@@ -368,7 +362,7 @@ export class BattleScene extends Phaser.Scene {
       const hit = this.aliveEnemies().filter((e) => e.x - hero.x <= ab.radius + 90);
       if (!hit.length) return false;
       const front = hit.reduce((a, b) => (b.x < a.x ? b : a), hit[0]);
-      anim.melee(hero, {
+      anim.shieldBash(hero, {
         target: front, power: CONFIG.anim.melee.bashPower,
         onImpact: () => {
           for (const e of hit) {
@@ -389,7 +383,7 @@ export class BattleScene extends Phaser.Scene {
       if (!c) return false;
       const cx = c.x, cy = c.y - c.height * 0.3;
       const hit = this.aliveEnemies().filter((e) => Phaser.Math.Distance.Between(cx, cy, e.x, e.y - e.height * 0.3) <= ab.radius);
-      anim.cast(hero, {
+      anim.staffCast(hero, {
         point: { x: cx, y: cy }, kind: 'water', scale: 1.5,
         onImpact: () => {
           this.splashFx(cx, cy, ab.radius);
@@ -400,13 +394,6 @@ export class BattleScene extends Phaser.Scene {
     }
     track('ability_cast', { hero: hero.id, ability: ab.type, targets });
     return true;
-  }
-
-  healGlow(u) {
-    for (let i = 0; i < 7; i++) {
-      const p = this.add.circle(u.x + Phaser.Math.Between(-36, 36), u.y - Phaser.Math.Between(10, 60), Phaser.Math.Between(4, 7), 0xd8f3a0, 0.9).setDepth(u.y + 1);
-      this.tweens.add({ targets: p, y: p.y - Phaser.Math.Between(70, 120), alpha: 0, duration: 700, delay: i * 40, ease: 'Sine.Out', onComplete: () => p.destroy() });
-    }
   }
 
   splashFx(x, y, radius) {
