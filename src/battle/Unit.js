@@ -1,40 +1,62 @@
 import { CONFIG } from '../config.js';
 
-// Герой или враг: спрайт + тень + полоска HP. Вся анимация — твины.
+// Персонаж = Container (тень, тело, дымка дальнего ряда, слой fx под оружие/ауру).
+// Контейнер стоит в точке опоры (ноги), масштаб = ряд, зеркало по facing.
+// Анимации пока простые твины; набор из anim.js — сессия 2.
 export class Unit {
-  constructor(scene, id, def, x, y, side) {
+  constructor(scene, id, def, side, place) {
     this.scene = scene;
     this.id = id;
     this.def = def;
     this.side = side; // 'hero' | 'enemy'
-    this.x = x;
-    this.y = y;
+    this.sp = CONFIG.sprites[def.texture];
     this.maxHp = def.hp;
     this.hp = def.hp;
     this.alive = true;
     this.attackTimer = Phaser.Math.Between(0, def.attackMs * 0.6);
     this.stunUntil = 0;
     this.moving = false;
-    // Смещения и множители масштаба от твинов
     this.anim = { ox: 0, oy: 0, sx: 1, sy: 1 };
-
-    this.sprite = scene.add.image(x, y, def.texture).setOrigin(0.5, 1);
-    this.baseScale = def.height / this.sprite.height;
     this.baseTint = def.tint ?? null;
-    if (this.baseTint) this.sprite.setTint(this.baseTint);
 
-    const shadowW = this.sprite.width * this.baseScale * (side === 'enemy' ? 0.9 : 0.7);
-    this.shadow = scene.add.ellipse(x, y, shadowW, shadowW * 0.24, CONFIG.colors.shadow, 0.38);
+    this.root = scene.add.container(place.x, place.y);
+    this.body = scene.add.image(0, 0, def.texture);
+    this.haze = scene.add.image(0, 0, def.texture).setTintFill(CONFIG.colors.haze);
+    if (this.baseTint) this.body.setTint(this.baseTint);
+    const w = this.body.width * this.sp.scale * (side === 'enemy' ? 0.9 : 0.7);
+    this.shadow = scene.add.ellipse(0, 0, w, w * 0.24, CONFIG.colors.shadow, 0.38);
+    this.fx = scene.add.container(0, 0); // место под оружие, ауру, свечение
+    this.root.add([this.shadow, this.body, this.haze, this.fx]);
     this.hpBar = scene.add.graphics();
     this.barW = side === 'enemy' ? 64 : 86;
 
+    this.applySprite();
+    this.setPlace(place);
     this.idleTween = null;
     this.startIdle();
     this.sync();
   }
 
-  get height() { return this.def.height; }
+  // Пересчитать нормализацию спрайта (вызывается и из ?lab).
+  applySprite() {
+    this.sp = CONFIG.sprites[this.def.texture];
+    for (const im of [this.body, this.haze]) im.setOrigin(this.sp.footX, this.sp.footY);
+  }
+
+  // place: { x, y, row } — row из groundFor().rows
+  setPlace(place) {
+    this.x = place.x;
+    this.y = place.y;
+    this.row = place.row;
+    this.haze.setAlpha(this.row.haze);
+  }
+
+  get facingDir() { return this.side === 'hero' ? 1 : -1; } // куда должен смотреть в мире
+  get rowScale() { return this.row.scale; }
+  // Видимая высота в мире (от ног до макушки)
+  get height() { return this.body.height * this.sp.footY * this.sp.scale * this.rowScale; }
   get hpRatio() { return this.hp / this.maxHp; }
+  get sprite() { return this.root; }
 
   startIdle() {
     this.idleTween?.remove();
@@ -54,7 +76,6 @@ export class Unit {
   startHop() {
     this.idleTween?.remove();
     this.anim.sx = 1; this.anim.sy = 1;
-    // Прыжок слайма: подскок + растяжение в воздухе
     this.idleTween = this.scene.tweens.add({
       targets: this.anim, oy: -16, sy: 1.08, sx: 0.94, duration: 230,
       yoyo: true, repeat: -1, ease: 'Quad.Out',
@@ -72,10 +93,10 @@ export class Unit {
   }
 
   flash() {
-    this.sprite.setTint(CONFIG.fx.hitTint);
+    this.body.setTint(CONFIG.fx.hitTint);
     this.scene.time.delayedCall(CONFIG.fx.hitTintMs, () => {
-      if (!this.sprite.active || !this.alive) return;
-      if (this.baseTint) this.sprite.setTint(this.baseTint); else this.sprite.clearTint();
+      if (!this.body.active || !this.alive) return;
+      if (this.baseTint) this.body.setTint(this.baseTint); else this.body.clearTint();
     });
   }
 
@@ -102,37 +123,36 @@ export class Unit {
     this.idleTween?.remove();
     this.hpBar.clear();
     if (this.side === 'enemy') {
+      this.scene.tweens.add({ targets: this.anim, sy: 0.25, sx: 1.35, oy: 0, duration: 260, ease: 'Quad.In' });
       this.scene.tweens.add({
-        targets: this.anim, sy: 0.25, sx: 1.35, oy: 0, duration: 260, ease: 'Quad.In',
-      });
-      this.scene.tweens.add({
-        targets: [this.sprite, this.shadow], alpha: 0, duration: 320, delay: 120,
-        onComplete: () => this.destroy(),
+        targets: this.root, alpha: 0, duration: 320, delay: 120, onComplete: () => this.destroy(),
       });
     } else {
-      this.sprite.setTint(0x8a8070);
-      this.scene.tweens.add({ targets: this.sprite, alpha: 0.45, duration: 400 });
+      this.body.setTint(0x8a8070);
+      this.scene.tweens.add({ targets: [this.body, this.haze], alpha: { getEnd: (t) => (t === this.body ? 0.45 : 0) }, duration: 400 });
       this.scene.tweens.add({ targets: this.anim, sy: 0.92, sx: 1.04, duration: 300 });
     }
   }
 
   destroy() {
-    this.sprite.destroy();
-    this.shadow.destroy();
+    this.root.destroy();
     this.hpBar.destroy();
   }
 
   sync() {
-    if (!this.sprite.active) return;
+    if (!this.root.active) return;
     const a = this.anim;
-    this.sprite.setPosition(this.x + a.ox, this.y + a.oy);
-    this.sprite.setScale(this.baseScale * a.sx, this.baseScale * a.sy);
-    this.sprite.setDepth(this.y);
-    // Тень сжимается, когда юнит в воздухе
+    const mirror = this.facingDir * this.sp.facing;
+    this.root.setPosition(this.x + a.ox, this.y);
+    this.root.setScale(this.rowScale * mirror, this.rowScale);
+    this.root.setDepth(this.y);
+    for (const im of [this.body, this.haze]) {
+      im.setPosition(0, a.oy);
+      im.setScale(this.sp.scale * a.sx, this.sp.scale * a.sy);
+    }
+    // Тень меньше и бледнее, когда юнит в воздухе
     const lift = Math.min(1, -a.oy / 30);
-    this.shadow.setPosition(this.x + a.ox * 0.5, this.y);
-    this.shadow.setScale(1 - lift * 0.25);
-    this.shadow.setDepth(this.y - 1000);
+    this.shadow.setScale(1 - lift * 0.25).setAlpha(1 - lift * 0.4);
     this.drawHp();
   }
 
@@ -140,9 +160,9 @@ export class Unit {
     const g = this.hpBar;
     g.clear();
     if (!this.alive) return;
-    const w = this.barW, h = 10;
+    const w = this.barW * this.rowScale, h = 10;
     const x = this.x - w / 2;
-    const y = this.y - this.height * this.anim.sy + this.anim.oy - 18;
+    const y = this.y - this.height * this.anim.sy + this.anim.oy * this.rowScale - 18;
     g.setDepth(this.y + 2000);
     g.fillStyle(CONFIG.colors.hpBack, 0.85).fillRoundedRect(x - 2, y - 2, w + 4, h + 4, 6);
     const fill = this.side === 'hero' ? CONFIG.colors.heroHp : CONFIG.colors.enemyHp;

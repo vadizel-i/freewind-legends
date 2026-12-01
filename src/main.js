@@ -1,19 +1,34 @@
 import { CONFIG } from './config.js';
+import { DEBUG } from './analytics.js';
+import { gameHeightFor } from './battle/layout.js';
 import { BootScene } from './scenes/BootScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
+import { LabScene } from './scenes/LabScene.js';
 
-import { DEBUG } from './analytics.js';
+export const LAB = new URLSearchParams(location.search).has('lab');
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#3b3428',
   width: CONFIG.view.width,
-  height: CONFIG.view.height,
+  height: gameHeightFor(window.innerWidth, window.innerHeight),
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, BattleScene],
+  scene: [BootScene, BattleScene, LabScene],
+  callbacks: { preBoot: (g) => g.registry.set('lab', LAB) },
 });
 
-if (DEBUG) window.game = game;
+// Высота игры подстраивается под экран (16:9 … 20:9); сцены пересчитывают раскладку по событию resize.
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const h = gameHeightFor(window.innerWidth, window.innerHeight);
+    if (h !== game.scale.gameSize.height) game.scale.setGameSize(CONFIG.view.width, h);
+    else game.scale.refresh();
+  }, CONFIG.layout.resizeDebounceMs);
+});
+
+if (DEBUG || LAB) window.game = game;

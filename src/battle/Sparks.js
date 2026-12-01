@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 
-// Искры: появляются только в нижней половине поля, кольцо сужается к ядру.
+// Искры: появляются только внутри полосы сцены (её нижняя половина), кольцо сужается к ядру.
 // Perfect/Good определяются отклонением момента тапа от closeMs (окна в config).
 export class SparkSystem {
   constructor(scene, onResult) {
@@ -13,9 +13,10 @@ export class SparkSystem {
   }
 
   get zone() {
+    // Внутри полосы сцены (пересчитывается от текущей раскладки)
     const z = this.cfg.zone;
-    const fb = CONFIG.layout.fieldBottom;
-    return { xMin: z.xMin, xMax: z.xMax, yMin: fb * z.yMinFrac + this.cfg.glowRadius, yMax: fb - z.yMaxPad };
+    const s = this.scene.layout.scene;
+    return { xMin: z.xMin, xMax: z.xMax, yMin: s.top + s.h * z.yMinFrac + this.cfg.glowRadius, yMax: s.bottom - z.yMaxPad };
   }
 
   update(now) {

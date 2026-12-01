@@ -2,7 +2,9 @@ import { CONFIG } from '../config.js';
 import { track } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
 import { SparkSystem } from '../battle/Sparks.js';
-import { HeroCard } from '../ui/HeroCard.js';
+import { HeroCard, UltCard } from '../ui/HeroCard.js';
+import { computeLayout } from '../battle/layout.js';
+import { Stage } from '../battle/Stage.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -19,69 +21,88 @@ export class BattleScene extends Phaser.Scene {
     this.enemies = [];
     this.startedAt = this.time.now;
 
-    this.drawBackground();
-    this.drawPanel();
+    this.layout = computeLayout(this);
+    this.stage = new Stage(this, this.layout);
 
-    this.heroes = CONFIG.party.map((id) => {
-      const d = CONFIG.heroes[id];
-      return new Unit(this, id, d, d.x, d.y, 'hero');
-    });
-    this.cards = this.heroes.map((h, i) => new HeroCard(this, h, i, this.heroes.length, (u) => this.castAbility(u)));
+    this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
+    this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
+    this.ultCard = new UltCard(this);
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
 
     this.createHud();
+    this.applyLayout();
     this.input.on('pointerdown', (p) => this.onPointerDown(p));
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
 
     track('run_start', { waves: CONFIG.waves.length, party: CONFIG.party.join(',') });
     this.time.delayedCall(700, () => this.startWave(0));
   }
 
-  // ---------- Фон и панель ----------
-  drawBackground() {
-    const { width } = CONFIG.view;
-    const fb = CONFIG.layout.fieldBottom;
-    const col = CONFIG.colors;
-    const g = this.add.graphics().setDepth(-10000);
-    g.fillStyle(col.grass, 1).fillRect(0, 0, width, fb);
-    // Лёгкая фактура травы (детерминированная)
-    const rnd = new Phaser.Math.RandomDataGenerator(['freewind']);
-    for (let i = 0; i < 70; i++) {
-      const c = rnd.pick([col.grassAlt, col.grassDark]);
-      g.fillStyle(c, c === col.grassDark ? 0.16 : 0.5);
-      g.fillEllipse(rnd.between(0, width), rnd.between(0, fb), rnd.between(30, 90), rnd.between(10, 26));
-    }
-    // Затемнение нижней половины поля полосами (работает и в Canvas, и в WebGL)
-    const bands = 24, top = fb * 0.5;
-    for (let i = 0; i < bands; i++) {
-      const y = top + ((fb - top) * i) / bands;
-      g.fillStyle(col.shadow, (0.24 * (i + 1)) / bands);
-      g.fillRect(0, y, width, (fb - top) / bands + 1);
-    }
+  // ---------- Раскладка ----------
+  heroPlace(id) {
+    const f = CONFIG.formation.heroes[id];
+    const row = this.stage.ground.rows[f.row];
+    return { x: f.x * this.layout.W, y: row.y, row };
   }
 
-  drawPanel() {
-    const { width, height } = CONFIG.view;
-    const top = CONFIG.layout.panelTop;
-    const g = this.add.graphics().setDepth(8000);
-    g.fillStyle(CONFIG.colors.wood, 1).fillRect(0, top, width, height - top);
-    g.fillStyle(CONFIG.colors.shadow, 0.55).fillRect(0, top, width, 10);
-    g.fillStyle(CONFIG.colors.gold, 0.55).fillRect(0, top + 10, width, 2);
+  enemyPlace(slotIndex, x) {
+    const slot = CONFIG.formation.enemySlots[slotIndex];
+    const row = this.stage.ground.rows[slot.row];
+    return { x, y: row.y, row };
   }
 
+  // Слоты карточек: 3 героя + ульта, по центру панели.
+  cardRects() {
+    const p = this.layout.panel;
+    const n = this.cards.length + 1, gap = 14;
+    const w = (this.layout.W - gap * (n + 1)) / n;
+    const h = Math.min(p.h * 0.78, w * 1.75);
+    const y = p.top + p.h * 0.52;
+    return Array.from({ length: n }, (_, i) => ({ x: gap + i * (w + gap) + w / 2, y, w, h }));
+  }
+
+  onResize() {
+    this.layout = computeLayout(this);
+    this.stage.relayout(this.layout);
+    this.applyLayout();
+  }
+
+  applyLayout() {
+    this.heroes.forEach((h) => h.setPlace(this.heroPlace(h.id)));
+    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x)));
+    const rects = this.cardRects();
+    this.cards.forEach((c, i) => c.place(rects[i]));
+    this.ultCard.place(rects[rects.length - 1]);
+    this.layoutHud();
+  }
+
+  // ---------- HUD: точки волн (+ значок босса) и шкала удачи ----------
   createHud() {
     const col = CONFIG.colors;
-    // Точки волн вместо текста
-    this.wavePips = CONFIG.waves.map((_, i) => {
-      const x = CONFIG.view.width / 2 + (i - (CONFIG.waves.length - 1) / 2) * 34;
-      return this.add.circle(x, 46, 10, col.woodDark, 1).setStrokeStyle(3, col.shadow).setDepth(9500);
-    });
-    this.scoreIcon = this.add.circle(CONFIG.view.width - 130, 46, 14, col.gold).setDepth(9500);
-    this.scoreText = this.add.text(CONFIG.view.width - 108, 46, '0', {
-      fontFamily: FONT, fontSize: '34px', color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
+    this.wavePips = CONFIG.waves.map(() => this.add.circle(0, 0, 10, col.woodDark, 1).setStrokeStyle(3, col.shadow).setDepth(9500));
+    // Значок босса появляется, если в волнах есть boss: true (босс — сессия 3)
+    this.bossPip = CONFIG.waves.some((w) => w.boss)
+      ? this.add.star(0, 0, 5, 7, 15, col.enemyHp).setStrokeStyle(3, col.shadow).setDepth(9500) : null;
+    this.luckBar = this.add.graphics().setDepth(9500);
+    this.luckShown = 0;
+    this.scoreText = this.add.text(0, 0, '0', {
+      fontFamily: FONT, fontSize: '30px', color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
     }).setOrigin(0, 0.5).setDepth(9500);
-    this.comboText = this.add.text(CONFIG.view.width - 108, 84, '', {
-      fontFamily: FONT, fontSize: '24px', color: '#ffe9a6', stroke: col.textStroke, strokeThickness: 4, resolution: 2,
-    }).setOrigin(0, 0.5).setDepth(9500);
+    this.comboText = this.add.text(0, 0, '', {
+      fontFamily: FONT, fontSize: '22px', color: '#ffe9a6', stroke: col.textStroke, strokeThickness: 4, resolution: 2,
+    }).setOrigin(1, 0.5).setDepth(9500);
+  }
+
+  layoutHud() {
+    const hud = this.layout.hud;
+    const y = hud.top + hud.h * 0.5;
+    this.hudY = y;
+    this.wavePips.forEach((p, i) => p.setPosition(40 + i * 34, y));
+    this.bossPip?.setPosition(40 + this.wavePips.length * 34 + 6, y);
+    this.luckRect = { x: this.layout.W - 330, y: y - 13, w: 250, h: 26 };
+    this.scoreText.setPosition(this.luckRect.x + this.luckRect.w + 14, y);
+    this.comboText.setPosition(this.luckRect.x - 12, y);
   }
 
   updateHud() {
@@ -92,6 +113,15 @@ export class BattleScene extends Phaser.Scene {
     this.scoreText.setText(`${this.score}`);
     const m = this.comboMult();
     this.comboText.setText(this.streak > 1 ? `x${m.toFixed(2).replace(/\.?0+$/, '')}` : '');
+    // Шкала удачи: плавно догоняет очки
+    const target = Math.min(1, this.score / CONFIG.hud.luckMax);
+    this.luckShown += (target - this.luckShown) * 0.12;
+    const r = this.luckRect, g = this.luckBar.clear();
+    g.fillStyle(CONFIG.colors.shadow, 1).fillRoundedRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, (r.h + 6) / 2);
+    g.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
+    if (this.luckShown > 0.01) {
+      g.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(r.x, r.y, Math.max(r.h, r.w * this.luckShown), r.h, r.h / 2);
+    }
   }
 
   // ---------- Волны ----------
@@ -115,9 +145,13 @@ export class BattleScene extends Phaser.Scene {
 
   spawnEnemy(type) {
     const d = CONFIG.enemies[type];
-    const y = Phaser.Math.Between(d.laneY[0], d.laneY[1]);
-    const e = new Unit(this, type, d, CONFIG.spawnX, y, 'enemy');
-    e.jitter = Phaser.Math.Between(0, 70);
+    // Первый свободный слот формации (по кругу, если врагов больше слотов)
+    const slots = CONFIG.formation.enemySlots;
+    const used = new Set(this.aliveEnemies().map((e) => e.slot));
+    let slot = slots.findIndex((_, i) => !used.has(i));
+    if (slot < 0) slot = this.enemies.length % slots.length;
+    const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
+    e.slot = slot;
     e.setMoving(true);
     this.enemies.push(e);
   }
@@ -139,7 +173,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   frontEnemy() {
-    const alive = this.aliveEnemies().filter((e) => e.x < CONFIG.view.width - 20);
+    const alive = this.aliveEnemies().filter((e) => e.x < this.layout.W - 20);
     return alive.reduce((a, b) => (b.x < a.x ? b : a), alive[0]);
   }
 
@@ -176,9 +210,13 @@ export class BattleScene extends Phaser.Scene {
   updateEnemies(time, delta) {
     const target = this.frontHero();
     if (!target) return;
+    // Если передний герой выбыл, слоты сдвигаются вслед за новым передним
+    const W = this.layout.W;
+    const front0 = Math.max(...Object.values(CONFIG.formation.heroes).map((f) => f.x)) * W;
+    const shift = target.x - front0;
     for (const e of this.aliveEnemies()) {
       if (time < e.stunUntil) continue;
-      const stopX = target.x + e.def.standOff + e.jitter;
+      const stopX = CONFIG.formation.enemySlots[e.slot].x * W + shift;
       if (e.x > stopX + 2) {
         e.setMoving(true);
         e.x -= (e.def.speed * delta) / 1000;
@@ -293,7 +331,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.time.now - this.endedAt > 700) this.scene.restart();
       return;
     }
-    if (p.y >= CONFIG.layout.fieldBottom) return; // панель карточек обрабатывает сама
+    if (p.y >= this.layout.scene.bottom) return; // панель карточек обрабатывает сама
     this.sparks.tryHit(p.x, p.y, this.time.now);
   }
 
@@ -334,10 +372,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   banner(str) {
-    const t = this.add.text(CONFIG.view.width / 2, 200, str, {
+    const s = this.layout.scene;
+    const y0 = s.top + s.h * 0.16;
+    const t = this.add.text(this.layout.W / 2, y0 + 20, str, {
       fontFamily: FONT, fontSize: '44px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 6, resolution: 2,
     }).setOrigin(0.5).setDepth(9600).setAlpha(0);
-    this.tweens.add({ targets: t, alpha: 1, y: 180, duration: 260, yoyo: true, hold: 700, ease: 'Sine.Out', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 1, y: y0, duration: 260, yoyo: true, hold: 700, ease: 'Sine.Out', onComplete: () => t.destroy() });
   }
 
   endRun(result) {
@@ -350,16 +390,16 @@ export class BattleScene extends Phaser.Scene {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,
       seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1),
     });
-    const { width } = CONFIG.view;
-    const fb = CONFIG.layout.fieldBottom;
-    const shade = this.add.rectangle(width / 2, fb / 2, width, fb, CONFIG.colors.shadow, 0).setDepth(9700);
+    const width = this.layout.W;
+    const s = this.layout.scene;
+    const shade = this.add.rectangle(width / 2, s.top + s.h / 2, width, s.h, CONFIG.colors.shadow, 0).setDepth(9700);
     this.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 400 });
-    const title = this.add.text(width / 2, fb * 0.4, result === 'win' ? CONFIG.text.victory : CONFIG.text.defeat, {
+    const title = this.add.text(width / 2, s.top + s.h * 0.35, result === 'win' ? CONFIG.text.victory : CONFIG.text.defeat, {
       fontFamily: FONT, fontSize: '72px', color: result === 'win' ? '#ffe9a6' : CONFIG.colors.text,
       stroke: CONFIG.colors.textStroke, strokeThickness: 8, resolution: 2,
     }).setOrigin(0.5).setDepth(9800).setScale(0.7).setAlpha(0);
     this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 360, ease: 'Back.Out' });
-    const hint = this.add.text(width / 2, fb * 0.4 + 80, CONFIG.text.retry, {
+    const hint = this.add.text(width / 2, s.top + s.h * 0.35 + 80, CONFIG.text.retry, {
       fontFamily: FONT, fontSize: '28px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 4, resolution: 2,
     }).setOrigin(0.5).setDepth(9800).setAlpha(0);
     this.tweens.add({ targets: hint, alpha: 1, duration: 300, delay: 700 });

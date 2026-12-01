@@ -5,7 +5,8 @@ export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
 
   preload() {
-    const { width, height } = CONFIG.view;
+    const width = CONFIG.view.width;
+    const height = this.scale.gameSize.height;
     const bar = this.add.graphics();
     this.load.on('progress', (p) => {
       bar.clear();
@@ -15,11 +16,12 @@ export class BootScene extends Phaser.Scene {
     for (const key of ['aren', 'haldor', 'naia', 'slime']) {
       this.load.image(key, `assets/${key}.png`);
     }
+    for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
   }
 
   create() {
     for (const id of CONFIG.party) this.makePortrait(CONFIG.heroes[id]);
-    this.scene.start('Battle');
+    this.scene.start(this.registry.get('lab') ? 'Lab' : 'Battle');
   }
 
   makePortrait(hero) {
