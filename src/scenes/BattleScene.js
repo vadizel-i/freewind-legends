@@ -1,0 +1,367 @@
+import { CONFIG } from '../config.js';
+import { track } from '../analytics.js';
+import { Unit } from '../battle/Unit.js';
+import { SparkSystem } from '../battle/Sparks.js';
+import { HeroCard } from '../ui/HeroCard.js';
+
+const FONT = '"Trebuchet MS", Verdana, sans-serif';
+
+export class BattleScene extends Phaser.Scene {
+  constructor() { super('Battle'); }
+
+  create() {
+    this.state = 'fight';
+    this.score = 0;
+    this.streak = 0;
+    this.stats = { perfect: 0, good: 0, miss: 0 };
+    this.waveIndex = -1;
+    this.spawning = false;
+    this.enemies = [];
+    this.startedAt = this.time.now;
+
+    this.drawBackground();
+    this.drawPanel();
+
+    this.heroes = CONFIG.party.map((id) => {
+      const d = CONFIG.heroes[id];
+      return new Unit(this, id, d, d.x, d.y, 'hero');
+    });
+    this.cards = this.heroes.map((h, i) => new HeroCard(this, h, i, this.heroes.length, (u) => this.castAbility(u)));
+    this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
+
+    this.createHud();
+    this.input.on('pointerdown', (p) => this.onPointerDown(p));
+
+    track('run_start', { waves: CONFIG.waves.length, party: CONFIG.party.join(',') });
+    this.time.delayedCall(700, () => this.startWave(0));
+  }
+
+  // ---------- Фон и панель ----------
+  drawBackground() {
+    const { width } = CONFIG.view;
+    const fb = CONFIG.layout.fieldBottom;
+    const col = CONFIG.colors;
+    const g = this.add.graphics().setDepth(-10000);
+    g.fillStyle(col.grass, 1).fillRect(0, 0, width, fb);
+    // Лёгкая фактура травы (детерминированная)
+    const rnd = new Phaser.Math.RandomDataGenerator(['freewind']);
+    for (let i = 0; i < 70; i++) {
+      const c = rnd.pick([col.grassAlt, col.grassDark]);
+      g.fillStyle(c, c === col.grassDark ? 0.16 : 0.5);
+      g.fillEllipse(rnd.between(0, width), rnd.between(0, fb), rnd.between(30, 90), rnd.between(10, 26));
+    }
+    // Затемнение нижней половины поля полосами (работает и в Canvas, и в WebGL)
+    const bands = 24, top = fb * 0.5;
+    for (let i = 0; i < bands; i++) {
+      const y = top + ((fb - top) * i) / bands;
+      g.fillStyle(col.shadow, (0.24 * (i + 1)) / bands);
+      g.fillRect(0, y, width, (fb - top) / bands + 1);
+    }
+  }
+
+  drawPanel() {
+    const { width, height } = CONFIG.view;
+    const top = CONFIG.layout.panelTop;
+    const g = this.add.graphics().setDepth(8000);
+    g.fillStyle(CONFIG.colors.wood, 1).fillRect(0, top, width, height - top);
+    g.fillStyle(CONFIG.colors.shadow, 0.55).fillRect(0, top, width, 10);
+    g.fillStyle(CONFIG.colors.gold, 0.55).fillRect(0, top + 10, width, 2);
+  }
+
+  createHud() {
+    const col = CONFIG.colors;
+    // Точки волн вместо текста
+    this.wavePips = CONFIG.waves.map((_, i) => {
+      const x = CONFIG.view.width / 2 + (i - (CONFIG.waves.length - 1) / 2) * 34;
+      return this.add.circle(x, 46, 10, col.woodDark, 1).setStrokeStyle(3, col.shadow).setDepth(9500);
+    });
+    this.scoreIcon = this.add.circle(CONFIG.view.width - 130, 46, 14, col.gold).setDepth(9500);
+    this.scoreText = this.add.text(CONFIG.view.width - 108, 46, '0', {
+      fontFamily: FONT, fontSize: '34px', color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
+    }).setOrigin(0, 0.5).setDepth(9500);
+    this.comboText = this.add.text(CONFIG.view.width - 108, 84, '', {
+      fontFamily: FONT, fontSize: '24px', color: '#ffe9a6', stroke: col.textStroke, strokeThickness: 4, resolution: 2,
+    }).setOrigin(0, 0.5).setDepth(9500);
+  }
+
+  updateHud() {
+    this.wavePips.forEach((p, i) => {
+      p.setFillStyle(i < this.waveIndex || (i === this.waveIndex && this.waveCleared) ? CONFIG.colors.gold
+        : i === this.waveIndex ? CONFIG.colors.goldLight : CONFIG.colors.woodDark);
+    });
+    this.scoreText.setText(`${this.score}`);
+    const m = this.comboMult();
+    this.comboText.setText(this.streak > 1 ? `x${m.toFixed(2).replace(/\.?0+$/, '')}` : '');
+  }
+
+  // ---------- Волны ----------
+  startWave(i) {
+    if (this.state !== 'fight') return;
+    this.waveIndex = i;
+    this.waveCleared = false;
+    this.spawning = true;
+    this.waveStartedAt = this.time.now;
+    const w = CONFIG.waves[i];
+    const queue = w.spawns.flatMap((s) => Array(s.count).fill(s.type));
+    this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
+    queue.forEach((type, k) => {
+      this.time.delayedCall(k * w.spawnGapMs, () => {
+        if (this.state !== 'fight') return;
+        this.spawnEnemy(type);
+        if (k === queue.length - 1) this.spawning = false;
+      });
+    });
+  }
+
+  spawnEnemy(type) {
+    const d = CONFIG.enemies[type];
+    const y = Phaser.Math.Between(d.laneY[0], d.laneY[1]);
+    const e = new Unit(this, type, d, CONFIG.spawnX, y, 'enemy');
+    e.jitter = Phaser.Math.Between(0, 70);
+    e.setMoving(true);
+    this.enemies.push(e);
+  }
+
+  onWaveCleared() {
+    this.waveCleared = true;
+    track('wave_complete', { wave: this.waveIndex + 1, ms: Math.round(this.time.now - this.waveStartedAt) });
+    if (this.waveIndex + 1 >= CONFIG.waves.length) { this.endRun('win'); return; }
+    this.time.delayedCall(CONFIG.wavePauseMs, () => this.startWave(this.waveIndex + 1));
+  }
+
+  // ---------- Цели ----------
+  aliveHeroes() { return this.heroes.filter((h) => h.alive); }
+  aliveEnemies() { return this.enemies.filter((e) => e.alive); }
+
+  frontHero() {
+    const alive = this.aliveHeroes();
+    return alive.reduce((a, b) => (b.x > a.x ? b : a), alive[0]);
+  }
+
+  frontEnemy() {
+    const alive = this.aliveEnemies().filter((e) => e.x < CONFIG.view.width - 20);
+    return alive.reduce((a, b) => (b.x < a.x ? b : a), alive[0]);
+  }
+
+  mostWounded() {
+    const hurt = this.aliveHeroes().filter((h) => h.hp < h.maxHp);
+    return hurt.reduce((a, b) => (b.hpRatio < a.hpRatio ? b : a), hurt[0]);
+  }
+
+  densestEnemy(radius) {
+    let best = null, bestN = -1;
+    for (const e of this.aliveEnemies()) {
+      const n = this.aliveEnemies().filter((o) => Phaser.Math.Distance.Between(e.x, e.y, o.x, o.y) <= radius).length;
+      if (n > bestN) { best = e; bestN = n; }
+    }
+    return best;
+  }
+
+  // ---------- Основной цикл ----------
+  update(time, delta) {
+    if (this.state === 'fight') {
+      this.updateEnemies(time, delta);
+      this.updateHeroes(time, delta);
+      this.sparks.update(time);
+      this.enemies = this.enemies.filter((e) => e.alive || e.sprite.active);
+      if (!this.spawning && !this.waveCleared && this.waveIndex >= 0 && this.aliveEnemies().length === 0) this.onWaveCleared();
+      if (this.aliveHeroes().length === 0) this.endRun('lose');
+    }
+    for (const c of this.cards) c.update();
+    for (const u of this.heroes) u.sync();
+    for (const e of this.enemies) e.sync();
+    this.updateHud();
+  }
+
+  updateEnemies(time, delta) {
+    const target = this.frontHero();
+    if (!target) return;
+    for (const e of this.aliveEnemies()) {
+      if (time < e.stunUntil) continue;
+      const stopX = target.x + e.def.standOff + e.jitter;
+      if (e.x > stopX + 2) {
+        e.setMoving(true);
+        e.x -= (e.def.speed * delta) / 1000;
+        continue;
+      }
+      e.setMoving(false);
+      e.attackTimer += delta;
+      if (e.attackTimer >= e.def.attackMs) {
+        e.attackTimer = 0;
+        e.lunge(-1, 18);
+        this.time.delayedCall(90, () => {
+          if (!e.alive || !target.alive) return;
+          target.damage(e.def.atk);
+          if (!target.alive) track('hero_death', { hero: target.id, wave: this.waveIndex + 1 });
+        });
+      }
+    }
+  }
+
+  updateHeroes(time, delta) {
+    for (const h of this.aliveHeroes()) {
+      h.attackTimer += delta;
+      if (h.attackTimer < h.def.attackMs) continue;
+      const t = this.frontEnemy();
+      if (!t || t.x - h.x > h.def.range) { h.attackTimer = h.def.attackMs; continue; }
+      h.attackTimer = 0;
+      if (h.def.ranged) {
+        this.fireOrb(h.x + 30, h.y - h.height * 0.62, t, h.def.atk, { color: h.def.projectileColor, radius: 9 });
+        h.lunge(1, 8, 80);
+      } else {
+        h.lunge(1, 26, 90);
+        this.time.delayedCall(90, () => t.alive && t.damage(h.def.atk));
+      }
+    }
+  }
+
+  fireOrb(x, y, target, dmg, { color = CONFIG.colors.goldLight, radius = 10, crit = false, speed = 950 } = {}) {
+    const orb = this.add.circle(x, y, radius, color, 1).setDepth(6000);
+    const tx = target.x, ty = target.y - target.height * 0.45;
+    const ms = Math.max(120, (Phaser.Math.Distance.Between(x, y, tx, ty) / speed) * 1000);
+    this.tweens.add({
+      targets: orb, x: tx, y: ty, duration: ms, ease: 'Quad.In',
+      onComplete: () => {
+        orb.destroy();
+        if (target.alive) {
+          target.damage(dmg, { crit });
+          if (crit) this.softShake();
+        }
+      },
+    });
+  }
+
+  softShake() {
+    this.cameras.main.shake(CONFIG.fx.shakeMs, CONFIG.fx.shakeIntensity);
+  }
+
+  // ---------- Способности ----------
+  castAbility(hero) {
+    if (this.state !== 'fight' || !hero.alive) return false;
+    const ab = hero.def.ability;
+    let targets = 0;
+
+    if (ab.type === 'heal') {
+      const t = this.mostWounded();
+      if (!t) return false;
+      const got = t.heal(ab.amount);
+      this.healGlow(t);
+      targets = 1;
+      track('heal_cast', { by: hero.id, target: t.id, amount: Math.round(got), hpBefore: Math.round((t.hp - got) / t.maxHp * 100) + '%' });
+    } else if (ab.type === 'bash') {
+      const hit = this.aliveEnemies().filter((e) => e.x - hero.x <= ab.radius + 90);
+      if (!hit.length) return false;
+      hero.lunge(1, 40, 110);
+      this.time.delayedCall(110, () => {
+        for (const e of hit) {
+          if (!e.alive) continue;
+          e.damage(ab.damage);
+          e.stunUntil = this.time.now + 350;
+          this.tweens.add({ targets: e, x: e.x + ab.knockback, duration: 260, ease: 'Quad.Out' });
+        }
+        this.softShake();
+      });
+      targets = hit.length;
+    } else if (ab.type === 'splash') {
+      const c = this.densestEnemy(ab.radius);
+      if (!c) return false;
+      const cx = c.x, cy = c.y - c.height * 0.3;
+      const hit = this.aliveEnemies().filter((e) => Phaser.Math.Distance.Between(cx, cy, e.x, e.y - e.height * 0.3) <= ab.radius);
+      this.splashFx(cx, cy, ab.radius);
+      this.time.delayedCall(140, () => hit.forEach((e) => e.alive && e.damage(ab.damage)));
+      targets = hit.length;
+    }
+    track('ability_cast', { hero: hero.id, ability: ab.type, targets });
+    return true;
+  }
+
+  healGlow(u) {
+    for (let i = 0; i < 7; i++) {
+      const p = this.add.circle(u.x + Phaser.Math.Between(-36, 36), u.y - Phaser.Math.Between(10, 60), Phaser.Math.Between(4, 7), 0xd8f3a0, 0.9).setDepth(u.y + 1);
+      this.tweens.add({ targets: p, y: p.y - Phaser.Math.Between(70, 120), alpha: 0, duration: 700, delay: i * 40, ease: 'Sine.Out', onComplete: () => p.destroy() });
+    }
+  }
+
+  splashFx(x, y, radius) {
+    const ring = this.add.circle(x, y, radius, 0x8fd0e8, 0.25).setStrokeStyle(5, 0xcdeffa, 0.9).setDepth(5500).setScale(0.2);
+    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'Quad.Out', onComplete: () => ring.destroy() });
+  }
+
+  // ---------- Искры ----------
+  onPointerDown(p) {
+    if (this.state === 'end') {
+      if (this.time.now - this.endedAt > 700) this.scene.restart();
+      return;
+    }
+    if (p.y >= CONFIG.layout.fieldBottom) return; // панель карточек обрабатывает сама
+    this.sparks.tryHit(p.x, p.y, this.time.now);
+  }
+
+  comboMult() {
+    const s = CONFIG.sparks;
+    return Math.min(s.comboMax, 1 + s.comboStep * Math.max(0, this.streak - 1));
+  }
+
+  onSparkResult(result, x, y, dtMs, timeout) {
+    this.stats[result]++;
+    const s = CONFIG.sparks;
+    if (result === 'miss') {
+      this.streak = 0;
+      if (!timeout) this.floatText(x, y - 50, CONFIG.text.miss, '#e8dcc0', 26);
+    } else {
+      this.streak++;
+      const r = s[result];
+      const gained = Math.round(r.score * this.comboMult());
+      this.score += gained;
+      const isP = result === 'perfect';
+      this.floatText(x, y - 56, isP ? CONFIG.text.perfect : CONFIG.text.good, isP ? '#ffe9a6' : '#fff6dc', isP ? 40 : 32);
+      const t = this.frontEnemy();
+      if (t) this.fireOrb(x, y, t, r.damage, { crit: isP, radius: isP ? 14 : 10, speed: 1400 });
+      if (r.heal > 0) {
+        const w = this.mostWounded();
+        if (w) w.heal(r.heal);
+      }
+    }
+    track('spark_result', { result, dtMs, combo: this.streak, score: this.score, timeout });
+  }
+
+  // ---------- Тексты и конец ----------
+  floatText(x, y, str, color, size = 26) {
+    const t = this.add.text(x, y, str, {
+      fontFamily: FONT, fontSize: `${size}px`, color, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
+    }).setOrigin(0.5).setDepth(7000);
+    this.tweens.add({ targets: t, y: y - 46, alpha: 0, duration: 760, ease: 'Sine.Out', onComplete: () => t.destroy() });
+  }
+
+  banner(str) {
+    const t = this.add.text(CONFIG.view.width / 2, 200, str, {
+      fontFamily: FONT, fontSize: '44px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 6, resolution: 2,
+    }).setOrigin(0.5).setDepth(9600).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, y: 180, duration: 260, yoyo: true, hold: 700, ease: 'Sine.Out', onComplete: () => t.destroy() });
+  }
+
+  endRun(result) {
+    if (this.state === 'end') return;
+    this.state = 'end';
+    this.endedAt = this.time.now;
+    this.sparks.clear();
+    for (const e of this.aliveEnemies()) e.setMoving(false);
+    track('run_end', {
+      result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,
+      seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1),
+    });
+    const { width } = CONFIG.view;
+    const fb = CONFIG.layout.fieldBottom;
+    const shade = this.add.rectangle(width / 2, fb / 2, width, fb, CONFIG.colors.shadow, 0).setDepth(9700);
+    this.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 400 });
+    const title = this.add.text(width / 2, fb * 0.4, result === 'win' ? CONFIG.text.victory : CONFIG.text.defeat, {
+      fontFamily: FONT, fontSize: '72px', color: result === 'win' ? '#ffe9a6' : CONFIG.colors.text,
+      stroke: CONFIG.colors.textStroke, strokeThickness: 8, resolution: 2,
+    }).setOrigin(0.5).setDepth(9800).setScale(0.7).setAlpha(0);
+    this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 360, ease: 'Back.Out' });
+    const hint = this.add.text(width / 2, fb * 0.4 + 80, CONFIG.text.retry, {
+      fontFamily: FONT, fontSize: '28px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 4, resolution: 2,
+    }).setOrigin(0.5).setDepth(9800).setAlpha(0);
+    this.tweens.add({ targets: hint, alpha: 1, duration: 300, delay: 700 });
+  }
+}

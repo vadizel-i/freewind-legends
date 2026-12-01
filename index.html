@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#3b3428">
+  <title>Freewind Legends</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #3b3428; overflow: hidden;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    }
+    #game { width: 100%; height: 100%; touch-action: none; }
+    #debug-panel {
+      position: fixed; top: 6px; left: 6px; z-index: 10; max-width: 46vw; max-height: 40vh;
+      overflow: hidden; pointer-events: none;
+      font: 11px/1.35 monospace; color: #f3e6c4; background: rgba(40, 34, 26, 0.72);
+      border-radius: 6px; padding: 6px 8px; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <script src="lib/phaser.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+import { CONFIG } from '../config.js';
+
+// Загрузка картинок и подготовка круглых портретов для карточек.
+export class BootScene extends Phaser.Scene {
+  constructor() { super('Boot'); }
+
+  preload() {
+    const { width, height } = CONFIG.view;
+    const bar = this.add.graphics();
+    this.load.on('progress', (p) => {
+      bar.clear();
+      bar.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(160, height / 2 - 10, width - 320, 20, 10);
+      bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
+    });
+    for (const key of ['aren', 'haldor', 'naia', 'slime']) {
+      this.load.image(key, `assets/${key}.png`);
+    }
+  }
+
+  create() {
+    for (const id of CONFIG.party) this.makePortrait(CONFIG.heroes[id]);
+    this.scene.start('Battle');
+  }
+
+  makePortrait(hero) {
+    const size = 160;
+    const key = `portrait_${hero.texture}`;
+    if (this.textures.exists(key)) return;
+    const src = this.textures.get(hero.texture).getSourceImage();
+    const tex = this.textures.createCanvas(key, size, size);
+    const ctx = tex.getContext();
+    const { cx, cy, half } = hero.portrait;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#a9a444';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(src, cx - half, cy - half, half * 2, half * 2, 0, 0, size, size);
+    ctx.restore();
+    tex.refresh();
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "freewind-legends",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Freewind Legends — mobile battle prototype (Phaser 3)",
+  "scripts": {
+    "vendor": "node -e \"require('fs').mkdirSync('lib',{recursive:true});require('fs').copyFileSync('node_modules/phaser/dist/phaser.min.js','lib/phaser.min.js')\"",
+    "postinstall": "npm run vendor",
+    "start": "npx --yes http-server . -p 8080 -c-1"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  }
+}
