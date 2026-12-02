@@ -7,6 +7,7 @@ import { computeLayout } from '../battle/layout.js';
 import { Stage } from '../battle/Stage.js';
 import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
+import * as formation from '../battle/formation.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -62,14 +63,14 @@ export class BattleScene extends Phaser.Scene {
   // ---------- Раскладка ----------
   heroPlace(id) {
     const f = CONFIG.formation.heroes[id];
-    const row = this.stage.ground.rows[f.row];
-    return { x: f.x * this.layout.W, y: row.y, row };
+    const d = formation.depthOf(this.stage.ground, f.depth);
+    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, CONFIG.heroes[id]) };
   }
 
   enemyPlace(slotIndex, x) {
     const slot = CONFIG.formation.enemySlots[slotIndex];
-    const row = this.stage.ground.rows[slot.row];
-    return { x, y: row.y, row };
+    const d = formation.depthOf(this.stage.ground, slot.depth);
+    return { x, y: d.y, row: d };
   }
 
   // Слоты карточек: 3 героя (+ ульта, если hud.showUlt), прижаты к низу панели (над safe-area).
@@ -333,7 +334,7 @@ export class BattleScene extends Phaser.Scene {
     for (const e of this.aliveEnemies()) {
       if (time < e.stunUntil) continue;
       // Слот, но не дальше правого края экрана (половина ширины врага + отступ)
-      const half = (e.body.width * e.sp.scale * e.rowScale) / 2;
+      const half = (e.body.width * e.bodyScale * e.rowScale) / 2;
       const stopX = Math.min(CONFIG.formation.enemySlots[e.slot].x * W + shift, W - CONFIG.formation.edgeMargin - half);
       if (e.x > stopX + 2) {
         // Передвигается прыжками; средняя скорость = def.speed

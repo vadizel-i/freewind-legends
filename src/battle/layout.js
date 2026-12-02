@@ -50,16 +50,9 @@ export function bgFrame(layout, bgId) {
   return { top, h, anchor, zoom: z, yOf: (frac) => top + frac * h };
 }
 
-// Земля и ряды формации для данного фона.
+// Тропа (верх и низ) для данного фона; места на ней — formation.depthOf().
 export function groundFor(layout, bgId) {
   const bg = CONFIG.backgrounds[bgId];
   const f = bgFrame(layout, bgId);
-  const top = f.yOf(bg.pathY[0]);
-  const bottom = f.yOf(bg.pathY[1]);
-  const k = CONFIG.formation.unitScale ?? 1;
-  const rows = {};
-  for (const [name, r] of Object.entries(CONFIG.formation.rows)) {
-    rows[name] = { ...r, name, scale: r.scale * k, y: Phaser.Math.Linear(top, bottom, r.t) };
-  }
-  return { top, bottom, rows };
+  return { top: f.yOf(bg.pathY[0]), bottom: f.yOf(bg.pathY[1]) };
 }

@@ -111,14 +111,10 @@ export class LabPanel {
         this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`)),
       ...this.group(`Место: ${sel}`,
         this.slider('x (доля)', place, 'x', 0, 1, 0.005, placeBranch),
-        this.buttons(['near', 'far'].map((r) => opt(r, r)), (o) => o.value === place.row,
-          (o) => { place.row = o.value; this.changed.add(placeBranch); lab.refresh(); this.render(); })),
-      ...this.group('Ряды формации',
-        ...['near', 'far'].flatMap((r) => [
-          this.slider(`${r}.t`, CONFIG.formation.rows[r], 't', 0, 1, 0.01, 'formation.rows'),
-          this.slider(`${r}.scale`, CONFIG.formation.rows[r], 'scale', 0.6, 1.2, 0.01, 'formation.rows'),
-          this.slider(`${r}.haze`, CONFIG.formation.rows[r], 'haze', 0, 0.5, 0.01, 'formation.rows'),
-        ])),
+        this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch)),
+      ...this.group('Глубина',
+        ...['min', 'max', 'farScale', 'nearScale', 'farHaze', 'nearHaze'].map((k) =>
+          this.slider(k, CONFIG.formation.depth, k, 0, k.endsWith('Scale') ? 1.5 : 1, 0.01, 'formation.depth'))),
       ...this.group(`Фон: ${bgId}`,
         this.slider('pathY верх', bg.pathY, 0, 0.4, 1, 0.005, `backgrounds.${bgId}`),
         this.slider('pathY низ', bg.pathY, 1, 0.4, 1, 0.005, `backgrounds.${bgId}`),

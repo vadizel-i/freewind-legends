@@ -44,8 +44,8 @@ export class Unit {
     this.haze = scene.add.image(0, 0, bodyTex).setTintFill(CONFIG.colors.haze);
     this.white = scene.add.image(0, 0, bodyTex).setTintFill(0xffffff).setAlpha(0);
     if (this.baseTint) this.body.setTint(this.baseTint);
-    const w = this.body.width * this.sp.scale * (side === 'enemy' ? 0.9 : 0.7);
-    this.shadow = scene.add.ellipse(0, 0, w, w * 0.24, CONFIG.colors.shadow, 1);
+    this.bodyScale = place.bodyScale ?? this.sp.scale * (CONFIG.formation.unitScale ?? 1);
+    this.shadow = scene.add.ellipse(0, 0, 10, 10, CONFIG.colors.shadow, 1);
     this.fx = scene.add.container(0, 0); // аура, свечение
     // Слой оружия (cutout-риг): картинка + дымка + белый тон, спереди или сзади тела
     this.wpn = { x: 0, y: 0, rot: 0, s: 1 };   // поза оружия от действий (px мира, радианы)
@@ -99,18 +99,21 @@ export class Unit {
     for (const im of this.weaponLayers) im.setTexture(key);
   }
 
-  // place: { x, y, row } — row из groundFor().rows
+  // place: { x, y, row, bodyScale? } — row = formation.depthOf(): { t, y, scale, haze }
   setPlace(place) {
     this.x = place.x;
     this.y = place.y;
     this.row = place.row;
+    if (place.bodyScale && place.bodyScale !== this.bodyScale) this.bodyScale = place.bodyScale;
+    const sw = this.body.width * this.bodyScale * (this.side === 'enemy' ? 0.9 : 0.7);
+    if (sw !== this.shadowW) { this.shadowW = sw; this.shadow.setSize(sw, sw * 0.24); }
     if (this.alive) this.hazeParts.forEach((h) => h.setAlpha(this.row.haze));
   }
 
   get facingDir() { return this.side === 'hero' ? 1 : -1; } // куда должен смотреть в мире
   get rowScale() { return this.row.scale; }
   // Видимая высота в мире (от ног до макушки)
-  get height() { return this.body.height * this.sp.footY * this.sp.scale * this.rowScale; }
+  get height() { return this.body.height * this.sp.footY * this.bodyScale * this.rowScale; }
   get hpRatio() { return this.hp / this.maxHp; }
   get sprite() { return this.root; }
   isBusy(now) { return now < this.busyUntil; }
@@ -168,7 +171,7 @@ export class Unit {
     this.root.setDepth(this.y + this.depthBias);
     for (const im of this.layers) {
       im.setPosition(0, oy / rs);
-      im.setScale(this.sp.scale * sx, this.sp.scale * sy);
+      im.setScale(this.bodyScale * sx, this.bodyScale * sy);
       im.rotation = rot * this.sp.facing;
     }
     if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
@@ -185,8 +188,8 @@ export class Unit {
     const DEG = Math.PI / 180;
     const br = rot * sp.facing;                       // поворот тела в локальных координатах
     // Хват в локальных координатах тела (до поворота)
-    const lx = (w.grip.x - sp.footX * b.width) * sp.scale * sx;
-    const ly = (w.grip.y - sp.footY * b.height) * sp.scale * sy;
+    const lx = (w.grip.x - sp.footX * b.width) * this.bodyScale * sx;
+    const ly = (w.grip.y - sp.footY * b.height) * this.bodyScale * sy;
     const c = Math.cos(br), s = Math.sin(br);
     const tx = lx * c - ly * s;
     const ty = lx * s + ly * c + by;
@@ -201,7 +204,7 @@ export class Unit {
       st.vy += (k * (ty - st.y) - d * st.vy) * h; st.y += st.vy * h;
       st.vr += (k * (trot - st.r) - d * st.vr) * h; st.r += st.vr * h;
       // Сдвиг отстаёт не больше maxLagPx, чтобы оружие не уходило из руки
-      const m = f.maxLagPx / Math.max(0.01, sp.scale);
+      const m = f.maxLagPx / Math.max(0.01, this.bodyScale);
       st.x = Phaser.Math.Clamp(st.x, tx - m, tx + m);
       st.y = Phaser.Math.Clamp(st.y, ty - m, ty + m);
     }
@@ -211,7 +214,7 @@ export class Unit {
     const rs = this.rowScale;
     const px = st.x + (w.rigid ? 0 : (this.wpn.x * sp.facing) / rs);
     const py = st.y + (w.rigid ? 0 : this.wpn.y / rs);
-    const scl = w.scale * sp.scale * this.wpn.s;
+    const scl = w.scale * this.bodyScale * this.wpn.s;
     for (const im of this.weaponLayers) {
       im.setOrigin(w.pivot.x, w.pivot.y).setPosition(px, py).setScale(scl).setRotation(st.r);
     }
@@ -223,7 +226,7 @@ export class Unit {
     const h = w.hand, sp = this.sp, DEG = Math.PI / 180;
     const tex = this.handBack.frame;
     const r = br + h.angle * DEG * sp.facing + h.follow * (wr - br - restOff);
-    const scl = h.scale * sp.scale;
+    const scl = h.scale * this.bodyScale;
     const ox = h.pivot.x / tex.width, oy = h.pivot.y / tex.height;
     this.handBack.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r);
     this.handFront.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r)

@@ -74,9 +74,7 @@ export class Stage {
     if (!this.transition) return g;
     const a = groundFor(this.layout, this.transition.from), b = groundFor(this.layout, this.transition.to);
     const t = this.transition.t, L = Phaser.Math.Linear;
-    const rows = {};
-    for (const k of Object.keys(a.rows)) rows[k] = { ...b.rows[k], y: L(a.rows[k].y, b.rows[k].y, t) };
-    return { top: L(a.top, b.top, t), bottom: L(a.bottom, b.bottom, t), rows };
+    return { top: L(a.top, b.top, t), bottom: L(a.bottom, b.bottom, t) };
   }
 
   get transitioning() { return !!this.transition; }

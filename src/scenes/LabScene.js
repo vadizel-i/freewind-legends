@@ -5,6 +5,7 @@ import { computeLayout } from '../battle/layout.js';
 import { LabPanel } from '../lab/LabPanel.js';
 import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
+import * as formation from '../battle/formation.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -72,8 +73,9 @@ export class LabScene extends Phaser.Scene {
 
   placeFor(id) {
     const f = CONFIG.formation.heroes[id] ?? CONFIG.formation.enemySlots[0];
-    const row = this.stage.ground.rows[f.row];
-    return { x: f.x * this.layout.W, y: row.y, row };
+    const d = formation.depthOf(this.stage.ground, f.depth);
+    const def = CONFIG.heroes[id] ?? CONFIG.enemies.slime;
+    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, def) };
   }
 
   // Применить изменённый CONFIG (ползунки).
@@ -222,13 +224,13 @@ export class LabScene extends Phaser.Scene {
     if (this.autoScroll) this.stage.scrollX += delta * ts * 0.18;
     this.stage.update(delta * ts);
     // Ряды следуют за землёй (x не трогаем — прыжки двигают слайма)
-    const rows = this.stage.ground.rows;
+    // Места следуют за землёй и глубиной (x слайма не трогаем — его двигают прыжки)
     for (const [id, u] of Object.entries(this.units)) {
-      const f = CONFIG.formation.heroes[id] ?? CONFIG.formation.enemySlots[0];
-      u.setPlace({ x: u.x, y: rows[f.row].y, row: rows[f.row] });
+      const p = this.placeFor(id);
+      u.setPlace(u.side === 'enemy' ? { ...p, x: u.x } : p);
     }
     if (this.boss?.root.active) {
-      const r = rows[CONFIG.formation.enemySlots[0].row];
+      const r = formation.depthOf(this.stage.ground, CONFIG.formation.enemySlots[0].depth);
       this.boss.setPlace({ x: this.boss.x, y: r.y, row: { ...r, scale: r.scale * this.boss.bossScale } });
       this.boss.sync(delta);
     }
@@ -247,7 +249,9 @@ export class LabScene extends Phaser.Scene {
     const W = this.layout.W;
     const gr = this.stage.ground;
     g.lineStyle(1, 0xffffff, 0.5).lineBetween(0, gr.top, W, gr.top).lineBetween(0, gr.bottom, W, gr.bottom);
-    for (const r of Object.values(gr.rows)) g.lineStyle(1, 0x8fd0e8, 0.6).lineBetween(0, r.y, W, r.y);
+    // Допустимые глубины [min, max]
+    const D = CONFIG.formation.depth;
+    for (const t of [D.min, D.max]) { const y = gr.top + (gr.bottom - gr.top) * t; g.lineStyle(1, 0x8fd0e8, 0.6).lineBetween(0, y, W, y); }
     // Зона появления искр (внутри полосы сцены)
     const s = this.layout.scene, z = CONFIG.sparks.zone;
     const zy = s.top + s.h * z.yMinFrac + CONFIG.sparks.glowRadius;
