@@ -53,13 +53,14 @@ export class LabScene extends Phaser.Scene {
       { id: 'ultLegend', label: 'ульта легенд.', branch: () => 'anim.ult', run: (u) => anim.ult(u, { legendary: true, targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
       { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
-      { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Босса пока нет — заглушка: увеличенный слайм' },
+      { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, туман, пауза, приземление стража' },
       { id: 'weapon', label: 'оружие', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon ? `sprites.${u.def.texture}.weapon` : null), run: async () => {}, title: 'Ползунки рига оружия выбранного героя' },
       { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon?.hand ? `sprites.${u.def.texture}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
     this.currentAction = null;
     this.playToken = 0;
+    this.bossToken = 0;
 
     this.add.text(CONFIG.view.width / 2, this.layout.hud.top + this.layout.hud.h / 2, 'LAB', {
       fontFamily: FONT, fontSize: '30px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
@@ -165,18 +166,21 @@ export class LabScene extends Phaser.Scene {
     heroes.forEach((h) => anim.idle(h));
   }
 
-  // Вход босса: фон 3, туман, пауза, приземление. Заглушка босса — слайм ×2.
+  // Вход босса (как в бою): фон босса, туман, пауза, приземление стража на слот сетки.
   async bossEntrance() {
-    this.boss?.destroy();
-    this.boss = null;
-    if (this.stage.bgId === 'forest_3') { this.stage.setBackground('forest_1'); await new Promise((r) => this.time.delayedCall(300, r)); }
-    await this.stage.changeBackground('forest_3');
+    const seg = CONFIG.run.segments.find((x) => x.boss);
+    const type = seg?.enemy, bg = seg?.bg ?? 'forest_3';
+    if (!CONFIG.enemies[type]) return;
+    const token = ++this.bossToken;
+    this.enemy?.root.setAlpha(0);
+    if (this.stage.bgId === bg) { this.stage.setBackground('forest_1'); await new Promise((r) => this.time.delayedCall(300, r)); }
+    await this.stage.changeBackground(bg);
     await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
-    const p = this.placeFor('slime');
-    const row = { ...p.row, scale: p.row.scale * 2.1 };
-    this.boss = new Unit(this, 'boss', { ...CONFIG.enemies.slime, tint: 0xc8e6b0 }, 'enemy', { x: p.x + 110, y: p.y, row });
-    this.boss.bossScale = 2.1;
-    await anim.bossEntry(this.boss);
+    if (token !== this.bossToken) return;
+    const e = this.showEnemy(type);
+    this.panel.render();
+    e.root.setAlpha(0);
+    await anim.bossEntry(e);
   }
 
   // Смерть врага в лаборатории: искры удачи летят в правый верхний угол (где шкала удачи в бою)
@@ -326,11 +330,6 @@ export class LabScene extends Phaser.Scene {
     for (const [id, u] of Object.entries(this.units)) {
       const p = this.placeFor(id);
       u.setPlace(u.side === 'enemy' ? { ...p, x: u.x } : p);
-    }
-    if (this.boss?.root.active) {
-      const r = formation.depthOf(this.stage.ground, CONFIG.formation.depth.max);
-      this.boss.setPlace({ x: this.boss.x, y: r.y, row: { ...r, scale: r.scale * this.boss.bossScale } });
-      this.boss.sync(delta);
     }
     for (const u of Object.values(this.units)) u.sync(delta);
     this.drawOverlay();

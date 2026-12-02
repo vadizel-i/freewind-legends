@@ -101,7 +101,7 @@ export class LabPanel {
         this.h('div', { className: 'note', textContent: 'Тип врага на стенде. Атака — по Haldor (или по выбранной цели-герою).' })),
       ...this.group('Действия',
         this.buttons(actions, (o) => o.value === lab.currentAction, (o) => lab.play(o.value)),
-        this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. «Вход босса» — на заглушке (слайм ×2), босса пока нет.' })),
+        this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. «Своя атака» — из def.attackAnim (страж — энергия из ядра).' })),
       ...(branch ? this.group(`Числа: ${branch}`, ...this.autoSliders(branch)) : []),
       ...this.group('Просмотр',
         this.buttons([0.25, 0.5, 1].map((s) => opt(`${s}×`, s)), (o) => o.value === lab.speed, (o) => { lab.setSpeed(o.value); this.render(); }),

@@ -78,6 +78,10 @@ export const CONFIG = {
     // Дух парит (idle hover): опора — под ножками (x 119..288 → 0.41). hand — точка броска, доли текстуры:
     // между лапками (замер в ?lab: левая ≈ 0.11, 0.62, правая ≈ 0.32, 0.67).
     spirit: { footX: 0.41, footY: 0.99, scale: 0.2, facing: -1, height: 0.68, hand: { x: 0.22, y: 0.64 } },
+    // Босс — древесный страж (п.4): смотрит на зрителя, не зеркалится (facing -1 у врага = без зеркала).
+    // Опора — середина между ступнями (x 95..573 → 0.45). Рост 1.8 Haldor. core — ядро в груди (доли текстуры):
+    // отсюда свечение покоя и сгусток атаки (anim.coreAttack).
+    guardian: { footX: 0.45, footY: 0.99, scale: 0.3, facing: -1, height: 1.8, core: { x: 0.39, y: 0.51 } },
   },
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
@@ -117,7 +121,7 @@ export const CONFIG = {
   },
 
   // Ход похода: какой фон на каких волнах, марш между волнами, босс.
-  // Сегмент босса играется, только если в config.enemies есть запись enemy (сейчас нет арта).
+  // Сегмент босса играется, только если в config.enemies есть запись enemy (guardian — древесный страж).
   run: {
     segments: [
       { waves: [0, 1], bg: 'forest_1' },
@@ -286,6 +290,12 @@ export const CONFIG = {
       texture: 'spirit', hp: 35, atk: 6, attackMs: 2200, speed: 90, aggro: 'nearest',
       attackAnim: 'cast', projectile: 'seed', idle: 'hover', tint: null, deathColor: 0xe3edb4,
     },
+    // Древесный страж (босс, сегмент босса в config.run включается этой записью): стоит на месте
+    // и бьёт издалека энергией из ядра (anim.coreAttack, снаряд anim.projectiles.core).
+    guardian: {
+      texture: 'guardian', hp: 600, atk: 16, attackMs: 2800, speed: 60, aggro: 'front',
+      attackAnim: 'coreAttack', projectile: 'core', idle: 'breath', tint: null, deathColor: 0xd8bf94,
+    },
   },
 
   // Поход 1: 3 волны. spawnGapMs — пауза между появлением врагов внутри волны.
@@ -361,6 +371,8 @@ export const CONFIG = {
       water: { color: 0x5aa6d6, core: 0xe8f8ff, haloAlpha: 0.45, radius: 11, flightMs: 400, arcHeight: 80, trail: 12, stretch: 1.7, splash: 7, gravity: 900, ringSize: 90 },
       leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5, ringSize: 70 },
       spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10, ringSize: 80 },
+      // Сгусток энергии стража: светящийся шар (мёд в центре, pistachio ореол), почти прямой полёт
+      core:  { color: 0xe3edb4, core: 0xfff1c4, haloAlpha: 0.6, radius: 15, flightMs: 380, arcHeight: 36, trail: 14, ringSize: 130 },
       // Семечко духа: картинка texture (size — видимый размер, px), дуга с вращением, мягкое свечение
       // pistachio light; при попадании маленький всплеск листиков (leaves штук, leafColor — цвета травы).
       seed:  { texture: 'seed', color: 0xe3edb4, core: 0xe3edb4, haloAlpha: 0.35, radius: 12, size: 34, flightMs: 520, arcHeight: 110, trail: 8, spin: 2, ringSize: 60, leaves: 6, leafSize: 14, leafColor: [0x8fae48, 0xb1a944, 0x9db65e] },
@@ -377,6 +389,16 @@ export const CONFIG = {
     lungeHeavy: {
       windupMs: 300, back: 18, squash: 0.1, leanDeg: 6, dashMs: 120, bite: 12, maxDash: 80, hop: 4, returnMs: 380,
       knockMul: 1.6, squashMul: 1.4, dust: 4, shakeMs: 90, shakeIntensity: 0.002,
+    },
+    // Атака стража из ядра (sprites.guardian.core). Покой: ядро пульсирует (pulseMs, размер pulseSize в px
+    // текстуры, яркость pulseMin..pulseMax). Замах windupMs: тело откидывается (leanDeg, back) и приседает
+    // (crouch), ядро разгорается мёдом и pistachio (chargeSize, chargeAlpha), к ядру стягиваются искры (gather).
+    // Выброс: сгусток (projectiles.core) в цель, тело вперёд (thrust), на цели мягкая вспышка и тряска.
+    coreAttack: {
+      pulseMs: 2600, pulseSize: 140, pulseMin: 0.3, pulseMax: 0.6, haloSize: 250, haloAlpha: 0.3,
+      windupMs: 620, leanDeg: 5, back: 12, crouch: 0.05, chargeSize: 110, chargeAlpha: 0.3, gather: 7, gatherRadius: 110,
+      releaseMs: 140, thrust: 14, stretch: 0.04, returnMs: 420,
+      flashSize: 170, flashAlpha: 0.6, flashMs: 420, shakeMs: 140, shakeIntensity: 0.003,
     },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,

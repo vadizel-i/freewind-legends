@@ -48,6 +48,18 @@ export class Unit {
     this.bodyScale = place.bodyScale ?? this.sp.scale * (CONFIG.formation.unitScale ?? 1);
     this.shadow = scene.add.ellipse(0, 0, 10, 10, CONFIG.colors.shadow, 1);
     this.fx = scene.add.container(0, 0); // аура, свечение
+    // Ядро (sprites.*.core, страж): ореол pistachio + свечение мёда поверх ядра, ADD. charge 0..1 — разгорание
+    // при замахе (anim.coreAttack); в покое ядро медленно пульсирует (syncCore).
+    this.core = null;
+    if (this.sp.core) {
+      const ADD = Phaser.BlendModes.ADD, fam = CONFIG.colors.fam;
+      this.core = {
+        charge: 0,
+        halo: scene.add.image(0, 0, 'fx_glow').setTint(fam.pistachio.l).setBlendMode(ADD),
+        glow: scene.add.image(0, 0, 'fx_glow').setTint(fam.honey.m).setBlendMode(ADD),
+      };
+      this.fx.add([this.core.halo, this.core.glow]);
+    }
     // Слой оружия (cutout-риг): картинка + дымка + белый тон, спереди или сзади тела
     this.wpn = { x: 0, y: 0, rot: 0, s: 1 };   // поза оружия от действий (px мира, радианы)
     this.wSpring = null;                         // состояние пружины follow-through
@@ -176,6 +188,7 @@ export class Unit {
       im.rotation = rot * this.sp.facing;
     }
     if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
+    if (this.core) this.syncCore();
     // Тень меньше и бледнее с высотой
     const lift = Phaser.Math.Clamp(-oy / 50, 0, 1);
     this.shadow.setScale(1 - lift * 0.4);
@@ -227,6 +240,20 @@ export class Unit {
     if (this.handBack) this.syncHand(w, px, py, br, st.r, (w.angle * DEG) * sp.facing);
   }
 
+  // Свечение ядра: стоит на точке core тела (следует за наклоном и сжатием), пульс по idle-часам.
+  syncCore() {
+    const C = CONFIG.anim.coreAttack, c = this.sp.core, b = this.body, k = this.core;
+    const p = b.getLocalTransformMatrix().transformPoint(c.x * b.width - b.displayOriginX, c.y * b.height - b.displayOriginY);
+    const pulse = 0.5 + 0.5 * Math.sin((this.idleClock / C.pulseMs) * Math.PI * 2 + this.phase);
+    const ch = k.charge, s = this.bodyScale;
+    const gSize = (C.pulseSize * (0.92 + 0.16 * pulse) + C.chargeSize * ch) * s;
+    const hSize = (C.haloSize * (0.95 + 0.1 * pulse) + C.chargeSize * 1.6 * ch) * s;
+    k.glow.setPosition(p.x, p.y).setScale(gSize / k.glow.width)
+      .setAlpha(Math.min(1, Phaser.Math.Linear(C.pulseMin, C.pulseMax, pulse) + ch * C.chargeAlpha));
+    k.halo.setPosition(p.x, p.y).setScale(hSize / k.halo.width)
+      .setAlpha(Math.min(1, C.haloAlpha * (0.7 + 0.3 * pulse) + ch * C.chargeAlpha));
+  }
+
   // Кулак стоит на оси оружия; поворачивается вместе с телом и на долю follow — вслед за оружием.
   syncHand(w, px, py, br, wr, restOff) {
     const h = w.hand, sp = this.sp, DEG = Math.PI / 180;
@@ -265,6 +292,11 @@ export class Unit {
   get tipWorld() {
     const w = this.sp.weapon;
     return this.weapon && w.tip ? this.worldOf(this.weapon, w.tip.x, w.tip.y) : null;
+  }
+  // Ядро в груди (sprites.*.core) в мире: отсюда сгусток атаки стража; без core — null
+  get coreWorld() {
+    const c = this.sp.core;
+    return c ? this.worldOf(this.body, c.x * this.body.width, c.y * this.body.height) : null;
   }
   get gripWorld() {
     const w = this.sp.weapon;

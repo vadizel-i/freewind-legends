@@ -297,6 +297,10 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
   } else if (kind === 'leaf') {
     body = scene.add.image(from.x, from.y, 'fx_leaf').setTint(p.color).setDepth(6001);
     body.setScale((r * 2.2) / 32);
+  } else if (kind === 'core') {
+    // Сгусток энергии: светящийся шар (центр мёд, ореол pistachio — halo)
+    body = scene.add.image(from.x, from.y, 'fx_glow').setTint(p.core).setBlendMode(ADD).setDepth(6001);
+    body.setScale((r * 3) / 64);
   } else if (p.texture) {
     // Снаряд-картинка (семечко духа): size — видимый размер по большей стороне
     body = scene.add.image(from.x, from.y, p.texture).setDepth(6001);
@@ -472,6 +476,46 @@ export async function bossAttack(u, { target, onImpact } = {}) {
   onImpact?.();
   if (token !== u.actToken) return;
   await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
+}
+
+// ---------- Страж: энергия из ядра ----------
+// Замах: искры стягиваются к ядру, ядро разгорается (u.core.charge), тело откидывается и приседает.
+// Выброс: сгусток (projectiles.core) из ядра в цель, тело подаётся вперёд; на цели мягкая вспышка и тряска.
+export async function coreAttack(u, { target, point, onImpact } = {}) {
+  const c = A().coreAttack, a = u.act, d = u.facingDir, s = u.scene, fam = CONFIG.colors.fam;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  const core = u.core;
+  if (!core) return impact();
+  for (let i = 0; i < c.gather; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const r = c.gatherRadius * (0.7 + Math.random() * 0.3) * u.rowScale;
+    s.time.delayedCall((i * c.windupMs * 0.6) / c.gather, () => {
+      const q = u.coreWorld;
+      if (!q || token !== u.actToken || !u.root.active) return;
+      fx.puff(s, 'fx_star', q.x + Math.cos(ang) * r, q.y + Math.sin(ang) * r, { size: 22, tint: i % 2 ? fam.pistachio.l : fam.honey.l, alpha: 0.9, depth: 6000 },
+        { x: q.x, y: q.y, scale: 0.01, alpha: 0.2, duration: c.windupMs * 0.4, ease: 'Quad.In' });
+    });
+  }
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.back, rot: -c.leanDeg * DEG, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, duration: c.windupMs, ease: 'Sine.InOut' }),
+    tw(u, { targets: core, charge: 1, duration: c.windupMs, ease: 'Sine.In' }),
+  ]);
+  if (token !== u.actToken) { tw(u, { targets: core, charge: 0, duration: 200 }); return impact(); }
+  const from = u.coreWorld;
+  const to = target ? chestPoint(target) : point;
+  const flight = projectile(s, from, to, 'core', {
+    onImpact: () => {
+      fx.puff(s, 'fx_glow', to.x, to.y, { size: c.flashSize * 0.4, tint: fam.honey.l, alpha: c.flashAlpha, depth: 6500 },
+        { scale: c.flashSize / 64, alpha: 0, duration: c.flashMs, ease: 'Cubic.Out' });
+      s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+      impact();
+    },
+  });
+  tw(u, { targets: core, charge: 0, duration: c.releaseMs * 2.5, ease: 'Quad.Out' });
+  await tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.5 * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.releaseMs, ease: 'Quad.Out' });
+  if (token === u.actToken) await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
+  await flight;
 }
 
 // ---------- Ульта (заготовка) ----------

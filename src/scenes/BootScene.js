@@ -16,7 +16,7 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
     for (const key of ['aren', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
-      'brute', 'spirit', 'seed']) {
+      'brute', 'spirit', 'seed', 'guardian']) {
       this.load.image(key, `assets/${key}.png`);
     }
     this.load.image('aren_body', 'assets/aren_body.webp');
