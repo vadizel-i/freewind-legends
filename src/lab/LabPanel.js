@@ -177,7 +177,7 @@ export class LabPanel {
       out.push(this.h('div', { className: 'note', textContent: `${n} · ${c.texture}` }),
         this.slider(`${n} attach.x`, c.attach, 'x', 0, T.width, 1, br), this.slider(`${n} attach.y`, c.attach, 'y', 0, T.height * 1.3, 1, br),
         this.slider(`${n} pivot.x`, c.pivot, 'x', 0, w, 1, br), this.slider(`${n} pivot.y`, c.pivot, 'y', 0, h, 1, br),
-        this.slider(`${n} angle`, c, 'angle', -90, 90, 0.5, br), this.slider(`${n} scale`, c, 'scale', 0.5, 1.5, 0.01, br),
+        this.slider(`${n} angle`, c, 'angle', -90, 90, 0.5, br), this.slider(`${n} scale`, c, 'scale', 0.1, 2, 0.005, br),
         this.slider(`${n} depth`, c, 'depth', -5, 15, 0.5, br));
     }
     // Ручная поза (слой действия): те же ключи, что в config.anim.*.rig; хвост «Y» — подъём части в px

@@ -149,6 +149,11 @@ export class Rig {
         }
         ang = st.r;
       }
+      // Предел качания от покоя (range, °): дальше у части виден шов
+      if (c.range != null) {
+        const rest = (part.alt?.angle ?? c.angle ?? 0) * DEG + (inherit ? P.tr * DEG : 0), m = c.range * DEG;
+        ang = Phaser.Math.Clamp(ang, rest - m, rest + m);
+      }
       const y = pos.y + (P[`${role}Y`] ?? 0) * k;
       const rot = ang * facing, sc = c.scale ?? 1;
       for (const im of part.imgs) im.setPosition(pos.x, y).setRotation(rot).setScale(sc);

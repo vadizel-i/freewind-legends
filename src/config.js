@@ -97,7 +97,8 @@ export const CONFIG = {
   //   parts[]: role (legA legB armBack armFront cape wingA wingB armL armR club), texture, pivot, attach,
   //          depth, angle (° в покое, как есть на картинке), scale, mirror (отразить по X), shade (затемнить 0..1),
   //          sign (+1/-1: куда вращается «вперёд», по умолчанию -1 = висит на pivot сверху), inherit (повторять
-  //          наклон торса; по умолчанию да, кроме ног).
+  //          наклон торса; по умолчанию да, кроме ног), range (° — предел качания от покоя в любой позе, вместе
+  //          с пружиной; нет — без предела).
   // Откат Haldor на цельный спрайт: rig.haldor = null.
   rig: {
     haldor: {
@@ -106,9 +107,9 @@ export const CONFIG = {
       sprite: { footX: 116 / 234, footY: 519 / 417, bodyTexture: 'haldor_body2', weapon: { grip: { x: 197, y: 319 }, scale: 1 } },
       parts: [
         { role: 'cape',     texture: 'haldor_cape', pivot: { x: 116, y: 13 }, attach: { x: 71, y: 227 },  depth: 0, angle: 16, scale: 0.95 },
-        // Задняя рука: ось в центре её наплечника, он целиком прячется под нарисованным наплечником торса;
-        // angle — рука висит вертикально (картинка нарисована с отводом назад)
-        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 66, y: 58 },  attach: { x: 50, y: 252 },  depth: 1, angle: -6, scale: 0.92 },
+        // Задняя рука (haldor_armb2) поверх торса: её наплечник закрывает нарисованный наплечник и обрубок
+        // на левом плече торса. Ось — центр наплечника. range — качание не больше ±15° (дальше виден шов).
+        { role: 'armBack',  texture: 'haldor_armb2', pivot: { x: 150, y: 115 }, attach: { x: 52, y: 248 }, depth: 11, angle: 0, scale: 0.38, range: 15 },
         { role: 'legA',     texture: 'haldor_lega', pivot: { x: 44, y: 17 },  attach: { x: 90, y: 380 },  depth: 2, angle: 0, scale: 1 },
         { role: 'legB',     texture: 'haldor_legb', pivot: { x: 48, y: 17 },  attach: { x: 141, y: 380 }, depth: 3, angle: 0, scale: 1 },
         // Передняя рука со щитом: hold — центр рукояти в кулаке (щит встаёт хватом сюда); на пике удара
