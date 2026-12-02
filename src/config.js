@@ -283,18 +283,18 @@ export const CONFIG = {
     brute: {
       texture: 'brute', hp: 120, atk: 9, attackMs: 2000, speed: 80,
       melee: { reach: 10 }, aggro: 'front',
-      attackAnim: 'lunge', heavy: true, idle: 'sway', tint: null, deathColor: 0xd8bf94,
+      attackAnim: 'lunge', heavy: true, idle: 'sway', move: 'stomp', tint: null, deathColor: 0xd8bf94,
     },
     // Лесной дух (дальнобой): парит на своём слоте и бросает семечко (anim.projectiles.seed) из лапок.
     spirit: {
       texture: 'spirit', hp: 35, atk: 6, attackMs: 2200, speed: 90, aggro: 'nearest',
-      attackAnim: 'cast', projectile: 'seed', idle: 'hover', tint: null, deathColor: 0xe3edb4,
+      attackAnim: 'cast', projectile: 'seed', idle: 'hover', move: 'glide', tint: null, deathColor: 0xe3edb4,
     },
     // Древесный страж (босс, сегмент босса в config.run включается этой записью): стоит на месте
-    // и бьёт издалека энергией из ядра (anim.coreAttack, снаряд anim.projectiles.core).
+    // и бьёт издалека лучом энергии из ядра (anim.coreAttack).
     guardian: {
-      texture: 'guardian', hp: 600, atk: 16, attackMs: 2800, speed: 60, aggro: 'front',
-      attackAnim: 'coreAttack', projectile: 'core', idle: 'breath', tint: null, deathColor: 0xd8bf94,
+      texture: 'guardian', hp: 600, atk: 16, attackMs: 3200, speed: 60, aggro: 'front',
+      attackAnim: 'coreAttack', idle: 'breath', move: 'stomp', tint: null, deathColor: 0xd8bf94,
     },
   },
 
@@ -310,10 +310,11 @@ export const CONFIG = {
   },
 
   // Поход 1: 3 волны. spawnGapMs — пауза между появлением врагов внутри волны.
+  // [ПРЕДЛОЖЕНИЕ] кабан во 2-й волне, духи в 3-й (порядок в spawns = порядок появления).
   waves: [
     { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
-    { spawns: [{ type: 'slime', count: 4 }], spawnGapMs: 650 },
-    { spawns: [{ type: 'slime', count: 6 }], spawnGapMs: 500 },
+    { spawns: [{ type: 'brute', count: 1 }, { type: 'slime', count: 3 }], spawnGapMs: 650 },
+    { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'spirit', count: 2 }, { type: 'slime', count: 2 }], spawnGapMs: 550 },
   ],
   wavePauseMs: 1400,
   abilityStartCharge: 0.5,   // карточки стартуют наполовину заряженными
@@ -382,8 +383,6 @@ export const CONFIG = {
       water: { color: 0x5aa6d6, core: 0xe8f8ff, haloAlpha: 0.45, radius: 11, flightMs: 400, arcHeight: 80, trail: 12, stretch: 1.7, splash: 7, gravity: 900, ringSize: 90 },
       leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5, ringSize: 70 },
       spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10, ringSize: 80 },
-      // Сгусток энергии стража: светящийся шар (мёд в центре, pistachio ореол), почти прямой полёт
-      core:  { color: 0xe3edb4, core: 0xfff1c4, haloAlpha: 0.6, radius: 15, flightMs: 380, arcHeight: 36, trail: 14, ringSize: 130 },
       // Семечко духа: картинка texture (size — видимый размер, px), дуга с вращением, мягкое свечение
       // pistachio light; при попадании маленький всплеск листиков (leaves штук, leafColor — цвета травы).
       seed:  { texture: 'seed', color: 0xe3edb4, core: 0xe3edb4, haloAlpha: 0.35, radius: 12, size: 34, flightMs: 520, arcHeight: 110, trail: 8, spin: 2, ringSize: 60, leaves: 6, leafSize: 14, leafColor: [0x8fae48, 0xb1a944, 0x9db65e] },
@@ -403,14 +402,25 @@ export const CONFIG = {
     },
     // Атака стража из ядра (sprites.guardian.core). Покой: ядро пульсирует (pulseMs, размер pulseSize в px
     // текстуры, яркость pulseMin..pulseMax). Замах windupMs: тело откидывается (leanDeg, back) и приседает
-    // (crouch), ядро разгорается мёдом и pistachio (chargeSize, chargeAlpha), к ядру стягиваются искры (gather).
-    // Выброс: сгусток (projectiles.core) в цель, тело вперёд (thrust), на цели мягкая вспышка и тряска.
+    // (crouch), ядро разгорается мёдом и pistachio (chargeSize, chargeAlpha), к ядру стягиваются искры (gather),
+    // под стражем — кольцо на земле. Луч: из ядра в цель вырастает за beamGrowMs (три слоя: ореол pistachio,
+    // мёд, светлая сердцевина; толщина beamWidth), держится beamHoldMs и дрожит (flicker), по нему бегут
+    // искры (motes); тело отжимает назад (recoil). Урон — в момент касания. На цели мягкое свечение, кольцо,
+    // долгая слабая тряска. Потом луч сужается за beamFadeMs.
     coreAttack: {
       pulseMs: 2600, pulseSize: 140, pulseMin: 0.3, pulseMax: 0.6, haloSize: 250, haloAlpha: 0.3,
-      windupMs: 620, leanDeg: 5, back: 12, crouch: 0.05, chargeSize: 110, chargeAlpha: 0.3, gather: 7, gatherRadius: 110,
-      releaseMs: 140, thrust: 14, stretch: 0.04, returnMs: 420,
-      flashSize: 170, flashAlpha: 0.6, flashMs: 420, shakeMs: 140, shakeIntensity: 0.003,
+      windupMs: 850, leanDeg: 6, back: 16, crouch: 0.06, chargeSize: 130, chargeAlpha: 0.35, gather: 10, gatherRadius: 130,
+      groundRing: 260,
+      beamGrowMs: 150, beamHoldMs: 560, beamFadeMs: 280, beamWidth: 40, flicker: 0.14, motes: 12,
+      recoil: 10, thrust: 8, stretch: 0.04, returnMs: 460,
+      flashSize: 210, flashAlpha: 0.6, shakeMs: 520, shakeIntensity: 0.0022,
     },
+    // Походки врагов (def.move; нет — прыжки слайма anim.slimeJump). dist — шаг перемещения за один заход, px.
+    // stomp (кабан, страж): тяжёлые шаги с подъёмом lift, переваливание с ноги на ногу (rockDeg), наклон вперёд,
+    //   присед и пыль на каждом шаге.
+    // glide (дух): плывёт с наклоном по ходу, чуть поднимается, за ним мерцающая пыльца.
+    stomp: { dist: 60, stepMs: 360, lift: 7, leanDeg: 4, rockDeg: 4, squash: 0.06, dust: 2, settleMs: 180 },
+    glide: { dist: 90, tiltDeg: 10, rise: 10, stretch: 0.05, trailEveryMs: 90, trailColor: 0xe3edb4, settleMs: 260 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
     // взмах вперёд с перелётом, снаряд из tip, отдача, возврат пружиной.

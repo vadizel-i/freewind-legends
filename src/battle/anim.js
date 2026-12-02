@@ -297,10 +297,6 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
   } else if (kind === 'leaf') {
     body = scene.add.image(from.x, from.y, 'fx_leaf').setTint(p.color).setDepth(6001);
     body.setScale((r * 2.2) / 32);
-  } else if (kind === 'core') {
-    // Сгусток энергии: светящийся шар (центр мёд, ореол pistachio — halo)
-    body = scene.add.image(from.x, from.y, 'fx_glow').setTint(p.core).setBlendMode(ADD).setDepth(6001);
-    body.setScale((r * 3) / 64);
   } else if (p.texture) {
     // Снаряд-картинка (семечко духа): size — видимый размер по большей стороне
     body = scene.add.image(from.x, from.y, p.texture).setDepth(6001);
@@ -478,11 +474,12 @@ export async function bossAttack(u, { target, onImpact } = {}) {
   await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
 }
 
-// ---------- Страж: энергия из ядра ----------
-// Замах: искры стягиваются к ядру, ядро разгорается (u.core.charge), тело откидывается и приседает.
-// Выброс: сгусток (projectiles.core) из ядра в цель, тело подаётся вперёд; на цели мягкая вспышка и тряска.
+// ---------- Страж: луч энергии из ядра ----------
+// Замах: искры стягиваются к ядру, ядро разгорается (u.core.charge), кольцо на земле, тело откидывается и
+// приседает. Луч из ядра в цель (три слоя fx_beam), дрожит и искрит, тело отжимает назад; урон при касании.
 export async function coreAttack(u, { target, point, onImpact } = {}) {
   const c = A().coreAttack, a = u.act, d = u.facingDir, s = u.scene, fam = CONFIG.colors.fam;
+  const ADD = Phaser.BlendModes.ADD;
   const token = ++u.actToken;
   const impact = once(onImpact);
   const core = u.core;
@@ -490,32 +487,145 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   for (let i = 0; i < c.gather; i++) {
     const ang = Math.random() * Math.PI * 2;
     const r = c.gatherRadius * (0.7 + Math.random() * 0.3) * u.rowScale;
-    s.time.delayedCall((i * c.windupMs * 0.6) / c.gather, () => {
+    s.time.delayedCall((i * c.windupMs * 0.7) / c.gather, () => {
       const q = u.coreWorld;
       if (!q || token !== u.actToken || !u.root.active) return;
-      fx.puff(s, 'fx_star', q.x + Math.cos(ang) * r, q.y + Math.sin(ang) * r, { size: 22, tint: i % 2 ? fam.pistachio.l : fam.honey.l, alpha: 0.9, depth: 6000 },
+      fx.puff(s, 'fx_star', q.x + Math.cos(ang) * r, q.y + Math.sin(ang) * r, { size: 24, tint: i % 2 ? fam.pistachio.l : fam.honey.l, alpha: 0.9, depth: 6000 },
         { x: q.x, y: q.y, scale: 0.01, alpha: 0.2, duration: c.windupMs * 0.4, ease: 'Quad.In' });
     });
   }
+  fx.ring(s, u.x, u.y, { size: c.groundRing * u.rowScale, tint: fam.honey.m, alpha: 0.6, ms: c.windupMs, depth: u.y - 1, flat: CONFIG.layout.zones.areaFlat });
   await Promise.all([
     tw(u, { targets: a, x: -d * c.back, rot: -c.leanDeg * DEG, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, duration: c.windupMs, ease: 'Sine.InOut' }),
     tw(u, { targets: core, charge: 1, duration: c.windupMs, ease: 'Sine.In' }),
   ]);
-  if (token !== u.actToken) { tw(u, { targets: core, charge: 0, duration: 200 }); return impact(); }
+  if (token !== u.actToken || !u.root.active) { tw(u, { targets: core, charge: 0, duration: 200 }); return impact(); }
+
   const from = u.coreWorld;
   const to = target ? chestPoint(target) : point;
-  const flight = projectile(s, from, to, 'core', {
-    onImpact: () => {
-      fx.puff(s, 'fx_glow', to.x, to.y, { size: c.flashSize * 0.4, tint: fam.honey.l, alpha: c.flashAlpha, depth: 6500 },
-        { scale: c.flashSize / 64, alpha: 0, duration: c.flashMs, ease: 'Cubic.Out' });
-      s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
-      impact();
+  const len = Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y);
+  const ang = Math.atan2(to.y - from.y, to.x - from.x);
+  const W = c.beamWidth * u.rowScale;
+  const layers = [
+    { tint: fam.pistachio.l, w: W * 2.4, alpha: 0.45 },
+    { tint: fam.honey.m, w: W, alpha: 0.9 },
+    { tint: fam.honey.l, w: W * 0.38, alpha: 1 },
+  ].map((L, i) => {
+    const im = s.add.image(from.x, from.y, 'fx_beam').setOrigin(0, 0.5).setRotation(ang)
+      .setTint(L.tint).setBlendMode(ADD).setDepth(6000 + i).setAlpha(L.alpha);
+    im.setScale(0.001, L.w / im.height);
+    im.baseY = L.w / im.height;
+    return im;
+  });
+  const lenScale = len / layers[0].width;
+  const hitGlow = fx.glow(s, to.x, to.y, { size: c.flashSize, tint: fam.honey.l, alpha: 0, depth: 6004 });
+  const hk = hitGlow.scaleX;
+  // Выброс: тело подаётся вперёд, потом луч отжимает его назад
+  tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.4 * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.beamGrowMs, ease: 'Quad.Out' });
+  await new Promise((res) => s.tweens.add({ targets: layers, scaleX: lenScale, duration: c.beamGrowMs, ease: 'Quad.Out', onComplete: res }));
+  // Касание: урон, свечение и кольцо на цели, долгая слабая тряска
+  impact();
+  s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  fx.ring(s, to.x, to.y, { size: c.flashSize * 0.9, tint: fam.honey.m, ms: 360 });
+  fx.stars(s, to.x, to.y, 5, { tint: fam.honey.l, size: 28 });
+  s.tweens.add({ targets: hitGlow, alpha: c.flashAlpha, duration: 120, ease: 'Quad.Out' });
+  tw(u, { targets: a, x: -d * c.recoil, rot: -c.leanDeg * 0.3 * DEG, sy: 1, sx: 1, duration: c.beamHoldMs, ease: 'Sine.Out' });
+  // Удержание: луч дрожит по толщине, по нему бегут искры, у цели вспыхивают звёздочки
+  const st = { t: 0 };
+  let nextMote = 0;
+  await new Promise((res) => s.tweens.add({
+    targets: st, t: 1, duration: c.beamHoldMs, ease: 'Linear', onComplete: res,
+    onUpdate: () => {
+      const ms = st.t * c.beamHoldMs;
+      const f = 1 + c.flicker * Math.sin(ms * 0.06) * Math.sin(ms * 0.023 + 1);
+      layers.forEach((im) => im.setScale(lenScale, im.baseY * f));
+      hitGlow.setScale(hk * (0.95 + 0.1 * Math.sin(ms * 0.05)));
+      if (ms >= nextMote) {
+        nextMote += c.beamHoldMs / c.motes;
+        const k = Math.random();
+        const px = from.x + (to.x - from.x) * k, py = from.y + (to.y - from.y) * k;
+        const side = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(10, 26);
+        fx.puff(s, 'fx_star', px, py, { size: 18, tint: k > 0.5 ? fam.honey.l : fam.pistachio.l, alpha: 0.9, depth: 6003 },
+          { x: px - Math.sin(ang) * side + Math.cos(ang) * 20, y: py + Math.cos(ang) * side + Math.sin(ang) * 20, scale: 0.01, alpha: 0, duration: 380 });
+      }
+    },
+  }));
+  // Затухание: луч сужается, ядро гаснет, тело возвращается
+  tw(u, { targets: core, charge: 0, duration: c.beamFadeMs * 1.6, ease: 'Quad.Out' });
+  s.tweens.add({ targets: hitGlow, alpha: 0, scale: hk * 1.3, duration: c.beamFadeMs * 1.4, ease: 'Sine.Out', onComplete: () => hitGlow.destroy() });
+  s.tweens.add({ targets: layers, scaleY: 0.001, alpha: 0, duration: c.beamFadeMs, ease: 'Quad.In', onComplete: () => layers.forEach((im) => im.destroy()) });
+  if (token === u.actToken) await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
+}
+
+// ---------- Походки врагов (def.move) ----------
+// Перемещение врага на dx за durationMs своей походкой: stomp — тяжёлые шаги, glide — парение, иначе прыжок слайма.
+export function move(u, { dx = 0, durationMs = 600 } = {}) {
+  if (u.def.move === 'stomp') return stomp(u, { dx, durationMs });
+  if (u.def.move === 'glide') return glide(u, { dx, durationMs });
+  return slimeJump(u, { dx, durationMs });
+}
+// Длина одного захода перемещения, px
+export function moveDist(u) {
+  const m = u.def.move;
+  return (m === 'stomp' || m === 'glide') ? A()[m].dist : A().slimeJump.hopDist;
+}
+
+// Тяжёлые шаги: подъём на каждом шаге, переваливание с ноги на ногу, наклон вперёд, присед и пыль при касании
+export async function stomp(u, { dx = 0, durationMs = 600 } = {}) {
+  const c = A().stomp, a = u.act;
+  const token = ++u.actToken;
+  const steps = Math.max(1, Math.round(durationMs / c.stepMs));
+  const x0 = u.x, st = { t: 0 };
+  let last = 0;
+  await tw(u, {
+    targets: st, t: 1, duration: durationMs, ease: 'Linear',
+    onUpdate: () => {
+      if (token !== u.actToken) return;
+      const ph = st.t * steps * Math.PI;
+      const up = Math.abs(Math.sin(ph));
+      u.x = x0 + dx * st.t;
+      a.oy = -c.lift * up;
+      a.rot = c.leanDeg * DEG + c.rockDeg * DEG * Math.sin(ph);
+      a.sy = 1 - c.squash * (1 - up);
+      a.sx = 1 + c.squash * 0.6 * (1 - up);
+      const n = Math.floor(ph / Math.PI + 0.001);
+      if (n !== last) { last = n; dust(u, c.dust); }
     },
   });
-  tw(u, { targets: core, charge: 0, duration: c.releaseMs * 2.5, ease: 'Quad.Out' });
-  await tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.5 * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.releaseMs, ease: 'Quad.Out' });
-  if (token === u.actToken) await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
-  await flight;
+  if (token === u.actToken) await tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' });
+}
+
+// Парение: плывёт с наклоном по ходу, чуть поднимается и растягивается, за собой оставляет пыльцу
+export async function glide(u, { dx = 0, durationMs = 600 } = {}) {
+  const c = A().glide, a = u.act, s = u.scene;
+  const token = ++u.actToken;
+  const x0 = u.x, st = { t: 0 };
+  const dir = Math.sign(dx) || u.facingDir;
+  // Наклон «вперёд» по ходу: если летит назад (от героев), наклон обратный
+  const lean = dir === u.facingDir ? 1 : -1;
+  let nextTrail = 0;
+  await tw(u, {
+    targets: st, t: 1, duration: durationMs, ease: 'Linear',
+    onUpdate: () => {
+      if (token !== u.actToken) return;
+      const e = Phaser.Math.Easing.Sine.InOut(st.t);
+      const arc = Math.sin(Math.PI * st.t);
+      u.x = x0 + dx * e;
+      a.rot = lean * c.tiltDeg * DEG * arc;
+      a.oy = -c.rise * arc;
+      a.sx = 1 + c.stretch * arc;
+      a.sy = 1 - c.stretch * 0.6 * arc;
+      const ms = st.t * durationMs;
+      if (ms >= nextTrail) {
+        nextTrail += c.trailEveryMs;
+        const p = chestPoint(u);
+        const bx = p.x - dir * 14 * u.rowScale, by = p.y + Phaser.Math.Between(-10, 16);
+        fx.puff(s, 'fx_glow', bx, by, { size: 16, tint: c.trailColor, alpha: 0.8, depth: u.y - 1 },
+          { x: bx - dir * 20, y: by + 14, scale: 0.01, alpha: 0, duration: 520 });
+      }
+    },
+  });
+  if (token === u.actToken) await tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' });
 }
 
 // ---------- Ульта (заготовка) ----------

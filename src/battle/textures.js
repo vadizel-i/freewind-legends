@@ -38,6 +38,16 @@ function ensureFxTextures(scene) {
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(-12, -12, 24, 24);
   });
+  // Луч: ровный по длине, мягкий по толщине (яркая середина), тянется по x
+  canvasTex(scene, 'fx_beam', 128, 64, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.28, 'rgba(255,255,255,0.3)');
+    g.addColorStop(0.5, 'rgba(255,255,255,1)');
+    g.addColorStop(0.72, 'rgba(255,255,255,0.3)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
   // Мягкое кольцо
   canvasTex(scene, 'fx_ring', 128, 128, (ctx, w) => {
     const g = ctx.createRadialGradient(w / 2, w / 2, w * 0.3, w / 2, w / 2, w / 2);

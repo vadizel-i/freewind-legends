@@ -47,6 +47,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'water', label: 'снаряды', branch: () => 'anim.projectiles', run: async () => {}, title: 'Ползунки снарядов (вода, лист, искра)' },
       { id: 'hit', label: 'удар', branch: () => 'anim.hit', run: (u, t) => anim.hit(u, { from: t }) },
       { id: 'knockout', label: 'выбывание', branch: () => 'anim.knockout', run: (u) => this.knockout(u) },
+      { id: 'gait', label: 'походка', branch: (u) => (u.def.move ? `anim.${u.def.move}` : 'anim.slimeJump'), run: () => this.gait(), title: 'Походка врага туда-обратно (def.move)' },
       { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
       { id: 'lunge', label: 'выпад', branch: () => 'anim.lunge', run: (u, t) => anim.lunge(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'bossAttack', label: 'атака босса', branch: () => 'anim.boss', run: (u, t) => anim.bossAttack(u, { target: t, onImpact: impactOn(t, u) }) },
@@ -272,6 +273,15 @@ export class LabScene extends Phaser.Scene {
     await anim.revive(u);
   }
 
+  // Походка текущего врага туда и обратно: два захода по moveDist
+  async gait() {
+    const e = this.enemy;
+    if (!e?.alive || !e.root.active) return;
+    e.gaitDir = -(e.gaitDir ?? -1);
+    const dist = anim.moveDist(e) * 1.5;
+    await anim.move(e, { dx: e.gaitDir * dist, durationMs: (dist / e.def.speed) * 1000 });
+  }
+
   async slimeJump() {
     const s = this.enemy;
     if (!s?.alive || !s.root.active) return;
@@ -314,6 +324,7 @@ export class LabScene extends Phaser.Scene {
     if (!this.enemy) return;
     this.selected = this.enemyType;
     if (kind === 'attack') { if (this.units[this.target]?.side !== 'hero') this.target = CONFIG.party[0]; this.play('own'); }
+    else if (kind === 'gait') this.play('gait');
     else if (kind === 'hit') { if (this.units[this.target]?.side !== 'hero') this.target = CONFIG.party[0]; this.play('hit'); }
     else this.play('enemyDeath');
   }

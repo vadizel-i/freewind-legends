@@ -62,7 +62,7 @@ export class BattleScene extends Phaser.Scene {
     const sq = formation.squadPlaces(this, this.layout, this.stage.ground);
     // Милишник может выйти из строя вперёд на advance (держит контакт с врагом)
     this.heroes.forEach((h) => h.setPlace({ ...sq[h.id], x: sq[h.id].x + (h.advance ?? 0) }));
-    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x, e.ladderPos)));
+    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x, e.ladderPos, e.id)));
   }
 
   // ---------- Раскладка ----------
@@ -71,10 +71,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // entry — слот сетки, закреплённый за врагом; ждущий за краем стоит на средней дорожке
-  enemyPlace(slotIndex, x, entry = this.ladder[slotIndex]) {
+  // type — свой масштаб тела (в волне бывают разные враги; сетка считается по самому широкому)
+  enemyPlace(slotIndex, x, entry = this.ladder[slotIndex], type = null) {
     const p = entry ?? this.ladder[0];
     const d = formation.depthOf(this.stage.ground, p.t);
-    return { x, y: d.y, row: d, bodyScale: p.bodyScale };
+    const bodyScale = type ? formation.bodyScaleFor(this, this.layout, CONFIG.enemies[type]) : p.bodyScale;
+    return { x, y: d.y, row: d, bodyScale };
   }
 
   // Слоты карточек: 3 героя (+ ульта, если hud.showUlt), прижаты к низу панели (над safe-area).
@@ -203,7 +205,10 @@ export class BattleScene extends Phaser.Scene {
     this.waveStartedAt = this.time.now;
     const w = CONFIG.waves[i];
     const queue = w.spawns.flatMap((s) => Array(s.count).fill(s.type));
-    this.setLadder(queue[0], queue.length);
+    // Сетка — по самому широкому врагу волны, чтобы крупные не наезжали на соседей
+    const widest = [...new Set(queue)].reduce((a, b) =>
+      (formation.halfWidth(this, this.layout, CONFIG.enemies[b], 1) > formation.halfWidth(this, this.layout, CONFIG.enemies[a], 1) ? b : a));
+    this.setLadder(widest, queue.length);
     this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
     this.popWaveLabel(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
     queue.forEach((type, k) => {
@@ -237,7 +242,7 @@ export class BattleScene extends Phaser.Scene {
     const d = CONFIG.enemies[type];
     // Свободный слот; если поле заполнено (formation.maxOnField) — ждёт за краем, пока слот не освободится
     const slot = this.freeSlot();
-    const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
+    const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W, undefined, type));
     e.slot = slot;
     e.ladderPos = slot == null ? null : this.ladder[slot];
     this.enemies.push(e);
@@ -402,11 +407,11 @@ export class BattleScene extends Phaser.Scene {
   updateEnemies(time, delta) {
     if (!this.frontHero()) return;
     const W = this.layout.W, M = CONFIG.melee;
-    const jump = CONFIG.anim.slimeJump;
+    // Перемещение своей походкой (def.move: stomp | glide | прыжок слайма), заход не длиннее anim.moveDist
     const hop = (e, dist) => {
       const ms = Math.max(350, (dist / e.def.speed) * 1000);
       e.busyUntil = time + ms;
-      anim.slimeJump(e, { dx: -dist, durationMs: ms });
+      anim.move(e, { dx: -dist, durationMs: ms });
     };
     for (const e of this.aliveEnemies()) {
       if (!e.ladderPos) { this.claimSlot(e); if (!e.ladderPos) continue; }
@@ -420,14 +425,14 @@ export class BattleScene extends Phaser.Scene {
         let room = gap - e.def.melee.reach;
         const ahead = this.allyAhead(e);
         if (ahead) room = Math.min(room, e.frameRect().x - ahead.frameRect().right - M.queueGap);
-        if (room > M.tolerance) { if (!e.isBusy(time)) hop(e, Math.min(jump.hopDist, room)); continue; }
+        if (room > M.tolerance) { if (!e.isBusy(time)) hop(e, Math.min(anim.moveDist(e), room)); continue; }
         if (gap <= e.def.melee.reach + M.tolerance) this.strike(e, t, time, () => this.hitHero(e, t));
         continue;
       }
       // Дальник: встаёт на свой слот сетки (не дальше правого края) и бьёт оттуда
       const half = (e.body.width * e.bodyScale * e.rowScale) / 2;
       const stopX = Math.min(e.ladderPos.x, W - CONFIG.formation.edgeMargin - half);
-      if (e.x > stopX + 2) { if (!e.isBusy(time)) hop(e, Math.min(jump.hopDist, e.x - stopX)); continue; }
+      if (e.x > stopX + 2) { if (!e.isBusy(time)) hop(e, Math.min(anim.moveDist(e), e.x - stopX)); continue; }
       this.strike(e, t, time, () => this.hitHero(e, t));
     }
   }
