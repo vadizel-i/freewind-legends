@@ -1,18 +1,20 @@
 // Весь баланс и контент боя. Логика читает только отсюда.
 // Метки: [ПРЕДЛОЖЕНИЕ] — значение/решение по умолчанию от Claude, автор может поменять.
 
-// [ПРЕДЛОЖЕНИЕ] Фазы рук героев из pose-арта (Aren, Mira, Naia): общие anim.*.rig подобраны под руку, висящую вдоль тела,
-// а здесь покой — A-поза: armFront (левая на экране, кулак с посохом) отведена на ~40° от вертикали наружу, поэтому её углы
-// = общие + 60 (та же дуга на экране); armBack (правая) — как общие, относительное качание; у обеих рук вверх (звездопад)
-// armBack = 90. Подставляется как config.rig.<юнит>.poses (anim.rigPoseOf). Числа добиваются в ?lab.
+// [ПРЕДЛОЖЕНИЕ] Фазы рук героев из pose-арта (Aren, Mira, Naia). Покой — A-поза: armFront (левая на экране, кулак с посохом)
+// отведена на ~40° от вертикали наружу, armBack (правая) — на ~40° в другую сторону. Углы — от покоя, + вперёд (вправо).
+// Посох магический: каст — лёгкое наведение, рука почти не двигается и не заходит за тело (выброс как из лука давал
+// armFront через торс): windup — чуть отвести и приподнять, swing — слегка подтянуть к себе (наклон посоха вперёд даёт
+// anim.staffCast.swingDeg), recoil — отпустить. Ульта и победа: рука с посохом поднимается наружу-вверх (отрицательный
+// угол, мимо тела), armBack вверх вперёд. Подставляется как config.rig.<юнит>.poses (anim.rigPoseOf), числа добиваются в ?lab.
 const ARM_POSES = {
   staffCast: {
-    windup: { tr: -5, tx: -2, armFront: -10, armBack: 14, cape: 8, hem: 3 },
-    swing:  { tr: 6, tx: 2, armFront: 115, armBack: -12, cape: -12, hem: -3 },
-    recoil: { tr: -3, tx: -1, armFront: 90, armBack: 4, cape: 8, hem: 2 },
+    windup: { tr: -3, tx: -1, armFront: -18, armBack: 8, cape: 6, hem: 2 },
+    swing:  { tr: 3, tx: 1, armFront: 18, armBack: -8, cape: -8, hem: -2 },
+    recoil: { tr: -2, tx: -1, armFront: 8, armBack: 3, cape: 6, hem: 2 },
   },
-  starfall: { pose: { tr: -4, ty: -2, armFront: 225, armBack: 90, cape: 12, hem: 3 }, staffDeg: -6 },
-  victory: { pose: { tr: -4, armFront: 210, armBack: -25, cape: 10, hem: 3 }, staffDeg: -8 },
+  starfall: { pose: { tr: -4, ty: -2, armFront: -135, armBack: 90, cape: 12, hem: 3 }, staffDeg: -6 },
+  victory: { pose: { tr: -4, armFront: -130, armBack: -25, cape: 10, hem: 3 }, staffDeg: -8 },
 };
 
 export const CONFIG = {
@@ -151,8 +153,7 @@ export const CONFIG = {
     // A-поза как на pose (рука отведена от тела), ref — pose того же роста для ?lab «референс».
     // Рост на экране и строй прежние: spacingWidth/shadowWidth пересчитаны со старого торса на рост нового.
     // gear — шмотки лидера (у Mira те же слоты, SPEC §15). poses — свои фазы анимаций вместо общих anim.*.rig
-    // (общие числа подобраны под руку, висящую вдоль тела: у новой руки покой на ~40° от вертикали, поэтому armFront
-    // сдвинут: +60 для той же дуги, см. TASK_anim3 «Статус»).
+    // (у новой руки покой на ~40° от вертикали, общие числа под руку вдоль тела не подходят, см. ARM_POSES).
     aren: {
       torso: { texture: 'aren3_torso', foot: { x: 151.8, y: 654.7 }, hip: { x: 151.8, y: 435.3 }, depth: 10, shadowWidth: 338, spacingWidth: 314 },
       ref: { texture: 'aren_pose', foot: { x: 0.508, y: 0.9766 } },
