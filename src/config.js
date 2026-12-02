@@ -132,8 +132,8 @@ export const CONFIG = {
     // (его шмотки видны лучше всего), маг сзади и выше. Порядок по x: Haldor, Aren, Naia.
     // x первого — frontX (доля ширины); каждый следующий левее на (полуширина пред. + полуширина след.) × overlap
     // (по непрозрачной части тела, без оружия). Средний выдвинут вперёд на arc (px). jitter — фикс. сдвиг (px).
-    frontX: 0.39,
-    overlap: 0.5,
+    frontX: 0.36,
+    overlap: 0.62,   // больше — Aren и Naia дальше влево
     arc: 12,
     heroes: {
       haldor: { depth: 0.60, jitter: 2 },
@@ -203,14 +203,14 @@ export const CONFIG = {
       hp: 220, atk: 8, attackMs: 1300, range: 220, attackAnim: 'shieldBash',
       // Милишник: идёт к ближайшему врагу (moveSpeed px/с), но не дальше leash px от места в строю;
       // без врагов возвращается в строй.
-      melee: { reach: 14, moveSpeed: 320, leash: 240 },
+      melee: { reach: 14, moveSpeed: 320, leash: 80 },   // leash короче — справа больше места врагам
       portrait: { cx: 200, cy: 120, half: 108 },
       // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
       ability: { type: 'bash', icon: 'shield', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
     },
     aren: {
       name: 'Aren', texture: 'aren',
-      hp: 130, atk: 10, attackMs: 1100, range: 340, attackAnim: 'staffCast', projectile: 'leaf',
+      hp: 130, atk: 10, attackMs: 1100, range: 9999, attackAnim: 'staffCast', projectile: 'leaf',   // range: бьёт листом через всё поле (раньше 340 — не доставал)
       portrait: { cx: 152, cy: 136, half: 94 },
       // [ПРЕДЛОЖЕНИЕ] без шмоток у лидера базовое лечение самого раненого (иконка «лист»)
       ability: { type: 'heal', icon: 'leaf', amount: 40, cooldownMs: 6000 },
