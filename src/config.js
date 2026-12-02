@@ -16,6 +16,7 @@ export const CONFIG = {
     resizeDebounceMs: 150,
   },
 
+  // height — рост героя относительно Haldor (см. formation.heroHeight); scale — запасной вариант без height.
   // Нормализация спрайтов: footX/footY — точка опоры (доли текстуры),
   // scale — масштаб текстуры в мире при ряде 1.0, facing — куда смотрит арт (1 вправо, -1 влево).
   sprites: {
@@ -25,7 +26,7 @@ export const CONFIG = {
   // (отсюда стартуют снаряды и свечение), angle — градусы (плюс = вперёд), scale — относительно
   // масштаба героя, depth — front | back. follow — запаздывание за телом (пружина) и покачивание.
     haldor: {
-      footX: 0.486, footY: 0.986, scale: 0.40, facing: 1, bodyTexture: 'haldor_body',
+      footX: 0.486, footY: 0.986, scale: 0.40, facing: 1, bodyTexture: 'haldor_body', height: 1.0,
       weapon: {
         texture: 'shield', grip: { x: 331, y: 338 }, pivot: { x: 0.514, y: 0.495 }, tip: { x: 73, y: 108 },
         angle: 0, scale: 1, depth: 'front',
@@ -35,7 +36,7 @@ export const CONFIG = {
     // Aren: тело без левой кисти (aren_body.webp, 897×1753) + посох + кулак (aren_hand.webp).
     // Старый aren.png — портрет карточки и откат (bodyTexture: 'aren', без hand, scale 0.36).
     aren: {
-      footX: 0.514, footY: 0.993, scale: 0.105, facing: 1, bodyTexture: 'aren_body',
+      footX: 0.514, footY: 0.993, scale: 0.105, facing: 1, bodyTexture: 'aren_body', height: 0.94,
       // Точка крепления оружия лидера; текстура потом берётся из экипировки (staff_wind и т.д.)
       weapon: {
         texture: 'staff_wood', grip: { x: 163, y: 1157 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
@@ -52,7 +53,7 @@ export const CONFIG = {
       },
     },
     naia: {
-      footX: 0.460, footY: 0.992, scale: 0.37, facing: 1, bodyTexture: 'naia_body',
+      footX: 0.460, footY: 0.992, scale: 0.37, facing: 1, bodyTexture: 'naia_body', height: 0.96,
       weapon: {
         texture: 'naia_staff', grip: { x: 296, y: 273 }, pivot: { x: 0.345, y: 0.477 }, tip: { x: 88, y: 79 },
         angle: 0, scale: 1, depth: 'front',
@@ -113,7 +114,10 @@ export const CONFIG = {
   // Формация: у каждого своя глубина t на полосе тропы (0 — дальний край, 1 — ближний).
   // Масштаб и дымка плавно от глубины; t зажимается в [min, max], чтобы ноги и тень были на земле.
   formation: {
-    unitScale: 1.35,   // общий масштаб персонажей (тело, оружие, кулак — весь контейнер)
+    unitScale: 1.35,   // масштаб врагов (и героев без sprites.height)
+    // Рост героя с sprites.height = heroHeight × высота полосы сцены × height (на глубине 1).
+    // Масштаб тела считается из высоты непрозрачной части текстуры; оружие масштабируется вместе с телом.
+    heroHeight: 0.25,
     depth: { min: 0.12, max: 0.92, farScale: 0.85, nearScale: 1.0, farHaze: 0.16, nearHaze: 0 },
     // Отряд «лесенкой» от врага назад: воин впереди и ближе всех, лидер посередине, маг сзади и выше.
     // x первого — frontX (доля ширины); каждый следующий левее на (полуширина пред. + полуширина след.) × overlap
