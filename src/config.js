@@ -67,10 +67,11 @@ export const CONFIG = {
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
   // focusX — какая точка картинки по ширине стоит в центре экрана (пока фон статичный).
+  // floorY — пол для персонажей (тропа + трава вокруг), от него считаются глубины формации; нет — берётся pathY.
   backgrounds: {
-    forest_1: { key: 'bg_forest_1', file: 'assets/bg_forest_1.jpg', pathY: [0.67, 0.82], focusX: 0.5 },
-    forest_2: { key: 'bg_forest_2', file: 'assets/bg_forest_2.jpg', pathY: [0.67, 0.82], focusX: 0.5 },
-    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.62, 0.80], focusX: 0.5, static: true },
+    forest_1: { key: 'bg_forest_1', file: 'assets/bg_forest_1.jpg', pathY: [0.67, 0.82], floorY: [0.635, 0.895], focusX: 0.5 },
+    forest_2: { key: 'bg_forest_2', file: 'assets/bg_forest_2.jpg', pathY: [0.67, 0.82], floorY: [0.635, 0.895], focusX: 0.5 },
+    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.62, 0.80], floorY: [0.60, 0.88], focusX: 0.5, static: true },
   },
   stage: {
     background: 'forest_1',  // фон в начале боя (дальше по config.run)
@@ -78,9 +79,10 @@ export const CONFIG = {
     // blend — копии внахлёст, мягкая маска на стыке seamFrac ширины.
     tileMode: 'mirror',
     seamFrac: 0.1,
-    // Приближение фона с привязкой к центру тропы: тропа остаётся на месте рядов,
-    // верх кроны и низ травы уходят под HUD и панель.
-    zoom: 1.2,
+    // Приближение фона с привязкой к центру пола (floorY): верх кроны и низ травы уходят под HUD и панель.
+    // anchorAt — на какой доле полосы сцены стоит центр пола. Если фон заметно мылится на телефоне — zoom 1.35.
+    zoom: 1.42,
+    anchorAt: 0.69,
     changeMs: 1000,          // новый фон проявляется поверх старого (0.8–1.2 с)
     fogBand: { alpha: 0.75, widthFrac: 0.55 },  // полоса тумана при смене фона
   },

@@ -38,21 +38,26 @@ export function computeLayout(scene) {
   };
 }
 
+// Пол для персонажей (доли высоты картинки): floorY, если задан, иначе тропа pathY.
+export const floorOf = (bg) => bg.floorY ?? bg.pathY;
+
 // Положение фона по вертикали: картинка масштабирована по высоте полосы сцены × zoom,
-// точка-якорь (центр тропы) остаётся на своей доле полосы.
+// центр пола (anchor) стоит на доле anchorAt полосы сцены.
 export function bgFrame(layout, bgId) {
   const bg = CONFIG.backgrounds[bgId];
   const s = layout.scene;
   const z = CONFIG.stage.zoom ?? 1;
-  const anchor = (bg.pathY[0] + bg.pathY[1]) / 2;
+  const fl = floorOf(bg);
+  const anchor = (fl[0] + fl[1]) / 2;
+  const at = CONFIG.stage.anchorAt ?? anchor;
   const h = s.h * z;                               // высота картинки на экране
-  const top = s.top + anchor * s.h - anchor * h;   // верх картинки (выше полосы — под HUD)
+  const top = s.top + at * s.h - anchor * h;       // верх картинки (выше полосы — под HUD)
   return { top, h, anchor, zoom: z, yOf: (frac) => top + frac * h };
 }
 
-// Тропа (верх и низ) для данного фона; места на ней — formation.depthOf().
+// Пол (верх и низ) для данного фона; места на нём — formation.depthOf().
 export function groundFor(layout, bgId) {
-  const bg = CONFIG.backgrounds[bgId];
+  const fl = floorOf(CONFIG.backgrounds[bgId]);
   const f = bgFrame(layout, bgId);
-  return { top: f.yOf(bg.pathY[0]), bottom: f.yOf(bg.pathY[1]) };
+  return { top: f.yOf(fl[0]), bottom: f.yOf(fl[1]) };
 }

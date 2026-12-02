@@ -129,8 +129,8 @@ export class LabPanel {
         ...['min', 'max', 'farScale', 'nearScale', 'farHaze', 'nearHaze'].map((k) =>
           this.slider(k, CONFIG.formation.depth, k, 0, k.endsWith('Scale') ? 1.5 : 1, 0.01, 'formation.depth'))),
       ...this.group(`Фон: ${bgId}`,
-        this.slider('pathY верх', bg.pathY, 0, 0.4, 1, 0.005, `backgrounds.${bgId}`),
-        this.slider('pathY низ', bg.pathY, 1, 0.4, 1, 0.005, `backgrounds.${bgId}`),
+        this.slider(`${bg.floorY ? 'floorY' : 'pathY'} верх`, bg.floorY ?? bg.pathY, 0, 0.4, 1, 0.005, `backgrounds.${bgId}`),
+        this.slider(`${bg.floorY ? 'floorY' : 'pathY'} низ`, bg.floorY ?? bg.pathY, 1, 0.4, 1, 0.005, `backgrounds.${bgId}`),
         this.slider('focusX', bg, 'focusX', 0, 1, 0.01, `backgrounds.${bgId}`)),
       ...this.group('Config',
         this.buttons([opt('Copy config', 'copy')], () => false, () => this.copy()),
