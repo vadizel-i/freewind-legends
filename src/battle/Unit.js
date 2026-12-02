@@ -2,10 +2,12 @@ import { CONFIG } from '../config.js';
 import * as anim from './anim.js';
 import * as fx from './fx.js';
 import { opaqueBox } from './formation.js';
+import { Rig, rigZero } from './rig.js';
 
 // Персонаж = Container (тень, тело, дымка дальнего ряда, белый тон, слой fx).
 // Контейнер стоит в точке опоры (ноги), масштаб = ряд, зеркало по facing.
 // Поза = idle (процедурный) + act + react (твины из anim.js), см. sync().
+// Персонаж с записью в config.rig собран из частей (rig.js): вместо трёх картинок тела — Container с частями.
 export class Unit {
   constructor(scene, id, def, side, place) {
     this.scene = scene;
@@ -24,6 +26,16 @@ export class Unit {
     // Слои позы и служебное состояние анимаций
     this.act = { x: 0, oy: 0, sx: 1, sy: 1, rot: 0 };
     this.react = { x: 0, oy: 0, sx: 1, sy: 1, rot: 0 };
+    // Поза частей рига (ключи rig.js): действия и реакции — твины, idle/ходьба — процедурно (anim.rigPose)
+    this.rigCfg = CONFIG.rig?.[def.texture] ?? null;
+    this.rigAct = rigZero();
+    this.rigReact = rigZero();
+    this.rigP = rigZero();
+    this.rigA = rigZero();   // буферы idle-позы (текущий режим и предыдущий при переходе)
+    this.rigB = rigZero();
+    this.walkClock = 0;      // часы ходьбы: идут со скоростью цикла (в марше привязаны к скорости фона)
+    this.vf = 0;             // скорость вперёд, px/с (плащ отлетает назад при рывке)
+    this.lastWx = null;
     this.defaultIdle = def.idle ?? CONFIG.anim.defaults[side === 'hero' ? 'hero' : def.texture] ?? 'breath';
     this.idle = { mode: this.defaultIdle, prev: null, blend: 1 };
     this.tw = new Set();
@@ -82,7 +94,9 @@ export class Unit {
     const back = wcfg?.depth === 'back';
     const hb = this.handBack ? [this.handBack] : [];
     const hf = this.handFront ? [this.handFront] : [];
-    this.root.add([this.shadow, ...(back ? wl : []), this.body, this.haze, this.white, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
+    this.rig = this.rigCfg ? new Rig(scene, this, this.rigCfg) : null;
+    const bodyLayers = this.rig ? [this.rig.c] : [this.body, this.haze, this.white];
+    this.root.add([this.shadow, ...(back ? wl : []), ...bodyLayers, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
     this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
     this.hpShownAt = -Infinity;   // когда последний раз получил урон (полоска HP видна после урона)
@@ -106,10 +120,19 @@ export class Unit {
   get weaponLayers() { return this.weapon ? [this.weapon, this.wHaze, this.wWhite] : []; }
   // Всё, что тускнеет/белеет вместе с телом
   get bodyParts() {
-    return [this.body, this.weapon, this.handBack, this.handFront].filter(Boolean);
+    return [this.body, ...(this.rig?.mains ?? []), this.weapon, this.handBack, this.handFront].filter(Boolean);
   }
-  get hazeParts() { return this.weapon ? [this.haze, this.wHaze] : [this.haze]; }
-  get whiteParts() { return this.weapon ? [this.white, this.wWhite] : [this.white]; }
+  // Прозрачность: у рига — на Container целиком (перекрытия частей не просвечивают)
+  get alphaParts() {
+    return [this.rig?.c ?? this.body, this.weapon, this.handBack, this.handFront].filter(Boolean);
+  }
+  get hazeParts() { return [this.haze, ...(this.rig?.hazes ?? []), ...(this.weapon ? [this.wHaze] : [])]; }
+  get whiteParts() { return [this.white, ...(this.rig?.whites ?? []), ...(this.weapon ? [this.wWhite] : [])]; }
+  // Снять тон выбывания (затемнение частей рига возвращается)
+  clearTints() {
+    this.bodyParts.forEach((b) => b.clearTint());
+    this.rig?.restoreTints();
+  }
 
   // Сменить текстуру оружия (экипировка: staff_wood → staff_wind и т.д.)
   setWeaponTexture(key) {
@@ -142,7 +165,7 @@ export class Unit {
     this.y = place.y;
     this.row = place.row;
     if (place.bodyScale && place.bodyScale !== this.bodyScale) this.bodyScale = place.bodyScale;
-    const sw = this.body.width * this.bodyScale * (this.side === 'enemy' ? 0.9 : 0.7);
+    const sw = (this.rigCfg?.torso.shadowWidth ?? this.body.width) * this.bodyScale * (this.side === 'enemy' ? 0.9 : 0.7);
     if (sw !== this.shadowW) { this.shadowW = sw; this.shadow.setSize(sw, sw * 0.24); }
     if (this.alive) this.hazeParts.forEach((h) => h.setAlpha(this.row.haze));
   }
@@ -206,10 +229,22 @@ export class Unit {
     this.root.setPosition(this.x + a.x + r.x, this.y);
     this.root.setScale(rs * mirror, rs);
     this.root.setDepth(this.y + this.depthBias);
-    for (const im of this.layers) {
-      im.setPosition(0, oy / rs);
-      im.setScale(this.bodyScale * sx, this.bodyScale * sy);
-      im.rotation = rot * this.sp.facing;
+    if (this.rig) {
+      // Скорость вперёд (сглаженная): по ней плащ отлетает назад. Часы ходьбы — со скоростью марша.
+      const wx = this.x + a.x + r.x;
+      if (this.lastWx !== null && dt > 0) {
+        const v = Phaser.Math.Clamp(((wx - this.lastWx) / (dt * ts)) * 1000 * this.facingDir, -800, 800);
+        this.vf += (v - this.vf) * 0.35;
+      }
+      this.lastWx = wx;
+      if (this.freezeMs <= 0) this.walkClock += dt * ts * anim.gaitRate(this);
+      this.rig.apply(anim.rigPose(this, io), { oy: oy / rs, sx, sy, rot: rot * this.sp.facing }, dt, this.bodyScale, this.sp.facing, this.vf);
+    } else {
+      for (const im of this.layers) {
+        im.setPosition(0, oy / rs);
+        im.setScale(this.bodyScale * sx, this.bodyScale * sy);
+        im.rotation = rot * this.sp.facing;
+      }
     }
     if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
     if (this.core) this.syncCore();
@@ -226,13 +261,20 @@ export class Unit {
     const DEG = Math.PI / 180;
     const br = rot * sp.facing;                       // поворот тела в локальных координатах
     // Хват в локальных координатах тела (до поворота)
-    const lx = (w.grip.x - sp.footX * b.width) * this.bodyScale * sx;
-    const ly = (w.grip.y - sp.footY * b.height) * this.bodyScale * sy;
+    // У рига хват едет вместе с торсом (наклон, подскок), а щит дополнительно поворачивается вместе с ним
+    let lx, ly, lean = 0;
+    if (this.rig) {
+      const q = this.rig.torsoPoint(w.grip.x, w.grip.y);
+      lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = this.rig.t.r;
+    } else {
+      lx = (w.grip.x - sp.footX * b.width) * this.bodyScale * sx;
+      ly = (w.grip.y - sp.footY * b.height) * this.bodyScale * sy;
+    }
     const c = Math.cos(br), s = Math.sin(br);
     const tx = lx * c - ly * s;
     const ty = lx * s + ly * c + by;
     const sway = f.swayDeg * DEG * Math.sin((this.idleClock / f.swayMs) * Math.PI * 2 + this.wPhase);
-    const trot = br + (w.angle * DEG + this.wpn.rot + sway) * sp.facing;
+    const trot = br + lean + (w.angle * DEG + this.wpn.rot + sway) * sp.facing;
     // Пружина (полунеявный Эйлер), dt в секундах
     const st = this.wSpring ??= { x: tx, y: ty, r: trot, vx: 0, vy: 0, vr: 0 };
     const h = Math.min(0.05, (dt * this.scene.tweens.timeScale) / 1000);

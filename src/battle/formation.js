@@ -58,7 +58,9 @@ export function bodyScaleFor(scene, layout, def) {
 // Полуширина силуэта тела (без оружия) на глубине t, px мира.
 export function halfWidth(scene, layout, def, t) {
   const box = opaqueBox(scene, bodyKey(def));
-  return (box.w * bodyScaleFor(scene, layout, def) * depthOf({ top: 0, bottom: 1 }, t).scale) / 2;
+  // У рига торс уже цельного спрайта: ширину для расстановки задаёт rig.torso.spacingWidth
+  const w = CONFIG.rig?.[def.texture]?.torso.spacingWidth ?? box.w;
+  return (w * bodyScaleFor(scene, layout, def) * depthOf({ top: 0, bottom: 1 }, t).scale) / 2;
 }
 
 // Отряд: первый (воин) на frontX, каждый следующий — левее на

@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import * as fx from './fx.js';
 import { zoneBand } from './layout.js';
+import { rigZero, rigAdd } from './rig.js';
 
 // Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
 // Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
@@ -167,6 +168,24 @@ function modeOffsets(u, mode) {
     }
   }
   return o;
+}
+
+// ---------- Поза частей рига ----------
+
+// Скорость часов ходьбы: в марше привязана к скорости фона (в начале и конце медленнее), иначе 1
+export function gaitRate(u) {
+  const st = u.scene.stage;
+  if (!st?.marching) return 1;
+  return Phaser.Math.Linear(A().rig.walk.minRate, 1, st.speedNorm ?? 1);
+}
+
+// Итоговая поза частей: idle/ходьба (io.rig) + действие + реакция
+export function rigPose(u, io) {
+  const P = rigZero(u.rigP);
+  if (io.rig) rigAdd(P, io.rig);
+  rigAdd(P, u.rigAct);
+  rigAdd(P, u.rigReact);
+  return P;
 }
 
 export function idleOffsets(u) {
@@ -391,7 +410,7 @@ export async function knockout(u) {
   await Promise.all([
     tw(u, { targets: u.act, x: 0, oy: 0, sy: c.sy, sx: c.sx, rot: c.leanDeg * DEG, duration: c.ms, ease: 'Cubic.Out' }),
     tw(u, { targets: u.react, x: 0, sx: 1, sy: 1, duration: c.ms * 0.5, ease: 'Sine.Out' }),
-    tw(u, { targets: u.bodyParts, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
+    tw(u, { targets: u.alphaParts, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u.hazeParts, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u, shadowMul: c.shadow, duration: c.ms, ease: 'Sine.Out' }),
   ]);
@@ -401,11 +420,11 @@ export async function knockout(u) {
 export async function revive(u) {
   u.alive = true;
   u.hp = u.maxHp;
-  u.bodyParts.forEach((b) => b.clearTint());
+  u.clearTints();
   setIdle(u, u.defaultIdle, 400);
   await Promise.all([
     tw(u, { targets: u.act, sy: 1, sx: 1, rot: 0, duration: 360, ease: 'Back.Out' }),
-    tw(u, { targets: u.bodyParts, alpha: 1, duration: 300 }),
+    tw(u, { targets: u.alphaParts, alpha: 1, duration: 300 }),
     tw(u, { targets: u.hazeParts, alpha: u.row.haze, duration: 300 }),
     tw(u, { targets: u, shadowMul: 1, duration: 300 }),
   ]);

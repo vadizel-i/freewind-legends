@@ -90,7 +90,8 @@ export const CONFIG = {
   // старый цельный спрайт из sprites.*. Все координаты — px: torso.foot/hip и part.attach — в текстуре торса
   // (начало слева-сверху), part.pivot — в текстуре самой части.
   //   torso: texture, foot — точка опоры (ноги на земле), hip — центр наклона корпуса, depth — слой торса
-  //          среди частей (меньше — часть за торсом), shadowWidth — ширина для тени (px торса).
+  //          среди частей (меньше — часть за торсом), shadowWidth — ширина для тени и spacingWidth — для расстановки
+  //          отряда (px торса; торс рига уже цельного спрайта, значения взяты с него, чтобы строй не поехал).
   //   sprite: поправки sprites.* для рига (применяются при загрузке, applyRig): footX/footY — доли текстуры
   //          торса (footY > 1 — ноги ниже торса), bodyTexture, weapon.grip/scale (щит в новых координатах).
   //   parts[]: role (legA legB armBack armFront cape wingA wingB armL armR club), texture, pivot, attach,
@@ -100,7 +101,7 @@ export const CONFIG = {
   // Откат Haldor на цельный спрайт: rig.haldor = null.
   rig: {
     haldor: {
-      torso: { texture: 'haldor_body2', foot: { x: 116, y: 519 }, hip: { x: 116, y: 380 }, depth: 10, shadowWidth: 405 },
+      torso: { texture: 'haldor_body2', foot: { x: 116, y: 519 }, hip: { x: 116, y: 380 }, depth: 10, shadowWidth: 405, spacingWidth: 360 },
       // Щит крепится как раньше, но хват в координатах нового торса (было 331,338 в haldor_body.png)
       sprite: { footX: 116 / 234, footY: 519 / 417, bodyTexture: 'haldor_body2', weapon: { grip: { x: 197, y: 319 }, scale: 1 } },
       parts: [
@@ -448,6 +449,28 @@ export const CONFIG = {
       hover:  { periodMs: 2300, base: 18, oy: 12, sy: 0.02, shadowAlpha: 0.45, jitter: 0.15 },
     },
     step: { periodMs: 560, lift: 7, leanDeg: 5, wobbleDeg: 1.5, squash: 0.04, jitter: 0.15, dustEvery: 2 },
+    // Риг из частей (src/battle/rig.js, anim.js). Углы ° (вперёд = в сторону взгляда), смещения px мира.
+    //   spring[role] — пружина части (stiffness, damping = доля критического, maxDeg — предел отставания);
+    //   drag[role] — ° отставания на каждый px/с скорости вперёд (плащ отлетает назад), до dragMaxSpeed px/с.
+    //   idle — покой: качание руки и плаща (период ms).
+    //   walk — ходьба (цикл = periodMs у anim.step): ноги ±legDeg в противофазе, поднятая нога на lift px,
+    //   два подскока корпуса bob за цикл (в момент переноса ноги), наклон leanDeg ± wobbleDeg, рука в фазе ноги A
+    //   (= противофаза ноге B) ±armDeg, плащ ±capeDeg с запаздыванием capeLag цикла и пружиной (на остановке
+    //   1–2 затухающих колебания), squash в момент постановки (squashPow — острота пика), пыль через dustEvery
+    //   постановок. minRate — доля скорости цикла в начале и конце марша.
+    rig: {
+      spring: {
+        cape:     { stiffness: 300, damping: 0.28, maxDeg: 45 },
+        armBack:  { stiffness: 340, damping: 0.4, maxDeg: 35 },
+        armFront: { stiffness: 340, damping: 0.4, maxDeg: 35 },
+      },
+      drag: { cape: 0.014 }, dragMaxSpeed: 500,
+      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400 },
+      walk: {
+        legDeg: 22, lift: 7, bob: 4, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
+        squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
+      },
+    },
     melee: {
       windupMs: 170, windupBack: 16, windupSquash: 0.08, leanDeg: 8,
       dashMs: 120, bite: 8, maxDash: 60, stretch: 0.12,
@@ -567,3 +590,12 @@ export const CONFIG = {
     },
   },
 };
+
+// Поправки sprites.* для персонажей с ригом (config.rig.*.sprite): применяются один раз при загрузке.
+// rig.<персонаж> = null оставляет цельный спрайт из sprites.* без изменений.
+for (const [tex, r] of Object.entries(CONFIG.rig)) {
+  if (!r?.sprite) continue;
+  const { weapon, ...rest } = r.sprite, sp = CONFIG.sprites[tex];
+  Object.assign(sp, rest);
+  if (weapon) Object.assign(sp.weapon, weapon);
+}

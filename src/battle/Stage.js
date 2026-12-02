@@ -18,6 +18,7 @@ export class Stage {
     ensureTextures(scene);
     this.bgId = bgId;
     this.scrollX = 0;
+    this.speedNorm = 0;
     this.time = 0;
     this.marching = false;
     this.transition = null; // { from, to, t }
@@ -131,6 +132,13 @@ export class Stage {
   // ---------- Кадр ----------
   update(dt) {
     this.time += dt;
+    // Скорость марша 0..1 от пиковой (Sine.InOut: dist/ms · π/2): по ней герои темпят шаг
+    if (dt > 0) {
+      const R = CONFIG.run, peak = (R.marchDistance / R.marchMs) * (Math.PI / 2);
+      const v = Math.min(1, Math.abs(this.scrollX - (this.lastScrollX ?? this.scrollX)) / dt / peak);
+      this.speedNorm += (v - this.speedNorm) * 0.3;
+    }
+    this.lastScrollX = this.scrollX;
     this.main.update(this.scrollX);
     this.next?.update(this.scrollX);
     this.updateFar();
