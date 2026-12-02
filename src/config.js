@@ -140,6 +140,10 @@ export const CONFIG = {
     luckMax: 40,
     // Полоски HP: тонкие, видны только после урона, потом плавно гаснут
     hpBar: { height: 6, heroW: 86, enemyW: 64, showMs: 1500, fadeMs: 500, offsetY: 14 },
+    // Волны: крупные точки + надпись «Wave N/M» с появлением
+    pips: { radius: 15, gap: 42, left: 44, labelSize: 30, popMs: 320 },
+    // Шкала удачи — видимая часть гипотезы: крупная, золотая, со значком-клевером
+    luck: { w: 300, h: 36, right: 30, iconSize: 30, iconGap: 14, scoreSize: 26 },
   },
 
   colors: {
@@ -150,7 +154,7 @@ export const CONFIG = {
     heroHp: 0x9cc25a, enemyHp: 0xd9744a, hpBack: 0x5e563c,
     text: '#fff6dc', textStroke: '#5e563c',
     haze: 0xf3ead0,        // воздушная перспектива дальнего ряда
-    hudBand: 0x4a4230,
+    hudBand: 0x7a5b45,     // дерево UI из палитры спеки (было почти чёрное)
   },
 
   text: {

@@ -99,15 +99,21 @@ export class BattleScene extends Phaser.Scene {
   // ---------- HUD: точки волн (+ значок босса) и шкала удачи ----------
   createHud() {
     const col = CONFIG.colors;
-    this.wavePips = CONFIG.waves.map(() => this.add.circle(0, 0, 10, col.woodDark, 1).setStrokeStyle(3, col.shadow).setDepth(9500));
+    const P = CONFIG.hud.pips, Lk = CONFIG.hud.luck;
+    this.wavePips = CONFIG.waves.map(() => this.add.circle(0, 0, P.radius, col.woodDark, 1).setStrokeStyle(4, col.shadow).setDepth(9500));
     // Значок босса — если в config.run есть играбельный сегмент босса
     this.bossPip = this.bossSegment
-      ? this.add.star(0, 0, 5, 7, 15, col.enemyHp).setStrokeStyle(3, col.shadow).setDepth(9500) : null;
+      ? this.add.star(0, 0, 5, P.radius * 0.5, P.radius * 1.1, col.enemyHp).setStrokeStyle(3, col.shadow).setDepth(9500) : null;
+    // Надпись «Wave N/M» над точками, всплывает при смене волны
+    this.waveLabel = this.add.text(0, 0, '', {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${P.labelSize}px`, color: col.text, stroke: col.textStroke, strokeThickness: 6, resolution: 2,
+    }).setOrigin(0, 0.5).setDepth(9500);
     this.luckBar = this.add.graphics().setDepth(9500);
+    this.luckIcon = this.makeLuckIcon(Lk.iconSize);
     this.luckShown = 0;
     this.scoreText = this.add.text(0, 0, '0', {
-      fontFamily: FONT, fontSize: '30px', color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
-    }).setOrigin(0, 0.5).setDepth(9500);
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${Lk.scoreSize}px`, color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
+    }).setOrigin(1, 0.5).setDepth(9501);
     this.comboText = this.add.text(0, 0, '', {
       fontFamily: FONT, fontSize: '22px', color: '#ffe9a6', stroke: col.textStroke, strokeThickness: 4, resolution: 2,
     }).setOrigin(1, 0.5).setDepth(9500);
@@ -117,12 +123,16 @@ export class BattleScene extends Phaser.Scene {
     const hud = this.layout.hud;
     const y = hud.top + hud.h * 0.5;
     this.hudY = y;
-    this.wavePips.forEach((p, i) => p.setPosition(40 + i * 34, y));
-    this.bossPip?.setPosition(40 + this.wavePips.length * 34 + 6, y);
+    const P = CONFIG.hud.pips, Lk = CONFIG.hud.luck;
+    const py = y + hud.h * 0.17, ly = y - hud.h * 0.2;
+    this.wavePips.forEach((p, i) => p.setPosition(P.left + i * P.gap, py));
+    this.bossPip?.setPosition(P.left + this.wavePips.length * P.gap + 4, py);
     this.bossPip?.setFillStyle(this.bossActive ? CONFIG.colors.goldLight : CONFIG.colors.enemyHp);
-    this.luckRect = { x: this.layout.W - 330, y: y - 13, w: 250, h: 26 };
-    this.scoreText.setPosition(this.luckRect.x + this.luckRect.w + 14, y);
-    this.comboText.setPosition(this.luckRect.x - 12, y);
+    this.waveLabel.setPosition(P.left - P.radius, ly);
+    this.luckRect = { x: this.layout.W - Lk.right - Lk.w, y: y - Lk.h / 2, w: Lk.w, h: Lk.h };
+    this.luckIcon.setPosition(this.luckRect.x - Lk.iconGap - Lk.iconSize / 2, y);
+    this.scoreText.setPosition(this.luckRect.x + this.luckRect.w - 14, y);
+    this.comboText.setPosition(this.luckRect.x + this.luckRect.w, y + Lk.h / 2 + 18);
   }
 
   updateHud() {
@@ -141,11 +151,38 @@ export class BattleScene extends Phaser.Scene {
     const pp = this.luckPulse * 4;
     const r = { x: r0.x - pp, y: r0.y - pp / 2, w: r0.w + pp * 2, h: r0.h + pp };
     if (this.luckPulse > 0.01) g.fillStyle(CONFIG.colors.gold, 0.35 * this.luckPulse).fillRoundedRect(r.x - 8, r.y - 8, r.w + 16, r.h + 16, (r.h + 16) / 2);
-    g.fillStyle(CONFIG.colors.shadow, 1).fillRoundedRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6, (r.h + 6) / 2);
-    g.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
+    g.fillStyle(CONFIG.colors.shadow, 1).fillRoundedRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, (r.h + 8) / 2);
+    g.fillStyle(0x4e3b2c, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
     if (this.luckShown > 0.01) {
-      g.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(r.x, r.y, Math.max(r.h, r.w * this.luckShown), r.h, r.h / 2);
+      const fw = Math.max(r.h, r.w * this.luckShown);
+      g.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(r.x, r.y, fw, r.h, r.h / 2);
+      // блик сверху
+      g.fillStyle(CONFIG.colors.goldLight, 0.55).fillRoundedRect(r.x + r.h * 0.3, r.y + 4, Math.max(0, fw - r.h * 0.6), r.h * 0.28, r.h * 0.14);
     }
+    this.luckIcon.setScale(1 + this.luckPulse * 0.25);
+  }
+
+  // Надпись волны в HUD: появляется с попом
+  popWaveLabel(str) {
+    const t = this.waveLabel;
+    t.setText(str);
+    this.tweens.killTweensOf(t);
+    t.setScale(0.6).setAlpha(0);
+    this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: CONFIG.hud.pips.popMs, ease: 'Back.Out' });
+  }
+
+  // Значок удачи — золотой клевер (кодом)
+  makeLuckIcon(size) {
+    const g = this.add.graphics().setDepth(9501);
+    const r = size * 0.27, d = size * 0.24;
+    g.fillStyle(CONFIG.colors.shadow, 1);
+    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x, y + 2, r + 2);
+    g.fillStyle(CONFIG.colors.gold, 1);
+    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x, y, r);
+    g.fillStyle(CONFIG.colors.goldLight, 0.8);
+    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x - r * 0.3, y - r * 0.3, r * 0.35);
+    g.lineStyle(3, CONFIG.colors.shadow, 1).lineBetween(d * 0.3, d * 0.3, d * 1.3, d * 1.6);
+    return g;
   }
 
   // ---------- Волны ----------
@@ -158,6 +195,7 @@ export class BattleScene extends Phaser.Scene {
     const w = CONFIG.waves[i];
     const queue = w.spawns.flatMap((s) => Array(s.count).fill(s.type));
     this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
+    this.popWaveLabel(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
     queue.forEach((type, k) => {
       this.time.delayedCall(k * w.spawnGapMs, () => {
         if (this.state !== 'fight') return;
@@ -221,6 +259,7 @@ export class BattleScene extends Phaser.Scene {
     e.x = CONFIG.formation.enemySlots[e.slot].x * this.layout.W;
     e.busyUntil = this.time.now + 1500;
     this.banner('Boss');
+    this.popWaveLabel('Boss');
     await anim.bossEntry(e);
     this.spawning = false;
     this.sparks.paused = false;

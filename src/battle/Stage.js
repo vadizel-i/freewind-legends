@@ -213,11 +213,13 @@ export class Stage {
       g.fillRect(0, y, W, (s.bottom - top) / bands + 1);
     }
 
-    // Полоса HUD сверху с мягким переходом в сцену.
+    // Полоса HUD сверху: дерево UI, золотая кромка и мягкая тень в сцену (как у нижней панели).
     const hb = this.hudBand.clear();
     hb.fillStyle(col.hudBand, 1).fillRect(0, 0, W, s.top);
-    for (let i = 0; i < 12; i++) {
-      hb.fillStyle(col.hudBand, 0.6 * (1 - i / 12));
+    hb.fillStyle(col.woodDark, 1).fillRect(0, s.top - 12, W, 12);
+    hb.fillStyle(col.gold, 0.55).fillRect(0, s.top - 2, W, 2);
+    for (let i = 0; i < 10; i++) {
+      hb.fillStyle(col.shadow, 0.35 * (1 - i / 10));
       hb.fillRect(0, s.top + i * 3, W, 3);
     }
 
