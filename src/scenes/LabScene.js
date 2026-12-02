@@ -73,9 +73,9 @@ export class LabScene extends Phaser.Scene {
 
   placeFor(id) {
     if (CONFIG.heroes[id]) return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
-    const f = CONFIG.formation.enemySlots[0];
-    const d = formation.depthOf(this.stage.ground, f.depth);
-    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, CONFIG.enemies.slime) };
+    const p = formation.enemyLadder(this, this.layout, this.stage.ground, 'slime', 1)[0];
+    const d = formation.depthOf(this.stage.ground, p.t);
+    return { x: p.x, y: d.y, row: d, bodyScale: p.bodyScale };
   }
 
   // Применить изменённый CONFIG (ползунки).
@@ -121,7 +121,7 @@ export class LabScene extends Phaser.Scene {
     await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
     const p = this.placeFor('slime');
     const row = { ...p.row, scale: p.row.scale * 2.1 };
-    this.boss = new Unit(this, 'boss', { ...CONFIG.enemies.slime, tint: 0xc8e6b0 }, 'enemy', { x: CONFIG.formation.enemySlots[1].x * this.layout.W + 40, y: p.y, row });
+    this.boss = new Unit(this, 'boss', { ...CONFIG.enemies.slime, tint: 0xc8e6b0 }, 'enemy', { x: p.x + 110, y: p.y, row });
     this.boss.bossScale = 2.1;
     await anim.bossEntry(this.boss);
   }
@@ -230,7 +230,7 @@ export class LabScene extends Phaser.Scene {
       u.setPlace(u.side === 'enemy' ? { ...p, x: u.x } : p);
     }
     if (this.boss?.root.active) {
-      const r = formation.depthOf(this.stage.ground, CONFIG.formation.enemySlots[0].depth);
+      const r = formation.depthOf(this.stage.ground, CONFIG.formation.depth.max);
       this.boss.setPlace({ x: this.boss.x, y: r.y, row: { ...r, scale: r.scale * this.boss.bossScale } });
       this.boss.sync(delta);
     }

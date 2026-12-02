@@ -79,8 +79,8 @@ export class LabPanel {
     const tex = lab.unit(sel).def.texture;
     const sp = CONFIG.sprites[tex];
     const isHero = !!CONFIG.formation.heroes[sel];
-    const place = isHero ? CONFIG.formation.heroes[sel] : CONFIG.formation.enemySlots[0];
-    const placeBranch = isHero ? `formation.heroes.${sel}` : 'formation.enemySlots';
+    const place = isHero ? CONFIG.formation.heroes[sel] : CONFIG.formation;
+    const placeBranch = isHero ? `formation.heroes.${sel}` : 'formation';
     const bg = CONFIG.backgrounds[bgId];
     const opt = (label, value) => ({ label, value });
 
@@ -112,7 +112,7 @@ export class LabPanel {
       ...this.group(`Место: ${sel}`,
         ...(isHero
           ? [this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch), this.slider('jitter', place, 'jitter', -20, 20, 1, placeBranch)]
-          : [this.slider('x (доля)', place, 'x', 0, 1, 0.005, placeBranch), this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch)])),
+          : [this.slider('enemyFrontX', place, 'enemyFrontX', 0, 1, 0.005, placeBranch)])),
       ...this.group('Глубина',
         ...['min', 'max', 'farScale', 'nearScale', 'farHaze', 'nearHaze'].map((k) =>
           this.slider(k, CONFIG.formation.depth, k, 0, k.endsWith('Scale') ? 1.5 : 1, 0.01, 'formation.depth'))),

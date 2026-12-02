@@ -22,6 +22,7 @@ export class BattleScene extends Phaser.Scene {
     this.waveIndex = -1;
     this.spawning = false;
     this.enemies = [];
+    this.ladder = [];
     this.startedAt = this.time.now;
 
     this.layout = computeLayout(this);
@@ -59,7 +60,7 @@ export class BattleScene extends Phaser.Scene {
     const sq = formation.squadPlaces(this, this.layout, this.stage.ground);
     this.squadFrontX = sq[CONFIG.party[0]].x;
     this.heroes.forEach((h) => h.setPlace(sq[h.id]));
-    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x)));
+    this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x, e.ladderPos)));
   }
 
   // ---------- Раскладка ----------
@@ -67,10 +68,11 @@ export class BattleScene extends Phaser.Scene {
     return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
   }
 
-  enemyPlace(slotIndex, x) {
-    const slot = CONFIG.formation.enemySlots[slotIndex];
-    const d = formation.depthOf(this.stage.ground, slot.depth);
-    return { x, y: d.y, row: d };
+  // entry — место лесенки, закреплённое за врагом при появлении
+  enemyPlace(slotIndex, x, entry = this.ladder[slotIndex]) {
+    const p = entry;
+    const d = formation.depthOf(this.stage.ground, p.t);
+    return { x, y: d.y, row: d, bodyScale: p.bodyScale };
   }
 
   // Слоты карточек: 3 героя (+ ульта, если hud.showUlt), прижаты к низу панели (над safe-area).
@@ -90,6 +92,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   applyLayout() {
+    if (this.ladderSpec) {
+      const next = this.ladderNext;
+      this.setLadder(this.ladderSpec.type, this.ladderSpec.n);
+      this.ladderNext = next;
+      this.aliveEnemies().forEach((e) => { if (this.ladder[e.slot]) e.ladderPos = this.ladder[e.slot]; });
+    }
     this.placeUnits();
     const rects = this.cardRects();
     this.cards.forEach((c, i) => c.place(rects[i]));
@@ -195,6 +203,7 @@ export class BattleScene extends Phaser.Scene {
     this.waveStartedAt = this.time.now;
     const w = CONFIG.waves[i];
     const queue = w.spawns.flatMap((s) => Array(s.count).fill(s.type));
+    this.setLadder(queue[0], queue.length);
     this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
     this.popWaveLabel(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
     queue.forEach((type, k) => {
@@ -206,15 +215,20 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  // Лесенка врагов под размер волны (пересчитывается при смене раскладки)
+  setLadder(type, n) {
+    this.ladderSpec = { type, n };
+    this.ladder = formation.enemyLadder(this, this.layout, this.stage.ground, type, n);
+    this.ladderNext = 0;
+  }
+
   spawnEnemy(type) {
     const d = CONFIG.enemies[type];
-    // Первый свободный слот формации (по кругу, если врагов больше слотов)
-    const slots = CONFIG.formation.enemySlots;
-    const used = new Set(this.aliveEnemies().map((e) => e.slot));
-    let slot = slots.findIndex((_, i) => !used.has(i));
-    if (slot < 0) slot = this.enemies.length % slots.length;
+    // Следующее место лесенки по порядку появления
+    const slot = this.ladderNext++ % this.ladder.length;
     const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
     e.slot = slot;
+    e.ladderPos = this.ladder[slot];
     this.enemies.push(e);
     return e;
   }
@@ -256,8 +270,9 @@ export class BattleScene extends Phaser.Scene {
     await this.stage.changeBackground(seg.bg);
     await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
     if (this.state !== 'fight') return;
+    this.setLadder(seg.enemy, 1);
     const e = this.spawnEnemy(seg.enemy);
-    e.x = CONFIG.formation.enemySlots[e.slot].x * this.layout.W;
+    e.x = e.ladderPos.x;
     e.busyUntil = this.time.now + 1500;
     this.banner('Boss');
     this.popWaveLabel('Boss');
@@ -334,7 +349,7 @@ export class BattleScene extends Phaser.Scene {
       if (time < e.stunUntil) continue;
       // Слот, но не дальше правого края экрана (половина ширины врага + отступ)
       const half = (e.body.width * e.bodyScale * e.rowScale) / 2;
-      const stopX = Math.min(CONFIG.formation.enemySlots[e.slot].x * W + shift, W - CONFIG.formation.edgeMargin - half);
+      const stopX = Math.min(e.ladderPos.x + shift, W - CONFIG.formation.edgeMargin - half);
       if (e.x > stopX + 2) {
         // Передвигается прыжками; средняя скорость = def.speed
         if (!e.isBusy(time)) {
