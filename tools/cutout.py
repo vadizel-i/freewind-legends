@@ -5,10 +5,6 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage
 
-OUT = sys.argv[1]
-os.makedirs(OUT, exist_ok=True)
-pairs = [a.split("=", 1) for a in sys.argv[2:]]
-
 
 def cutout(path):
     im = Image.open(path).convert("RGB")
@@ -45,39 +41,47 @@ def cutout(path):
     return rgba, bbox, tuple(int(x) for x in bg), (w, h)
 
 
-results = []
-for name, path in pairs:
-    rgba, bbox, bg, size = cutout(path)
-    pad = 8
-    x0, y0, x1, y1 = bbox
-    x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
-    x1, y1 = min(size[0], x1 + pad), min(size[1], y1 + pad)
-    crop = rgba.crop((x0, y0, x1, y1))
-    crop.save(os.path.join(OUT, name + ".png"))
-    print(name, "src", size, "bg", bg, "cropped", crop.size)
-    results.append((name, crop))
+def main():
+    OUT = sys.argv[1]
+    os.makedirs(OUT, exist_ok=True)
+    pairs = [a.split("=", 1) for a in sys.argv[2:]]
+    results = []
+    for name, path in pairs:
+        rgba, bbox, bg, size = cutout(path)
+        pad = 8
+        x0, y0, x1, y1 = bbox
+        x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
+        x1, y1 = min(size[0], x1 + pad), min(size[1], y1 + pad)
+        crop = rgba.crop((x0, y0, x1, y1))
+        crop.save(os.path.join(OUT, name + ".png"))
+        print(name, "src", size, "bg", bg, "cropped", crop.size)
+        results.append((name, crop))
 
-H = 360
-sheets = []
-for label, color in (("grass", (169, 164, 68)), ("dark", (60, 55, 50))):
-    tiles = []
-    for name, im in results:
-        s = H / im.height
-        t = im.resize((max(1, int(im.width * s)), H), Image.LANCZOS)
-        tile = Image.new("RGBA", (t.width + 20, H + 20), color + (255,))
-        tile.alpha_composite(t, (10, 10))
-        tiles.append(tile)
-    W = sum(t.width for t in tiles)
-    sheet = Image.new("RGBA", (W, H + 20), color + (255,))
-    x = 0
-    for t in tiles:
-        sheet.paste(t, (x, 0))
-        x += t.width
-    sheets.append(sheet)
-total = Image.new("RGB", (max(s.width for s in sheets), sum(s.height for s in sheets)))
-y = 0
-for s in sheets:
-    total.paste(s.convert("RGB"), (0, y))
-    y += s.height
-total.save(os.path.join(OUT, "_contact_sheet.png"))
-print("sheet", total.size)
+    H = 360
+    sheets = []
+    for label, color in (("grass", (169, 164, 68)), ("dark", (60, 55, 50))):
+        tiles = []
+        for name, im in results:
+            s = H / im.height
+            t = im.resize((max(1, int(im.width * s)), H), Image.LANCZOS)
+            tile = Image.new("RGBA", (t.width + 20, H + 20), color + (255,))
+            tile.alpha_composite(t, (10, 10))
+            tiles.append(tile)
+        W = sum(t.width for t in tiles)
+        sheet = Image.new("RGBA", (W, H + 20), color + (255,))
+        x = 0
+        for t in tiles:
+            sheet.paste(t, (x, 0))
+            x += t.width
+        sheets.append(sheet)
+    total = Image.new("RGB", (max(s.width for s in sheets), sum(s.height for s in sheets)))
+    y = 0
+    for s in sheets:
+        total.paste(s.convert("RGB"), (0, y))
+        y += s.height
+    total.save(os.path.join(OUT, "_contact_sheet.png"))
+    print("sheet", total.size)
+
+
+if __name__ == "__main__":
+    main()

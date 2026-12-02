@@ -24,7 +24,7 @@ export class BootScene extends Phaser.Scene {
       if (!rig) continue;
       const gear = [...Object.values(rig.gear?.costume ?? {}), ...(rig.gear?.necklace ? [rig.gear.necklace] : [])].map((g) => g.texture);
       const weapon = rig.sprite?.weapon?.texture ? [rig.sprite.weapon.texture] : [];
-      for (const key of [rig.torso.texture, ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)]), ...gear, ...weapon]) {
+      for (const key of [rig.torso.texture, ...(rig.ref ? [rig.ref.texture] : []), ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)]), ...gear, ...weapon]) {
         if (queued.has(key)) continue;
         queued.add(key);
         this.load.image(key, `assets/${key}.png`);

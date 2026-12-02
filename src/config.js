@@ -1,6 +1,20 @@
 // Весь баланс и контент боя. Логика читает только отсюда.
 // Метки: [ПРЕДЛОЖЕНИЕ] — значение/решение по умолчанию от Claude, автор может поменять.
 
+// [ПРЕДЛОЖЕНИЕ] Фазы рук героев из pose-арта (Aren, Mira, Naia): общие anim.*.rig подобраны под руку, висящую вдоль тела,
+// а здесь покой — A-поза: armFront (левая на экране, кулак с посохом) отведена на ~40° от вертикали наружу, поэтому её углы
+// = общие + 60 (та же дуга на экране); armBack (правая) — как общие, относительное качание; у обеих рук вверх (звездопад)
+// armBack = 90. Подставляется как config.rig.<юнит>.poses (anim.rigPoseOf). Числа добиваются в ?lab.
+const ARM_POSES = {
+  staffCast: {
+    windup: { tr: -5, tx: -2, armFront: -10, armBack: 14, cape: 8, hem: 3 },
+    swing:  { tr: 6, tx: 2, armFront: 115, armBack: -12, cape: -12, hem: -3 },
+    recoil: { tr: -3, tx: -1, armFront: 90, armBack: 4, cape: 8, hem: 2 },
+  },
+  starfall: { pose: { tr: -4, ty: -2, armFront: 225, armBack: 90, cape: 12, hem: 3 }, staffDeg: -6 },
+  victory: { pose: { tr: -4, armFront: 210, armBack: -25, cape: 10, hem: 3 }, staffDeg: -8 },
+};
+
 export const CONFIG = {
   // Ширина логическая фиксированная, высота подстраивается под экран от 16:9 до 20:9.
   view: { width: 720, minAspect: 16 / 9, maxAspect: 20 / 9 },
@@ -129,74 +143,82 @@ export const CONFIG = {
           alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 35 } } },
       ],
     },
-    // Aren: части нарисованы в разном масштабе — scale каждой подогнан по aren.png (?lab «Риг», кнопка «референс»).
-    // Рост на экране прежний (sprites.aren.height), строй прежний: spacingWidth/shadowWidth и weapon.scale
-    // пересчитаны со старого aren_body (835 и 897 px при росте 1736 px) на рост торса 659 px.
-    // Руки без наплечников (*_arm?2): обе под торсом, стык закрывает плащ-пелерина; pivot — верх рукава (центр среза
-    // −10% длины), длинный рукав уходит под торс. scale/angle подогнаны по aren.png: кисти на месте референса.
-    // Посох из экипировки — в кулаке armFront (hold — центр туннеля хвата), grip — строки кулака поверх древка.
-    // gear — шмотки лидера: точки крепления плаща и ожерелья (у Mira — те же слоты).
+    // Aren, Mira, Naia (арт 03.12, tools/cut_hero.py): все части одного масштаба (Aren 0.44, Mira 0.445, Naia 0.48 от
+    // art_in/<имя>_pose.png), scale = 1. Торс — <имя>_noarms до нижнего края подола; руки и ноги из pose, верх продлён
+    // на ~18% (под торсом нет щели при повороте). Точки замерены на pose: pivot — плечо/бедро, attach — та же точка в торсе,
+    // hold — середина кулака (посох), grip — строки кулака поверх древка (пальцы от верхнего края дырки).
+    // armFront — левая на экране рука с кулаком (ближняя к зрителю, держит посох), armBack — правая, открытая; покой —
+    // A-поза как на pose (рука отведена от тела), ref — pose того же роста для ?lab «референс».
+    // Рост на экране и строй прежние: spacingWidth/shadowWidth пересчитаны со старого торса на рост нового.
+    // gear — шмотки лидера (у Mira те же слоты, SPEC §15). poses — свои фазы анимаций вместо общих anim.*.rig
+    // (общие числа подобраны под руку, висящую вдоль тела: у новой руки покой на ~40° от вертикали, поэтому armFront
+    // сдвинут: +60 для той же дуги, см. TASK_anim3 «Статус»).
     aren: {
-      torso: { texture: 'aren_torso', foot: { x: 158, y: 663 }, hip: { x: 158, y: 440 }, depth: 10, shadowWidth: 341, spacingWidth: 317 },
-      ref: { texture: 'aren', foot: { x: 0.508, y: 0.992 } },
+      torso: { texture: 'aren3_torso', foot: { x: 151.8, y: 654.7 }, hip: { x: 151.8, y: 435.3 }, depth: 10, shadowWidth: 338, spacingWidth: 314 },
+      ref: { texture: 'aren_pose', foot: { x: 0.508, y: 0.9766 } },
       // weapon.armFollow — посох повторяет только долю поворота руки (кисть держит его почти прямо в замахе)
-      sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10, armFollow: 0.3 } },
+      sprite: { footX: 151.8 / 276, footY: 654.7 / 468, bodyTexture: 'aren3_torso', weapon: { hand: null, scale: 0.8, angle: 4, armFollow: 0.3 } },
       parts: [
-        { role: 'armBack',  texture: 'aren_armb2', pivot: { x: 103, y: 56 }, attach: { x: 66, y: 305 },  depth: 9, angle: 20, scale: 0.3 },
-        { role: 'legA',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 198, y: 470 }, depth: 2, angle: 0, scale: 0.43, shade: 0.14 },
-        { role: 'legB',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 118, y: 470 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'aren_armf2', pivot: { x: 110, y: 54 }, attach: { x: 246, y: 305 }, depth: 8, angle: -20, scale: 0.3,
-          hold: { x: 128, y: 444 }, grip: { top: 395 } },
+        { role: 'armBack',  texture: 'aren3_armb', pivot: { x: 27, y: 24.5 },    attach: { x: 223.3, y: 294.2 }, depth: 9, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'aren3_legr', pivot: { x: 45.1, y: 54.6 }, attach: { x: 200.9, y: 450.6 }, depth: 2, angle: 0, scale: 1, shade: 0.14 },
+        { role: 'legB',     texture: 'aren3_legl', pivot: { x: 50.4, y: 28.2 }, attach: { x: 93.5, y: 450.6 },  depth: 3, angle: 0, scale: 1 },
+        { role: 'armFront', texture: 'aren3_armf', pivot: { x: 104.4, y: 23.7 }, attach: { x: 74, y: 293.9 }, depth: 8, angle: 0, scale: 1,
+          hold: { x: 24.6, y: 139.5 }, grip: { top: 115 } },
       ],
+      poses: ARM_POSES,
       gear: {
         costume: {
-          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 128, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
-          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 128, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
+          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 122, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
+          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 122, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
         },
-        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 175, y: 300 }, depth: 10.5, angle: 0, scale: 0.3 },
+        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 163, y: 240 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
     },
-    // Naia: мантия до подола нарисована на торсе. Подол — часть hem из той же текстуры (строки ниже crop.top),
-    // торс обрезан чуть ниже среза (crop.bottom — нахлёст прячет шов); подол качается вокруг середины среза.
-    // Ступни (naia_foot ×2) выглядывают из-под подола: ось далеко над ступнёй (pivot.y < 0), шаг короче (walk).
-    // Посох naia_staff2 — в кулаке armFront (за торсом). Ближняя рука — ПОВЕРХ торса (решение автора 02.12):
-    // на naia.png её кисть лежит на волосах и мантии, а они нарисованы на торсе; срез рукава у края пелерины. Рост торса 656 px; строй и тень — со старого naia_body (292 и 394 px
-    // при росте 502 px), weapon.scale — по naia.png.
+    // Naia: длинные волосы слева лежат за рукой — часть braid (под рукой, под торсом, держится за торс). Мантия до подола
+    // нарисована на торсе; нижняя часть — часть hem из той же текстуры (строки ниже crop.top), торс обрезан чуть ниже среза
+    // (crop.bottom — нахлёст прячет шов); подол качается вокруг середины среза. Сапоги (naia3_leg?) выглядывают из-под
+    // подола: ось далеко над ступнёй (pivot.y < 0), шаг короче (walk). Посох naia_staff2 — в кулаке armFront.
+    // Рост торса 657 px; строй и тень — со старого naia_body (292 и 394 px при росте 502 px).
     naia: {
-      torso: { texture: 'naia_torso', foot: { x: 210, y: 660 }, hip: { x: 220, y: 430 }, depth: 10, shadowWidth: 515, spacingWidth: 382,
-        crop: { bottom: 496 } },
-      ref: { texture: 'naia', foot: { x: 0.444, y: 0.992 } },
-      sprite: { footX: 210 / 380, footY: 660 / 598, bodyTexture: 'naia_torso',
-        weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true, armFollow: 0.3 } },
+      torso: { texture: 'naia3_torso', foot: { x: 196.3, y: 660.5 }, hip: { x: 196.3, y: 439.7 }, depth: 10, shadowWidth: 516, spacingWidth: 383,
+        crop: { bottom: 499 } },
+      ref: { texture: 'naia_pose', foot: { x: 0.467, y: 0.944 } },
+      sprite: { footX: 196.3 / 344, footY: 660.5 / 620, bodyTexture: 'naia3_torso',
+        weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.8, angle: 4, rigid: true, armFollow: 0.3 } },
       walk: { legDeg: 11, lift: 4, legLenPx: 30, bob: 2, armDeg: 10 },
       parts: [
-        { role: 'armBack',  texture: 'naia_armb2', pivot: { x: 115, y: 53 }, attach: { x: 150, y: 320 }, depth: 11, angle: 12, scale: 0.3 },
-        { role: 'legA',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 268, y: 530 }, depth: 2, angle: 0, scale: 0.25, shade: 0.14 },
-        { role: 'legB',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 152, y: 530 }, depth: 3, angle: 0, scale: 0.25 },
-        { role: 'hem',      texture: 'naia_torso', pivot: { x: 225, y: 480 }, attach: { x: 225, y: 480 }, depth: 9.5, angle: 0, scale: 1,
-          crop: { top: 480 } },
-        { role: 'armFront', texture: 'naia_armf2', pivot: { x: 138, y: 56 }, attach: { x: 318, y: 320 }, depth: 8, angle: -10, scale: 0.28,
-          hold: { x: 146, y: 456 }, grip: { top: 405 } },
+        { role: 'braid',    texture: 'naia3_braid', pivot: { x: 82.7, y: 2.4 }, attach: { x: 55.4, y: 247.7 }, depth: 7, angle: 0, scale: 1 },
+        { role: 'armBack',  texture: 'naia3_armb', pivot: { x: 27, y: 26.3 },    attach: { x: 261.7, y: 309.5 }, depth: 9, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'naia3_legr', pivot: { x: 40.6, y: -39.8 }, attach: { x: 259.4, y: 540.5 }, depth: 2, angle: 0, scale: 1, shade: 0.14 },
+        { role: 'legB',     texture: 'naia3_legl', pivot: { x: 36.7, y: -41.3 }, attach: { x: 127.4, y: 536.6 }, depth: 3, angle: 0, scale: 1 },
+        { role: 'hem',      texture: 'naia3_torso', pivot: { x: 200, y: 483 }, attach: { x: 200, y: 483 }, depth: 9.5, angle: 0, scale: 1,
+          crop: { top: 483 } },
+        { role: 'armFront', texture: 'naia3_armf', pivot: { x: 107.5, y: 29.5 }, attach: { x: 140.2, y: 309.3 }, depth: 8, angle: 0, scale: 1,
+          hold: { x: 32.6, y: 126.2 }, grip: { top: 100 } },
       ],
+      poses: ARM_POSES,
     },
-    // Mira: те же роли и слоты шмоток, что у Aren (SPEC §15), числа — по mira.png. Рост торса 664 px.
+    // Mira: те же роли и слоты шмоток, что у Aren (SPEC §15), числа — по mira_pose. Рост торса 661 px.
+    // Коса слева (braid) — часть под рукой: на pose рука закрывает её.
     mira: {
-      torso: { texture: 'mira_torso', foot: { x: 168, y: 668 }, hip: { x: 168, y: 445 }, depth: 10, shadowWidth: 344, spacingWidth: 319 },
-      ref: { texture: 'mira', foot: { x: 0.5, y: 0.992 } },
-      sprite: { footX: 168 / 318, footY: 668 / 573, bodyTexture: 'mira_torso' },
+      torso: { texture: 'mira3_torso', foot: { x: 171.3, y: 663.9 }, hip: { x: 171.3, y: 441.8 }, depth: 10, shadowWidth: 343, spacingWidth: 318 },
+      ref: { texture: 'mira_pose', foot: { x: 0.5088, y: 0.9766 } },
+      sprite: { footX: 171.3 / 304, footY: 663.9 / 505, bodyTexture: 'mira3_torso', weapon: { scale: 0.72, angle: 4, armFollow: 0.3 } },
       parts: [
-        { role: 'armBack',  texture: 'mira_armb2', pivot: { x: 104, y: 55 }, attach: { x: 70, y: 305 },  depth: 9, angle: 20, scale: 0.31 },
-        { role: 'legA',     texture: 'mira_legb', pivot: { x: 115, y: 60 }, attach: { x: 208, y: 475 }, depth: 2, angle: 0, scale: 0.43, shade: 0.12 },
-        { role: 'legB',     texture: 'mira_legf', pivot: { x: 115, y: 60 }, attach: { x: 128, y: 475 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'mira_armf2', pivot: { x: 130, y: 60 }, attach: { x: 258, y: 305 }, depth: 8, angle: -20, scale: 0.28,
-          hold: { x: 137, y: 488 }, grip: { top: 426 } },
+        { role: 'braid',    texture: 'mira3_braid', pivot: { x: 23.4, y: 2.2 }, attach: { x: 63, y: 303.5 }, depth: 7, angle: 0, scale: 1 },
+        { role: 'armBack',  texture: 'mira3_armb', pivot: { x: 27.4, y: 27.7 }, attach: { x: 245.9, y: 307.6 }, depth: 9, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'mira3_legr', pivot: { x: 49.8, y: 55 }, attach: { x: 216.3, y: 464.8 }, depth: 2, angle: 0, scale: 1, shade: 0.12 },
+        { role: 'legB',     texture: 'mira3_legl', pivot: { x: 51.8, y: 57.7 }, attach: { x: 111.5, y: 464.8 }, depth: 3, angle: 0, scale: 1 },
+        { role: 'armFront', texture: 'mira3_armf', pivot: { x: 108.9, y: 26.8 }, attach: { x: 95.1, y: 306.3 }, depth: 8, angle: 0, scale: 1,
+          hold: { x: 26.3, y: 133.9 }, grip: { top: 116 } },
       ],
+      poses: ARM_POSES,
       gear: {
         costume: {
-          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 138, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
-          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 138, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
+          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 132, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
+          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 132, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
         },
-        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 186, y: 302 }, depth: 10.5, angle: 0, scale: 0.3 },
+        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 183, y: 240 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
     },
   },
