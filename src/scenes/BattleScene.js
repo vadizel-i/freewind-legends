@@ -293,7 +293,9 @@ export class BattleScene extends Phaser.Scene {
     const jump = CONFIG.anim.slimeJump;
     for (const e of this.aliveEnemies()) {
       if (time < e.stunUntil) continue;
-      const stopX = CONFIG.formation.enemySlots[e.slot].x * W + shift;
+      // Слот, но не дальше правого края экрана (половина ширины врага + отступ)
+      const half = (e.body.width * e.sp.scale * e.rowScale) / 2;
+      const stopX = Math.min(CONFIG.formation.enemySlots[e.slot].x * W + shift, W - CONFIG.formation.edgeMargin - half);
       if (e.x > stopX + 2) {
         // Передвигается прыжками; средняя скорость = def.speed
         if (!e.isBusy(time)) {
