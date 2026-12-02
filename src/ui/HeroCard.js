@@ -45,30 +45,9 @@ class CardBase {
     }).setOrigin(0.5);
   }
 
-  // Заглушки иконок из SPEC §15: лист = лидер/лечение, щит = Haldor, вода = Naia, огонь = ульта.
-  icon(kind, x, y, r = 22) {
-    const g = this.scene.add.graphics({ x, y });
-    const k = r / 22;
-    g.setScale(k);
-    g.fillStyle(CONFIG.colors.shadow, 1).fillCircle(0, 0, 22);
-    g.fillStyle(0xefe2bf, 1).fillCircle(0, 0, 19);
-    if (kind === 'leaf') {
-      g.fillStyle(0x7f9a3c, 1).fillEllipse(0, 0, 12, 26);
-      g.lineStyle(2, 0x5b6f2a, 1).lineBetween(0, -10, 0, 11);
-      g.rotation = 0.6;
-    } else if (kind === 'shield') {
-      g.fillStyle(0x9a6b45, 1).fillRoundedRect(-11, -12, 22, 18, 4);
-      g.fillTriangle(-11, 4, 11, 4, 0, 14);
-      g.fillStyle(CONFIG.colors.gold, 1).fillCircle(0, -2, 4);
-    } else if (kind === 'water') {
-      g.fillStyle(0x5aa6c8, 1).fillCircle(0, 4, 10);
-      g.fillTriangle(-9, 0, 9, 0, 0, -14);
-    } else if (kind === 'fire') {
-      g.fillStyle(0xd9744a, 1).fillCircle(0, 5, 10);
-      g.fillTriangle(-10, 4, 10, 4, 2, -15);
-      g.fillStyle(CONFIG.colors.gold, 1).fillCircle(0, 6, 5);
-    }
-    return g;
+  // Значок способности (textures.js, badge_<kind>): радиус r, центр (x, y)
+  badge(kind, x, y, r) {
+    return this.scene.add.image(x, y, `badge_${kind}`).setDisplaySize(r * 2, r * 2);
   }
 
   drawRing(p, active) {
@@ -119,8 +98,9 @@ export class HeroCard extends CardBase {
     const size = this.ringR * 2 - 22;
     const portrait = this.scene.add.image(0, this.cy, `portrait_${this.unit.def.texture}`).setDisplaySize(size, size);
     this.dim = this.scene.add.circle(0, this.cy, size / 2, 0x2f2a20, 0.35);
+    // Значок на краю кольца справа снизу, радиус 0.42 × ringR
     const off = this.ringR * 0.72;
-    const badge = this.icon(this.ability.icon, off, this.cy + off, Math.max(16, this.ringR * 0.3));
+    const badge = this.badge(this.ability.icon, off, this.cy + off, this.ringR * 0.42);
     this.root.add([portrait, this.dim, badge, this.label(this.unit.def.name)]);
   }
 
@@ -153,8 +133,8 @@ export class UltCard extends CardBase {
   build() {
     const r = this.ringR - 12;
     const disc = this.scene.add.circle(0, this.cy, r, 0x5a4636, 1);
-    const fire = this.icon('fire', 0, this.cy, r * 0.6);
-    this.root.add([disc, fire, this.label(CONFIG.text.ult)]);
+    const icon = this.badge('ult', 0, this.cy, r * 0.9);
+    this.root.add([disc, icon, this.label(CONFIG.text.ult)]);
     this.root.setAlpha(0.7);
   }
   press() { this.wiggle(); }

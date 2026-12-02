@@ -169,7 +169,7 @@ export const CONFIG = {
     // Волны: крупные точки + надпись «Wave N/M» с появлением
     pips: { radius: 15, gap: 42, left: 44, labelSize: 30, popMs: 320 },
     // Шкала удачи — видимая часть гипотезы: крупная, золотая, со значком-клевером
-    luck: { w: 300, h: 36, right: 30, iconSize: 30, iconGap: 14, scoreSize: 26 },
+    luck: { w: 300, h: 36, right: 30, iconSize: 46, iconGap: 10, scoreSize: 26, tickEvery: 10 },
   },
 
   colors: {
@@ -181,6 +181,20 @@ export const CONFIG = {
     text: '#fff6dc', textStroke: '#5e563c',
     haze: 0xf3ead0,        // воздушная перспектива дальнего ряда
     hudBand: 0x7a5b45,     // дерево UI из палитры спеки (было почти чёрное)
+    // Палитра «семей» (docs/icons_concept.js): d — dark, m — mid, l — light. У всех mid одна светлота
+    // и приглушённость, тени уходят в общую тёплую ink, а не в чёрный. Новые цвета UI берутся только отсюда.
+    ink: 0x3b2a2e, cream: 0xfff3d6,
+    fam: {
+      copper:    { d: 0x6e3b26, m: 0xc8784a, l: 0xf6cfa4 },  // Haldor · удар щитом
+      pistachio: { d: 0x4c5d2b, m: 0x9db65e, l: 0xe3edb4 },  // Aren · лечение
+      dusk:      { d: 0x36447a, m: 0x7c95d0, l: 0xd6e0fa },  // Naia · водный всплеск
+      rosewood:  { d: 0x66364f, m: 0xc77f9e, l: 0xf6d3df },  // ульта «Вольный ветер»
+      honey:     { d: 0x8a6a2c, m: 0xe4c16b, l: 0xfff1c4 },  // удача, «готово» (золото = «можно жать»)
+      mint:      { d: 0x2f5e52, m: 0x86c7b4, l: 0xd7f2ea },  // резерв: ветер
+      lavender:  { d: 0x4e4380, m: 0xa99bd6, l: 0xe6e0f7 },  // резерв: иней
+    },
+    // Значки badge_<kind> (textures.js): какая семья у какого знака
+    badgeFam: { bash: 'copper', heal: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender' },
   },
 
   text: {
@@ -192,6 +206,7 @@ export const CONFIG = {
     good: 'Good',
     miss: 'Miss',
     ult: 'Ult',
+    ready: 'READY',
   },
 
   // Отряд слева, порядок = кто ближе к врагу (воин идёт первым).
@@ -206,21 +221,24 @@ export const CONFIG = {
       melee: { reach: 14, moveSpeed: 320, leash: 80 },   // leash короче — справа больше места врагам
       portrait: { cx: 200, cy: 120, half: 108 },
       // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
-      ability: { type: 'bash', icon: 'shield', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
+      fam: 'copper',
+      ability: { type: 'bash', icon: 'bash', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
     },
     aren: {
       name: 'Aren', texture: 'aren',
       hp: 130, atk: 10, attackMs: 1100, range: 9999, attackAnim: 'staffCast', projectile: 'leaf',   // range: бьёт листом через всё поле (раньше 340 — не доставал)
       portrait: { cx: 152, cy: 136, half: 94 },
       // [ПРЕДЛОЖЕНИЕ] без шмоток у лидера базовое лечение самого раненого (иконка «лист»)
-      ability: { type: 'heal', icon: 'leaf', amount: 40, cooldownMs: 6000 },
+      fam: 'pistachio',
+      ability: { type: 'heal', icon: 'heal', amount: 40, cooldownMs: 6000 },
     },
     naia: {
       name: 'Naia', texture: 'naia',
       hp: 95, atk: 13, attackMs: 1500, range: 9999, attackAnim: 'staffCast', projectile: 'water',
       portrait: { cx: 186, cy: 116, half: 106 },
       // [ПРЕДЛОЖЕНИЕ] водный всплеск по самой плотной группе
-      ability: { type: 'splash', icon: 'water', damage: 22, radius: 150, cooldownMs: 8000 },
+      fam: 'dusk',
+      ability: { type: 'splash', icon: 'splash', damage: 22, radius: 150, cooldownMs: 8000 },
     },
   },
 
