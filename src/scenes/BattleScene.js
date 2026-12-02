@@ -31,7 +31,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
     this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
-    this.ultCard = new UltCard(this);
+    this.ultCard = CONFIG.hud.showUlt ? new UltCard(this) : null;
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
 
     this.createHud();
@@ -72,10 +72,10 @@ export class BattleScene extends Phaser.Scene {
     return { x, y: row.y, row };
   }
 
-  // Слоты карточек: 3 героя + ульта, прижаты к низу панели (над safe-area).
+  // Слоты карточек: 3 героя (+ ульта, если hud.showUlt), прижаты к низу панели (над safe-area).
   cardRects() {
     const p = this.layout.panel, C = CONFIG.layout.cards;
-    const n = this.cards.length + 1, gap = C.gap;
+    const n = this.cards.length + (this.ultCard ? 1 : 0), gap = C.gap;
     const w = (this.layout.W - gap * (n + 1)) / n;
     const h = Math.min(p.h - C.topPad - C.bottomPad, w * C.maxAspect);
     const y = p.bottom - C.bottomPad - h / 2;
@@ -92,7 +92,7 @@ export class BattleScene extends Phaser.Scene {
     this.placeUnits();
     const rects = this.cardRects();
     this.cards.forEach((c, i) => c.place(rects[i]));
-    this.ultCard.place(rects[rects.length - 1]);
+    this.ultCard?.place(rects[rects.length - 1]);
     this.layoutHud();
   }
 
