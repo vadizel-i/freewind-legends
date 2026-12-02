@@ -7,19 +7,21 @@ export const CONFIG = {
 
   // Раскладка по вертикали: доли высоты между safe-area отступами.
   layout: {
-    hud: [0.0, 0.10],      // волны, шкала удачи
-    scene: [0.10, 0.80],   // диорама: фон + персонажи + искры
+    // HUD больше не отдельная полоса: сцена до верха экрана, плашки HUD рисуются поверх неё (config.hud).
+    // hud — только зона плашек для служебных надписей (LAB); числа сцены ниже пересчитаны с полосы 0.70 на 0.80.
+    hud: [0.0, 0.10],
+    scene: [0.0, 0.80],    // диорама: фон + персонажи + искры
     panel: [0.80, 1.0],    // карточки героев + ульта (~20% высоты)
     // Карточки прижаты к низу панели (низ панели уже учитывает safe-area)
     cards: { gap: 14, topPad: 12, bottomPad: 14, maxAspect: 1.75 },
-    sceneDarken: { from: 0.55, alpha: 0.24 },  // затемнение низа сцены (от доли высоты сцены)
+    sceneDarken: { from: 0.606, alpha: 0.24 },  // затемнение низа сцены (от доли высоты сцены)
     // Зоны сцены (доли полосы сцены), см. layout.zoneBand(). sky — магия сверху, ульта, имя босса;
     // floor — пол персонажей (backgrounds.floorY, считается от фона); fore — передняя трава.
     // Правило для эффектов:
     //  - заклинания по площади — плоский эллипс на полу (высота × areaFlat) под группой;
     //  - снаряды летят через коридор formation.enemyGrid.engageGap между героем и врагом;
     //  - крупное (ульта, метеор, лучи) приходит из sky. Ничего крупного не рисовать перед лицами.
-    zones: { sky: [0, 0.40], floor: null, fore: [0.92, 1], areaFlat: 0.35 },
+    zones: { sky: [0, 0.475], floor: null, fore: [0.93, 1], areaFlat: 0.35 },
     resizeDebounceMs: 150,
   },
 
@@ -101,8 +103,8 @@ export const CONFIG = {
     seamFrac: 0.1,
     // Приближение фона с привязкой к центру пола (floorY): верх кроны и низ травы уходят под HUD и панель.
     // anchorAt — на какой доле полосы сцены стоит центр пола. Если фон заметно мылится на телефоне — zoom 1.35.
-    zoom: 1.42,
-    anchorAt: 0.69,
+    zoom: 1.2425,
+    anchorAt: 0.72875,
     changeMs: 1000,          // новый фон проявляется поверх старого (0.8–1.2 с)
     fogBand: { alpha: 0.75, widthFrac: 0.55 },  // полоса тумана при смене фона
   },
@@ -138,9 +140,9 @@ export const CONFIG = {
   // Слои параллакса и атмосфера (всё кодом).
   parallax: {
     far: 0.3, main: 1.0, front: 1.6,
-    fog: { count: 6, alpha: 0.07, yFrac: [0.25, 0.6], scale: [2.2, 3.6], driftPxS: 6 },
-    rays: { count: 3, alpha: 0.06, pulseMs: 5200, angleDeg: 24, lengthFrac: 0.75 },
-    frontBushes: { heightFrac: 0.15, alpha: 0.9, color: 0x3d3a22, offsetFrac: 0.035 },
+    fog: { count: 6, alpha: 0.07, yFrac: [0.344, 0.65], scale: [2.2, 3.6], driftPxS: 6 },
+    rays: { count: 3, alpha: 0.06, pulseMs: 5200, angleDeg: 24, lengthFrac: 0.656 },
+    frontBushes: { heightFrac: 0.131, alpha: 0.9, color: 0x3d3a22, offsetFrac: 0.031 },
     pollen: { count: 20, color: 0xfff1c4, alpha: [0.25, 0.85], radius: [1.6, 3.2], driftPxS: 10, twinkleMs: 2200 },
     vignette: { alpha: 0.28 },
     leaves: { perSecond: 7, colors: [0x8fae48, 0xb1a944, 0xc9a04e], flightMs: [1300, 1900] },
@@ -152,7 +154,7 @@ export const CONFIG = {
     unitScale: 1.35,   // масштаб врагов (и героев без sprites.height)
     // Рост героя с sprites.height = heroHeight × высота полосы сцены × height (на глубине 1).
     // Масштаб тела считается из высоты непрозрачной части текстуры; оружие масштабируется вместе с телом.
-    heroHeight: 0.25,
+    heroHeight: 0.21875,
     depth: { min: 0.12, max: 0.92, farScale: 0.85, nearScale: 1.0, farHaze: 0.16, nearHaze: 0 },
     // Отряд «ромбом»: воин впереди по x и держит линию (середина пола), лидер ближе всех к камере
     // (его шмотки видны лучше всего), маг сзади и выше. Порядок по x: Haldor, Aren, Naia.
@@ -189,6 +191,10 @@ export const CONFIG = {
   // HUD: шкала удачи пока показывает очки за искры. [ПРЕДЛОЖЕНИЕ] luckMax — только для отображения.
   hud: {
     luckMax: 40,
+    // Плашки поверх сцены: отступ сверху safe-area + topPad; под ними мягкий градиент ink (alpha → 0 на height px)
+    topPad: 26,
+    topShade: { alpha: 0.55, height: 230 },
+    bannerAt: 0.265,   // надпись волны/босса по центру: доля полосы сцены
     showUlt: false,    // кнопка ульты скрыта, пока у неё нет логики в бою
     // Полоски HP: тонкие, видны только после урона, потом плавно гаснут
     hpBar: { height: 6, heroW: 86, enemyW: 64, showMs: 1500, fadeMs: 500, offsetY: 14 },
@@ -335,7 +341,7 @@ export const CONFIG = {
     // Искра не садится на непрозрачную рамку героя или врага (+ pad px); проверяется до tries позиций.
     avoid: { tries: 8, pad: 20 },
     // Внутри полосы сцены, в её нижней половине; отступы от краёв и от низа сцены.
-    zone: { xMin: 90, xMax: 630, yMinFrac: 0.5, yMaxPad: 50 },
+    zone: { xMin: 90, xMax: 630, yMinFrac: 0.5625, yMaxPad: 50 },
     perfect: { damage: 30, heal: 8, score: 3 },
     good: { damage: 14, heal: 0, score: 1 },
     comboStep: 0.25,        // множитель растёт на шаг за каждое попадание подряд

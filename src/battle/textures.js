@@ -128,6 +128,13 @@ export function ensureTextures(scene) {
     g.addColorStop(1, hex(CONFIG.colors.shadow, 1));
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
+  // Тень сверху под плашками HUD: ink сверху → прозрачный
+  canvasTex(scene, 'fx_hudtop', 4, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hex(CONFIG.colors.ink, 1));
+    g.addColorStop(1, hex(CONFIG.colors.ink, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
   canvasTex(scene, 'fx_hudshadow', 4, 64, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, hex(CONFIG.colors.shadow, 1));

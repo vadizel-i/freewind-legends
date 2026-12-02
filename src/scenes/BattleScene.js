@@ -590,7 +590,7 @@ export class BattleScene extends Phaser.Scene {
 
   banner(str) {
     const s = this.layout.scene;
-    const y0 = s.top + s.h * 0.16;
+    const y0 = s.top + s.h * CONFIG.hud.bannerAt;
     const t = this.add.text(this.layout.W / 2, y0 + 20, str, {
       fontFamily: FONT, fontSize: '44px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 6, resolution: 2,
     }).setOrigin(0.5).setDepth(9600).setAlpha(0);

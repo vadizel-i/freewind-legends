@@ -25,9 +25,8 @@ export class Stage {
     this.main = new BgStrip(scene, bgId, D.bg);
     this.next = null;
     this.darken = scene.add.image(0, 0, 'fx_darken').setOrigin(0, 0).setDepth(D.darken);
-    this.hudShadow = scene.add.image(0, 0, 'fx_hudshadow').setOrigin(0, 0).setDepth(8000);
+    this.hudTop = scene.add.image(0, 0, 'fx_hudtop').setOrigin(0, 0).setDepth(8000);
     this.vignette = scene.add.image(0, 0, 'fx_vignette').setOrigin(0, 0).setDepth(D.vignette);
-    this.hudBand = scene.add.graphics().setDepth(8000);
     this.panelBg = scene.add.image(0, 0, 'fx_panel').setOrigin(0, 0).setDepth(8000);
     this.panel = scene.add.graphics().setDepth(8000);
     this.buildFar();
@@ -208,12 +207,9 @@ export class Stage {
     const top = s.top + s.h * d.from;
     this.darken.setPosition(0, top).setDisplaySize(W, s.bottom - top).setAlpha(d.alpha);
 
-    // Полоса HUD сверху: дерево UI, золотая кромка и мягкая тень в сцену (как у нижней панели).
-    const hb = this.hudBand.clear();
-    hb.fillStyle(col.hudBand, 1).fillRect(0, 0, W, s.top);
-    hb.fillStyle(col.woodDark, 1).fillRect(0, s.top - 12, W, 12);
-    hb.fillStyle(col.gold, 0.55).fillRect(0, s.top - 2, W, 2);
-    this.hudShadow.setPosition(0, s.top).setDisplaySize(W, 30).setAlpha(0.35);
+    // Сверху полосы HUD нет: мягкий градиент ink от края экрана, чтобы плашки читались на фоне
+    const T = CONFIG.hud.topShade;
+    this.hudTop.setPosition(0, 0).setDisplaySize(W, layout.safeTop + T.height).setAlpha(T.alpha);
 
     // Панель карточек снизу: градиент panelTop → ink (темнее HUD — «инфо сверху, действие снизу»),
     // золотая кромка сверху.
