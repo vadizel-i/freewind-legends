@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { track } from '../analytics.js';
+import { track, debugFrame } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
 import { SparkSystem } from '../battle/Sparks.js';
 import { HeroCard, UltCard } from '../ui/HeroCard.js';
@@ -335,6 +335,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- Основной цикл ----------
   update(time, delta) {
+    debugFrame(delta);
     this.stage.update(delta);
     this.placeUnits();
     if (this.state === 'fight') {
