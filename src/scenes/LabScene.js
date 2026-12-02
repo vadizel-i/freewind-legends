@@ -255,10 +255,24 @@ export class LabScene extends Phaser.Scene {
   // --- Лидер: оружие, костюм, скиллы, ульта ---
   setLeaderWeapon(key) {
     CONFIG.leader.weapon = key;
-    this.units.aren?.equipWeapon(key);
+    this.leader?.equipWeapon(key);
   }
 
-  setLeaderCostume(key) { CONFIG.leader.costume = key; }
+  setLeaderCostume(key) { CONFIG.leader.costume = key; this.leader?.setGear(CONFIG.leader); }
+  setLeaderNecklace(key) { CONFIG.leader.necklace = key; this.leader?.setGear(CONFIG.leader); }
+
+  get leaderId() { return CONFIG.party.find((id) => CONFIG.heroes[id].leader); }
+  get leader() { return this.units[this.leaderId]; }
+
+  // Облик лидера (Aren / Mira): герой пересобирается с другим ригом, экипировка та же
+  setLeaderLook(look) {
+    if (CONFIG.leader.look === look) return;
+    CONFIG.leader.look = look;
+    const id = this.leaderId, old = this.units[id];
+    if (!id) return;
+    old?.destroy();
+    this.units[id] = new Unit(this, id, CONFIG.heroes[id], 'hero', this.placeFor(id));
+  }
 
   // Риг оружия: у лидера с поправками надетого оружия — они, иначе sprites.*.weapon
   weaponBranch(u) {

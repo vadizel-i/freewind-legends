@@ -69,7 +69,16 @@ export const CONFIG = {
         follow: { stiffness: 600, damping: 0.55, maxLagPx: 6, swayDeg: 2, swayMs: 2200 },
       },
     },
-    mira:   { footX: 0.454, footY: 0.992, scale: 0.36, facing: 1 },
+    // Mira — второй облик лидера (config.leader.look), собрана из частей (config.rig.mira); посох из экипировки
+    // в кулаке armFront, как у Aren. Без рига (rig.mira = null) — цельный mira.png без посоха.
+    mira: {
+      footX: 0.454, footY: 0.992, scale: 0.36, facing: 1, height: 0.94,
+      weapon: {
+        texture: 'staff_wood', grip: { x: 0, y: 0 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
+        angle: 10, scale: 0.82, depth: 'front', rigid: true,
+        follow: { stiffness: 600, damping: 0.55, maxLagPx: 0, swayDeg: 2, swayMs: 2000 },
+      },
+    },
     // [ПРЕДЛОЖЕНИЕ] слайм ×1.17 при unitScale 1.35 (было 0.185): иначе 6 слаймов не помещаются без наложений
     // Новый арт 676×512 смотрит влево. Опора — центр нижнего края капли (замер: x 250..377 → 0.464).
     // Высота непрозрачной части 501 px против 500 у старого, значит scale 0.16 даёт прежний рост на экране.
@@ -139,10 +148,30 @@ export const CONFIG = {
       ],
       gear: {
         costume: {
-          cloak:  { texture: 'cape_cloak',  pivot: { x: 210, y: 40 }, attach: { x: 160, y: 290 }, depth: 0, angle: 0, scale: 0.62 },
-          mantle: { texture: 'cape_mantle', pivot: { x: 235, y: 40 }, attach: { x: 160, y: 290 }, depth: 0, angle: 0, scale: 0.6 },
+          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 128, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
+          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 128, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
         },
         necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 175, y: 300 }, depth: 10.5, angle: 0, scale: 0.3 },
+      },
+    },
+    // Mira: те же роли и слоты шмоток, что у Aren (SPEC §15), числа — по mira.png. Рост торса 664 px.
+    mira: {
+      torso: { texture: 'mira_torso', foot: { x: 168, y: 668 }, hip: { x: 168, y: 445 }, depth: 10, shadowWidth: 344, spacingWidth: 319 },
+      ref: { texture: 'mira', foot: { x: 0.5, y: 0.992 } },
+      sprite: { footX: 168 / 318, footY: 668 / 573, bodyTexture: 'mira_torso' },
+      parts: [
+        { role: 'armBack',  texture: 'mira_armb', pivot: { x: 140, y: 75 }, attach: { x: 66, y: 300 },  depth: 1, angle: 14, scale: 0.4 },
+        { role: 'legA',     texture: 'mira_legb', pivot: { x: 115, y: 60 }, attach: { x: 208, y: 475 }, depth: 2, angle: 0, scale: 0.43, shade: 0.12 },
+        { role: 'legB',     texture: 'mira_legf', pivot: { x: 115, y: 60 }, attach: { x: 128, y: 475 }, depth: 3, angle: 0, scale: 0.43 },
+        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 9, angle: -14, scale: 0.37,
+          hold: { x: 150, y: 400 }, grip: { top: 355, bottom: 470 } },
+      ],
+      gear: {
+        costume: {
+          cloak:  { texture: 'cape_cloak',  pivot: { x: 230, y: 50 }, attach: { x: 138, y: 282 }, depth: 0, angle: 9, scale: 0.74 },
+          mantle: { texture: 'cape_mantle', pivot: { x: 250, y: 50 }, attach: { x: 138, y: 282 }, depth: 0, angle: 9, scale: 0.7 },
+        },
+        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 186, y: 302 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
     },
   },
@@ -634,7 +663,7 @@ export const CONFIG = {
     // [ПРЕДЛОЖЕНИЕ] Свечение шмоток лидера за телом (Unit.syncGearGlow): эллипс на высоте y роста, размер size роста
     // (widthMul — ширина к высоте), пульс pulseMs на pulseSize. necklace — зелёная аура, mantle — розово-золотое.
     gear: {
-      necklace: { color: 0xa8d870, alpha: 0.32, size: 0.95, widthMul: 0.8, y: 0.5, pulseMs: 2600, pulseSize: 0.08 },
+      necklace: { color: 0xa8d870, alpha: 0.45, size: 0.95, widthMul: 0.8, y: 0.5, pulseMs: 2600, pulseSize: 0.08 },
       mantle:   { color: 0xf0b48c, alpha: 0.26, size: 1.1, widthMul: 0.75, y: 0.52, pulseMs: 3400, pulseSize: 0.06 },
     },
     // Лечение (Aren): посох вертикально, навершие светится, светлячки к цели, кольцо на земле, искорки и листья.
