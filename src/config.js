@@ -298,6 +298,17 @@ export const CONFIG = {
     },
   },
 
+  // Сундуки (src/ui/Chest.js; пока только данные и ?lab). closed/open — текстуры; оба кадра выравниваются по центру
+  // нижнего края непрозрачной части. openScale — масштаб открытого кадра к закрытому: кадрированы по-разному
+  // (открытый выше из-за крышки), замер по ширине короба у низа. closed: null или нет файла — сундук сразу
+  // открытый под вспышкой. fam — свет из палитры семей, по цвету арта; power — сила открытия [ПРЕДЛОЖЕНИЕ].
+  chests: {
+    height: 0.2,   // высота закрытого кадра, доля полосы сцены
+    common:    { closed: 'chest_common_closed',    open: 'chest_common_open',    openScale: 1.15, fam: 'honey',     power: 1 },
+    rare:      { closed: 'chest_rare_closed',      open: 'chest_rare_open',      openScale: 1.12, fam: 'pistachio', power: 1.25 },
+    legendary: { closed: 'chest_legendary_closed', open: 'chest_legendary_open', openScale: 0.99, fam: 'rosewood',  power: 1.6 },
+  },
+
   // Поход 1: 3 волны. spawnGapMs — пауза между появлением врагов внутри волны.
   waves: [
     { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
@@ -425,6 +436,14 @@ export const CONFIG = {
     enemyDeath: {
       squashMs: 220, fadeMs: 260, burst: 10, burstColor: 0xbfe8e0,
       luckSparks: [2, 4], flightMs: 700, arcHeight: 170, staggerMs: 80, pulseMs: 320,
+    },
+    // Открытие сундука (× chests.*.power): падение и приземление, тряска shakes раз (наклон shakeDeg, подскок hop),
+    // присед, вспышка flashSize × высоты (под ней подмена кадра), луч beam, искры sparkles, оседание.
+    chestOpen: {
+      dropHeight: 90, dropMs: 380, land: 0.12, settleMs: 380,
+      shakes: 3, shakeMs: 150, shakeDeg: 5, hop: 8, crouchMs: 160, crouch: 0.08,
+      flashMs: 240, flashSize: 1.7, flashAlpha: 0.75, stretch: 0.1,
+      beamAlpha: 0.35, beamLength: 2.2, beamHoldMs: 500, sparkles: 6,
     },
     bossEntry: {
       dropHeight: 650, fallMs: 420, stretch: 0.25, land: 0.3, landMs: 90, settleMs: 520,

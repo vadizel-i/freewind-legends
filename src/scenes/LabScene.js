@@ -3,6 +3,7 @@ import { Unit } from '../battle/Unit.js';
 import { Stage } from '../battle/Stage.js';
 import { computeLayout } from '../battle/layout.js';
 import { LabPanel } from '../lab/LabPanel.js';
+import { Chest } from '../ui/Chest.js';
 import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
@@ -52,6 +53,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'ult', label: 'ульта', branch: () => 'anim.ult', run: (u, t) => anim.ult(u, { targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
       { id: 'ultLegend', label: 'ульта легенд.', branch: () => 'anim.ult', run: (u) => anim.ult(u, { legendary: true, targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
       { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
+      { id: 'chest', label: 'сундук', branch: () => 'anim.chestOpen', run: () => this.openChest(), title: 'Открыть сундук выбранной редкости (группа «Сундуки»)' },
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
       { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, туман, пауза, приземление стража' },
       { id: 'weapon', label: 'оружие', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon ? `sprites.${u.def.texture}.weapon` : null), run: async () => {}, title: 'Ползунки рига оружия выбранного героя' },
@@ -61,6 +63,8 @@ export class LabScene extends Phaser.Scene {
     this.currentAction = null;
     this.playToken = 0;
     this.bossToken = 0;
+    this.chestRarity = 'common';
+    this.chest = null;
 
     this.add.text(CONFIG.view.width / 2, this.layout.hud.top + this.layout.hud.h / 2, 'LAB', {
       fontFamily: FONT, fontSize: '30px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
@@ -75,7 +79,7 @@ export class LabScene extends Phaser.Scene {
 
     this.panel = new LabPanel(this);
     this.scale.on('resize', this.onResize, this);
-    this.events.once('shutdown', () => { this.scale.off('resize', this.onResize, this); this.panel.destroy(); });
+    this.events.once('shutdown', () => { this.scale.off('resize', this.onResize, this); this.panel.destroy(); this.removeChest(); });
   }
 
   // --- Расстановка ---
@@ -181,6 +185,22 @@ export class LabScene extends Phaser.Scene {
     this.panel.render();
     e.root.setAlpha(0);
     await anim.bossEntry(e);
+  }
+
+  // Сундук выбранной редкости по центру пола: падение, тряска, вспышка, открытый кадр. Остаётся до следующего.
+  async openChest(rarity = this.chestRarity) {
+    this.chest?.destroy();
+    const g = this.stage.ground;
+    const c = new Chest(this, rarity, this.layout.W / 2, g.top + (g.bottom - g.top) * 0.8, CONFIG.chests.height * this.layout.scene.h);
+    this.chest = c;
+    await c.appear();
+    await new Promise((r) => this.time.delayedCall(250, r));
+    if (this.chest === c) await c.open();
+  }
+
+  removeChest() {
+    this.chest?.destroy();
+    this.chest = null;
   }
 
   // Смерть врага в лаборатории: искры удачи летят в правый верхний угол (где шкала удачи в бою)
