@@ -69,16 +69,19 @@ export const CONFIG = {
     },
     mira:   { footX: 0.454, footY: 0.992, scale: 0.36, facing: 1 },
     // [ПРЕДЛОЖЕНИЕ] слайм ×1.17 при unitScale 1.35 (было 0.185): иначе 6 слаймов не помещаются без наложений
-    slime:  { footX: 0.491, footY: 0.986, scale: 0.16, facing: 1 },
+    // Новый арт 676×512 смотрит влево. Опора — центр нижнего края капли (замер: x 250..377 → 0.464).
+    // Высота непрозрачной части 501 px против 500 у старого, значит scale 0.16 даёт прежний рост на экране.
+    slime:  { footX: 0.464, footY: 0.988, scale: 0.16, facing: -1 },
   },
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
   // focusX — какая точка картинки по ширине стоит в центре экрана (пока фон статичный).
   // floorY — пол для персонажей (тропа + трава вокруг), от него считаются глубины формации; нет — берётся pathY.
   backgrounds: {
-    forest_1: { key: 'bg_forest_1', file: 'assets/bg_forest_1.jpg', pathY: [0.67, 0.82], floorY: [0.635, 0.895], focusX: 0.5 },
-    forest_2: { key: 'bg_forest_2', file: 'assets/bg_forest_2.jpg', pathY: [0.67, 0.82], floorY: [0.635, 0.895], focusX: 0.5 },
-    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.62, 0.80], floorY: [0.60, 0.88], focusX: 0.5, static: true },
+    // Тропа замерена на новых фонах: 0.672–0.812 у всех трёх.
+    forest_1: { key: 'bg_forest_1', file: 'assets/bg_forest_1.jpg', pathY: [0.67, 0.81], floorY: [0.635, 0.895], focusX: 0.5 },
+    forest_2: { key: 'bg_forest_2', file: 'assets/bg_forest_2.jpg', pathY: [0.67, 0.81], floorY: [0.635, 0.895], focusX: 0.5 },
+    forest_3: { key: 'bg_forest_3', file: 'assets/bg_forest_3.jpg', pathY: [0.67, 0.81], floorY: [0.635, 0.895], focusX: 0.5, static: true },
   },
   stage: {
     background: 'forest_1',  // фон в начале боя (дальше по config.run)

@@ -20,6 +20,13 @@ export class BootScene extends Phaser.Scene {
     }
     this.load.image('aren_body', 'assets/aren_body.webp');
     this.load.image('aren_hand', 'assets/aren_hand.webp');
+    // Пока только загрузка: костюмы (иконки шмоток), сундуки, фон лагеря.
+    // Закрытых редкого и легендарного сундуков ещё нет: появятся файлы — добавить сюда.
+    for (const key of ['costume_cloak', 'costume_mantle',
+      'chest_common_closed', 'chest_common_open', 'chest_rare_open', 'chest_legendary_open']) {
+      this.load.image(key, `assets/${key}.png`);
+    }
+    this.load.image('bg_camp', 'assets/bg_camp.jpg');
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
     preloadMusic(this);
   }
