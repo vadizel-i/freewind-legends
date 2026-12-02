@@ -15,9 +15,18 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(160, height / 2 - 10, width - 320, 20, 10);
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
-    for (const key of ['aren', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
-      'brute', 'spirit', 'seed', 'guardian']) {
-      this.load.image(key, `assets/${key}.png`);
+    const base = ['aren', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
+      'brute', 'spirit', 'seed', 'guardian'];
+    for (const key of base) this.load.image(key, `assets/${key}.png`);
+    // Части рига (config.rig): торс и все части, которых ещё нет в очереди
+    const queued = new Set(base);
+    for (const rig of Object.values(CONFIG.rig)) {
+      if (!rig) continue;
+      for (const key of [rig.torso.texture, ...rig.parts.map((p) => p.texture)]) {
+        if (queued.has(key)) continue;
+        queued.add(key);
+        this.load.image(key, `assets/${key}.png`);
+      }
     }
     this.load.image('aren_body', 'assets/aren_body.webp');
     this.load.image('aren_hand', 'assets/aren_hand.webp');

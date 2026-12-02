@@ -86,6 +86,32 @@ export const CONFIG = {
     guardian: { footX: 0.45, footY: 0.99, scale: 0.3, facing: -1, height: 1.8, core: { x: 0.39, y: 0.51 } },
   },
 
+  // Риг из частей (docs/TASK_anim3.md §0). Ключ — текстура персонажа (def.texture); rig: null (или нет записи) —
+  // старый цельный спрайт из sprites.*. Все координаты — px: torso.foot/hip и part.attach — в текстуре торса
+  // (начало слева-сверху), part.pivot — в текстуре самой части.
+  //   torso: texture, foot — точка опоры (ноги на земле), hip — центр наклона корпуса, depth — слой торса
+  //          среди частей (меньше — часть за торсом), shadowWidth — ширина для тени (px торса).
+  //   sprite: поправки sprites.* для рига (применяются при загрузке, applyRig): footX/footY — доли текстуры
+  //          торса (footY > 1 — ноги ниже торса), bodyTexture, weapon.grip/scale (щит в новых координатах).
+  //   parts[]: role (legA legB armBack armFront cape wingA wingB armL armR club), texture, pivot, attach,
+  //          depth, angle (° в покое, как есть на картинке), scale, mirror (отразить по X), shade (затемнить 0..1),
+  //          sign (+1/-1: куда вращается «вперёд», по умолчанию -1 = висит на pivot сверху), inherit (повторять
+  //          наклон торса; по умолчанию да, кроме ног).
+  // Откат Haldor на цельный спрайт: rig.haldor = null.
+  rig: {
+    haldor: {
+      torso: { texture: 'haldor_body2', foot: { x: 116, y: 519 }, hip: { x: 116, y: 380 }, depth: 10, shadowWidth: 405 },
+      // Щит крепится как раньше, но хват в координатах нового торса (было 331,338 в haldor_body.png)
+      sprite: { footX: 116 / 234, footY: 519 / 417, bodyTexture: 'haldor_body2', weapon: { grip: { x: 197, y: 319 }, scale: 1 } },
+      parts: [
+        { role: 'cape',     texture: 'haldor_cape', pivot: { x: 116, y: 13 }, attach: { x: 71, y: 227 },  depth: 0, angle: 16, scale: 0.95 },
+        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 57, y: 23 },  attach: { x: 59, y: 248 },  depth: 1, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'haldor_lega', pivot: { x: 44, y: 17 },  attach: { x: 90, y: 380 },  depth: 2, angle: 0, scale: 1 },
+        { role: 'legB',     texture: 'haldor_legb', pivot: { x: 48, y: 17 },  attach: { x: 141, y: 380 }, depth: 3, angle: 0, scale: 1 },
+      ],
+    },
+  },
+
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
   // focusX — какая точка картинки по ширине стоит в центре экрана (пока фон статичный).
   // floorY — пол для персонажей (тропа + трава вокруг), от него считаются глубины формации; нет — берётся pathY.
