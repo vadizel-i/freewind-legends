@@ -120,6 +120,31 @@ export const CONFIG = {
           alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 35 } } },
       ],
     },
+    // Aren: части нарисованы в разном масштабе — scale каждой подогнан по aren.png (?lab «Риг», кнопка «референс»).
+    // Рост на экране прежний (sprites.aren.height), строй прежний: spacingWidth/shadowWidth и weapon.scale
+    // пересчитаны со старого aren_body (835 и 897 px при росте 1736 px) на рост торса 659 px.
+    // Посох из экипировки — в кулаке armFront (hold — центр туннеля хвата), grip — строки кулака поверх древка.
+    // gear — шмотки лидера: точки крепления плаща и ожерелья (у Mira — те же слоты).
+    aren: {
+      torso: { texture: 'aren_torso', foot: { x: 158, y: 663 }, hip: { x: 158, y: 440 }, depth: 10, shadowWidth: 341, spacingWidth: 317 },
+      ref: { texture: 'aren', foot: { x: 0.508, y: 0.992 } },
+      // weapon.angle: рука в покое отведена на 14° — посох выпрямлен обратно
+      sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10 } },
+      parts: [
+        { role: 'armBack',  texture: 'aren_armb', pivot: { x: 150, y: 80 }, attach: { x: 62, y: 300 },  depth: 1, angle: 14, scale: 0.38 },
+        { role: 'legA',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 198, y: 470 }, depth: 2, angle: 0, scale: 0.43, shade: 0.14 },
+        { role: 'legB',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 118, y: 470 }, depth: 3, angle: 0, scale: 0.43 },
+        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 9, angle: -14, scale: 0.38,
+          hold: { x: 145, y: 397 }, grip: { top: 352, bottom: 463 } },
+      ],
+      gear: {
+        costume: {
+          cloak:  { texture: 'cape_cloak',  pivot: { x: 210, y: 40 }, attach: { x: 160, y: 290 }, depth: 0, angle: 0, scale: 0.62 },
+          mantle: { texture: 'cape_mantle', pivot: { x: 235, y: 40 }, attach: { x: 160, y: 290 }, depth: 0, angle: 0, scale: 0.6 },
+        },
+        necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 175, y: 300 }, depth: 10.5, angle: 0, scale: 0.3 },
+      },
+    },
   },
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
@@ -303,8 +328,10 @@ export const CONFIG = {
 
   // Экипировка лидера (пока вместо экрана лагеря; в ?lab — переключатели «Лидер»).
   // weapon — ключ config.weapons: текстура посоха в руке и скилл карточки лидера.
-  // costume: null | 'mantle' — Мантия Вольного Ветра меняет ульту на «Ветер звёзд».
-  leader: { weapon: 'staff_wood', costume: null },
+  // costume: null | 'cloak' (дорожный плащ) | 'mantle' — Мантия Вольного Ветра меняет ульту на «Ветер звёзд».
+  // necklace: null | 'restore' — ожерелье восстановления (на груди + зелёная аура). На лидере видны через риг
+  // (config.rig.<облик>.gear). look — облик лидера из looks (SPEC §15: Aren или Mira, только косметика).
+  leader: { weapon: 'staff_wood', costume: null, necklace: null, look: 'aren', looks: ['aren', 'mira'] },
 
   // Оружие лидера. rig — поправки к sprites.aren.weapon под эту текстуру (pivot — доли, tip — px текстуры).
   // skill — способность карточки лидера (тип = функция в BattleScene.castAbility). [ПРЕДЛОЖЕНИЕ] числа.
@@ -603,6 +630,12 @@ export const CONFIG = {
     victory: {
       raiseMs: 360, weaponLift: 64, weaponX: 4, weaponDeg: 10, weaponScale: 1.12, hop: 7, hops: 2,
       rig: { tr: -4, armBack: -140, armFront: 95, cape: 10 },
+    },
+    // [ПРЕДЛОЖЕНИЕ] Свечение шмоток лидера за телом (Unit.syncGearGlow): эллипс на высоте y роста, размер size роста
+    // (widthMul — ширина к высоте), пульс pulseMs на pulseSize. necklace — зелёная аура, mantle — розово-золотое.
+    gear: {
+      necklace: { color: 0xa8d870, alpha: 0.32, size: 0.95, widthMul: 0.8, y: 0.5, pulseMs: 2600, pulseSize: 0.08 },
+      mantle:   { color: 0xf0b48c, alpha: 0.26, size: 1.1, widthMul: 0.75, y: 0.52, pulseMs: 3400, pulseSize: 0.06 },
     },
     // Лечение (Aren): посох вертикально, навершие светится, светлячки к цели, кольцо на земле, искорки и листья.
     heal: {

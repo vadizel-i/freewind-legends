@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import * as anim from './anim.js';
 import * as fx from './fx.js';
-import { opaqueBox } from './formation.js';
+import { opaqueBox, texOf } from './formation.js';
 import { Rig, rigZero } from './rig.js';
 import { Jelly, jellyEnabled } from './jelly.js';
 
@@ -15,7 +15,8 @@ export class Unit {
     this.id = id;
     this.def = def;
     this.side = side; // 'hero' | 'enemy'
-    this.sp = CONFIG.sprites[def.texture];
+    this.tex = texOf(def);   // у лидера — облик из config.leader.look
+    this.sp = CONFIG.sprites[this.tex];
     this.maxHp = def.hp;
     this.hp = def.hp;
     this.alive = true;
@@ -28,7 +29,7 @@ export class Unit {
     this.act = { x: 0, oy: 0, sx: 1, sy: 1, rot: 0 };
     this.react = { x: 0, oy: 0, sx: 1, sy: 1, rot: 0 };
     // Поза частей рига (ключи rig.js): действия и реакции — твины, idle/ходьба — процедурно (anim.rigPose)
-    this.rigCfg = CONFIG.rig?.[def.texture] ?? null;
+    this.rigCfg = CONFIG.rig?.[this.tex] ?? null;
     this.rigAct = rigZero();
     this.rigReact = rigZero();
     this.rigP = rigZero();
@@ -53,7 +54,7 @@ export class Unit {
     this.idleClock = Math.random() * 1000;
 
     this.root = scene.add.container(place.x, place.y);
-    const bodyTex = this.sp.bodyTexture ?? def.texture;
+    const bodyTex = this.sp.bodyTexture ?? this.tex;
     this.body = scene.add.image(0, 0, bodyTex);
     this.haze = scene.add.image(0, 0, bodyTex).setTintFill(CONFIG.colors.haze);
     this.white = scene.add.image(0, 0, bodyTex).setTintFill(0xffffff).setAlpha(0);
@@ -99,7 +100,14 @@ export class Unit {
     // Слайм: сетка поверх картинки (jelly.js); картинки тела остаются невидимыми для рамок и твинов
     this.jelly = !this.rig && jellyEnabled(scene, this) ? new Jelly(scene, this) : null;
     const bodyLayers = this.rig ? [this.rig.c] : [this.body, this.haze, this.white, ...(this.jelly?.meshes ?? [])];
-    this.root.add([this.shadow, ...(back ? wl : []), ...bodyLayers, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
+    // Свечение шмоток лидера (ожерелье — зелёная аура, мантия — розово-золотое) — за телом, над тенью
+    this.gearGlow = [];
+    if (def.leader) {
+      const ADD = Phaser.BlendModes.ADD;
+      this.gearGlow = ['necklace', 'mantle'].map((k) => ({ key: k, on: false, img: scene.add.image(0, 0, 'fx_glow').setBlendMode(ADD).setAlpha(0).setVisible(false) }));
+    }
+    const grip = this.rig?.gripC ? [this.rig.gripC] : [];
+    this.root.add([this.shadow, ...this.gearGlow.map((g) => g.img), ...(back ? wl : []), ...bodyLayers, ...hb, ...(back ? [] : wl), ...grip, ...hf, this.fx]);
     this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
     this.hpShownAt = -Infinity;   // когда последний раз получил урон (полоска HP видна после урона)
@@ -109,13 +117,14 @@ export class Unit {
     this.weaponKey = null;
     this.weaponRig = null;
     if (def.leader && this.weapon) this.equipWeapon(CONFIG.leader.weapon);
+    if (def.leader) this.setGear(CONFIG.leader);
     this.setPlace(place);
     this.sync(0);
   }
 
   // Пересчитать нормализацию спрайта (вызывается и из ?lab).
   applySprite() {
-    this.sp = CONFIG.sprites[this.def.texture];
+    this.sp = CONFIG.sprites[this.tex];
     for (const im of this.layers) im.setOrigin(this.sp.footX, this.sp.footY);
   }
 
@@ -127,7 +136,7 @@ export class Unit {
   }
   // Прозрачность: у рига — на Container целиком (перекрытия частей не просвечивают)
   get alphaParts() {
-    return [this.rig?.c ?? this.body, this.weapon, this.handBack, this.handFront].filter(Boolean);
+    return [this.rig?.c ?? this.body, this.rig?.gripC, this.weapon, this.handBack, this.handFront].filter(Boolean);
   }
   get hazeParts() { return [this.haze, ...(this.rig?.hazes ?? []), ...(this.weapon ? [this.wHaze] : [])]; }
   get whiteParts() { return [this.white, ...(this.rig?.whites ?? []), ...(this.weapon ? [this.wWhite] : [])]; }
@@ -149,6 +158,29 @@ export class Unit {
     this.weaponKey = key;
     this.weaponRig = w.rig;
     this.setWeaponTexture(w.texture);
+  }
+
+  // Шмотки лидера на виду (config.leader: costume — плащ cape_<костюм> за торсом, necklace — ожерелье на груди):
+  // части рига + свечение за телом (anim.gear: ожерелье — зелёная аура, мантия — розово-золотое).
+  setGear({ costume = null, necklace = null } = {}) {
+    this.rig?.setGear({ costume, necklace: !!necklace });
+    for (const g of this.gearGlow) {
+      g.on = g.key === 'necklace' ? !!necklace : costume === g.key;
+      g.img.setVisible(g.on);
+    }
+  }
+
+  // Свечение шмоток: эллипс за телом на высоте груди, мягкий пульс по idle-часам
+  syncGearGlow() {
+    const G = CONFIG.anim.gear, H = this.body.height * this.sp.footY * this.bodyScale;
+    for (const g of this.gearGlow) {
+      if (!g.on) continue;
+      const c = G[g.key];
+      const k = 0.5 + 0.5 * Math.sin((this.idleClock / c.pulseMs) * Math.PI * 2 + this.phase + (g.key === 'mantle' ? 1.7 : 0));
+      const size = H * c.size * (1 + c.pulseSize * k);
+      g.img.setTint(c.color).setPosition(0, -H * c.y).setScale((size * c.widthMul) / 64, size / 64)
+        .setAlpha(this.alive ? c.alpha * (0.75 + 0.25 * k) : 0);
+    }
   }
 
   // Риг оружия: sprites.*.weapon + поправки надетого оружия (ползунки ?lab меняют sprites.*.weapon вживую)
@@ -252,6 +284,7 @@ export class Unit {
     }
     if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
     if (this.core) this.syncCore();
+    if (this.gearGlow.length) this.syncGearGlow();
     // Тень меньше и бледнее с высотой
     const lift = Phaser.Math.Clamp(-oy / 50, 0, 1);
     this.shadow.setScale(1 - lift * 0.4);

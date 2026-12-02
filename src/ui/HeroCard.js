@@ -158,7 +158,8 @@ export class HeroCard extends CardBase {
 
   build() {
     const size = this.ringR * 2 - 22;
-    const portrait = this.scene.add.image(0, this.cy, `portrait_${this.unit.def.texture}`).setDisplaySize(size, size);
+    const pk = this.scene.textures.exists(`portrait_${this.unit.tex}`) ? `portrait_${this.unit.tex}` : `portrait_${this.unit.def.texture}`;
+    const portrait = this.scene.add.image(0, this.cy, pk).setDisplaySize(size, size);
     this.dim = this.scene.add.circle(0, this.cy, size / 2, CONFIG.colors.ink, 0.35);
     // Значок на краю кольца справа снизу, радиус 0.42 × ringR
     const off = this.ringR * 0.72;

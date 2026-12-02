@@ -41,11 +41,13 @@ export function opaqueBox(scene, key) {
   return box;
 }
 
-export const bodyKey = (def) => CONFIG.sprites[def.texture].bodyTexture ?? def.texture;
+// Текстура персонажа: у лидера — выбранный облик (config.leader.look: Aren или Mira), иначе def.texture
+export const texOf = (def) => (def.leader && CONFIG.leader?.look) || def.texture;
+export const bodyKey = (def) => CONFIG.sprites[texOf(def)].bodyTexture ?? texOf(def);
 
 // Масштаб текстуры тела. Герой с sprites.height — из роста (п.3), иначе sprite.scale × unitScale.
 export function bodyScaleFor(scene, layout, def) {
-  const sp = CONFIG.sprites[def.texture];
+  const sp = CONFIG.sprites[texOf(def)];
   const F = CONFIG.formation;
   if (sp.height && F.heroHeight) {
     const box = opaqueBox(scene, bodyKey(def));
@@ -59,7 +61,7 @@ export function bodyScaleFor(scene, layout, def) {
 export function halfWidth(scene, layout, def, t) {
   const box = opaqueBox(scene, bodyKey(def));
   // У рига торс уже цельного спрайта: ширину для расстановки задаёт rig.torso.spacingWidth
-  const w = CONFIG.rig?.[def.texture]?.torso.spacingWidth ?? box.w;
+  const w = CONFIG.rig?.[texOf(def)]?.torso.spacingWidth ?? box.w;
   return (w * bodyScaleFor(scene, layout, def) * depthOf({ top: 0, bottom: 1 }, t).scale) / 2;
 }
 
@@ -86,7 +88,7 @@ export function squadPlaces(scene, layout, ground) {
 
 // Правый край героя в покое (тело + оружие по непрозрачной части), px мира. Герои смотрят вправо.
 export function heroRightEdge(scene, id, place) {
-  const def = CONFIG.heroes[id], sp = CONFIG.sprites[def.texture];
+  const def = CONFIG.heroes[id], sp = CONFIG.sprites[texOf(def)];
   const box = opaqueBox(scene, bodyKey(def));
   let r = box.x1;
   const w = sp.weapon;

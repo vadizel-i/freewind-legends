@@ -76,7 +76,7 @@ export class LabPanel {
     const ids = lab.unitIds;
     const sel = lab.selected, tgt = lab.target;
     const bgId = lab.stage.bgId;
-    const tex = lab.unit(sel).def.texture;
+    const tex = lab.unit(sel).tex;
     const sp = CONFIG.sprites[tex];
     const isHero = !!CONFIG.formation.heroes[sel];
     const place = isHero ? CONFIG.formation.heroes[sel] : CONFIG.formation;
@@ -173,7 +173,9 @@ export class LabPanel {
     const T = u.body, out = [];
     out.push(this.slider('hip.x', cfg.torso.hip, 'x', 0, T.width, 1, br), this.slider('hip.y', cfg.torso.hip, 'y', 0, T.height, 1, br));
     for (const part of u.rig.parts) {
-      const c = part.cfg, w = part.main.width, h = part.main.height, n = c.role;
+      // Шмотки: ползунки правят надетый вариант (config.rig.*.gear); снятые не показываются
+      if (part.cfg.gear && part.hidden) continue;
+      const c = part.cfg.gear ? part.alt : part.cfg, w = part.main.width, h = part.main.height, n = part.cfg.role;
       out.push(this.h('div', { className: 'note', textContent: `${n} · ${c.texture}` }),
         this.slider(`${n} attach.x`, c.attach, 'x', 0, T.width, 1, br), this.slider(`${n} attach.y`, c.attach, 'y', 0, T.height * 1.3, 1, br),
         this.slider(`${n} pivot.x`, c.pivot, 'x', 0, w, 1, br), this.slider(`${n} pivot.y`, c.pivot, 'y', 0, h, 1, br),
@@ -181,11 +183,17 @@ export class LabPanel {
         this.slider(`${n} depth`, c, 'depth', -5, 15, 0.5, br));
     }
     // Ручная поза (слой действия): те же ключи, что в config.anim.*.rig; хвост «Y» — подъём части в px
-    const keys = ['tr', 'tx', 'ty', ...u.rig.parts.flatMap((p) => [p.cfg.role, `${p.cfg.role}Y`])];
+    const keys = ['tr', 'tx', 'ty', ...new Set(u.rig.parts.flatMap((p) => [p.cfg.role, `${p.cfg.role}Y`]))].filter((k) => k in u.rigAct);
     out.push(this.h('div', { className: 'note', textContent: 'Поза вручную (rigAct): вперёд +, ° / px' }),
       ...keys.map((k) => { const px = /^t[xy]$|Y$/.test(k), m = px ? 40 : 150; return this.slider(`поза ${k}`, u.rigAct, k, -m, m, 0.5, null); }));
     const reset = () => { Object.keys(u.rigAct).forEach((k) => { u.rigAct[k] = 0; }); this.render(); };
     out.push(this.buttons([{ label: 'Сбросить позу' }, { label: 'Copy rig' }], () => false, (o) => (o.label === 'Copy rig' ? this.copyRig(tex) : reset())));
+    // Референс: цельная картинка (rig.ref) того же роста — поверх (полупрозрачно) или рядом
+    if (cfg.ref) {
+      const lab = this.lab;
+      out.push(this.buttons([{ label: 'референс поверх', value: 'over' }, { label: 'референс рядом', value: 'side' }], (o) => lab.refMode === o.value,
+        (o) => { lab.refMode = lab.refMode === o.value ? 'off' : o.value; this.render(); }));
+    }
     return this.group(`Риг: ${tex}`, ...out);
   }
 

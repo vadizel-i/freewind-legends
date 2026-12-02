@@ -64,7 +64,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
       { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, туман, пауза, приземление стража' },
       { id: 'weapon', label: 'оружие', branch: (u) => this.weaponBranch(u), run: async () => {}, title: 'Ползунки рига оружия выбранного героя (у Aren с посохом ветра — поправки weapons.staff_wind.rig)' },
-      { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon?.hand ? `sprites.${u.def.texture}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
+      { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.tex]?.weapon?.hand ? `sprites.${u.tex}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
     this.currentAction = null;
@@ -262,9 +262,9 @@ export class LabScene extends Phaser.Scene {
 
   // Риг оружия: у лидера с поправками надетого оружия — они, иначе sprites.*.weapon
   weaponBranch(u) {
-    if (!CONFIG.sprites[u.def.texture]?.weapon) return null;
+    if (!CONFIG.sprites[u.tex]?.weapon) return null;
     const rig = u.def.leader && u.weaponKey ? CONFIG.weapons[u.weaponKey].rig : null;
-    return rig && Object.keys(rig).length ? `weapons.${u.weaponKey}.rig` : `sprites.${u.def.texture}.weapon`;
+    return rig && Object.keys(rig).length ? `weapons.${u.weaponKey}.rig` : `sprites.${u.tex}.weapon`;
   }
 
   // Скилл лидера type (volley | tornado): надевает нужный посох и играет по врагу стенда
@@ -443,7 +443,26 @@ export class LabScene extends Phaser.Scene {
       u.setPlace(u.side === 'enemy' ? { ...p, x: u.x } : p);
     }
     for (const u of Object.values(this.units)) u.sync(delta);
+    this.syncRef();
     this.drawOverlay();
+  }
+
+  // Референс рига (config.rig.*.ref — цельная картинка): полупрозрачно поверх героя или рядом, тот же рост на экране.
+  // refMode: off | over | side (кнопка «референс» в группе «Риг»).
+  syncRef() {
+    this.refImgs ??= {};
+    for (const [id, u] of Object.entries(this.units)) {
+      const r = u.rigCfg?.ref;
+      let im = this.refImgs[id];
+      if (!r || !this.refMode || this.refMode === 'off' || !u.root.active) { im?.setVisible(false); continue; }
+      if (!im || im.texture.key !== r.texture) { im?.destroy(); im = this.refImgs[id] = this.add.image(0, 0, r.texture); }
+      const box = formation.opaqueBox(this, r.texture);
+      const h = CONFIG.formation.heroHeight * this.layout.scene.h * (u.sp.height ?? 1) * u.rowScale;
+      const k = h / (r.foot.y * box.texH - box.y0);
+      const side = this.refMode === 'side';
+      im.setVisible(true).setOrigin(r.foot.x, r.foot.y).setScale(k)
+        .setPosition(u.x + (side ? -box.w * k * 1.05 : 0), u.y).setAlpha(side ? 1 : 0.45).setDepth(u.y + (side ? 0 : 3000));
+    }
   }
 
   // Точки опоры, рамки тел, зона касания карточек, полоса тропы, ряды, зона искр.

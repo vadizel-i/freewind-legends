@@ -15,14 +15,16 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(160, height / 2 - 10, width - 320, 20, 10);
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
-    const base = ['aren', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
+    const base = ['aren', 'mira', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
       'brute', 'spirit', 'seed', 'guardian'];
     for (const key of base) this.load.image(key, `assets/${key}.png`);
     // Части рига (config.rig): торс и все части, которых ещё нет в очереди
     const queued = new Set(base);
     for (const rig of Object.values(CONFIG.rig)) {
       if (!rig) continue;
-      for (const key of [rig.torso.texture, ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)])]) {
+      const gear = [...Object.values(rig.gear?.costume ?? {}), ...(rig.gear?.necklace ? [rig.gear.necklace] : [])].map((g) => g.texture);
+      const weapon = rig.sprite?.weapon?.texture ? [rig.sprite.weapon.texture] : [];
+      for (const key of [rig.torso.texture, ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)]), ...gear, ...weapon]) {
         if (queued.has(key)) continue;
         queued.add(key);
         this.load.image(key, `assets/${key}.png`);
@@ -42,6 +44,9 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     for (const id of CONFIG.party) this.makePortrait(CONFIG.heroes[id]);
+    // Портреты обликов лидера (Aren / Mira): та же рамка, что у героя-лидера
+    const leader = Object.values(CONFIG.heroes).find((h) => h.leader);
+    for (const look of CONFIG.leader.looks ?? []) if (leader) this.makePortrait({ ...leader, texture: look });
     this.scene.start(this.registry.get('lab') ? 'Lab' : 'Battle');
   }
 
