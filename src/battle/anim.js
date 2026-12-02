@@ -33,6 +33,19 @@ export const wait = (u, ms) => tw(u, { targets: { v: 0 }, v: 1, duration: ms });
 // Поза частей рига: покой (все ключи в ноль) и твин слоя позы (rigAct — действие, rigReact — реакция).
 const RIG_REST = Object.fromEntries(RIG_KEYS.map((k) => [k, 0]));
 const rigTo = (u, pose, ms, ease = 'Sine.InOut', layer = u.rigAct) => tw(u, { targets: layer, ...pose, duration: ms, ease });
+// То же с перекрытием: вторичные ключи (anim.rig.overlap: доля длительности) стартуют позже основных и
+// догоняют к концу фазы — корпус идёт за ногами, рука и плащ за корпусом (их пружины дают ещё и перелёт).
+function rigToOverlap(u, pose, ms, ease = 'Sine.InOut', layer = u.rigAct) {
+  if (!pose) return null;
+  const O = A().rig.overlap, groups = new Map();
+  for (const [k, v] of Object.entries(pose)) {
+    const f = O[k.replace(/Y$/, '')] ?? 0;
+    if (!groups.has(f)) groups.set(f, {});
+    groups.get(f)[k] = v;
+  }
+  return Promise.all([...groups].map(([f, p]) =>
+    tw(u, { targets: layer, ...p, delay: ms * f, duration: Math.max(1, ms * (1 - f)), ease })));
+}
 const scalePose = (pose, k) => Object.fromEntries(Object.entries(pose).map(([key, v]) => [key, v * k]));
 
 // Остановить твины слоя (например, react перед новой реакцией).
@@ -120,12 +133,25 @@ export function chestPoint(u) {
 
 export function setIdle(u, mode, blendMs = 220) {
   if (u.idle.mode === mode) return Promise.resolve();
+  if (u.rig) {
+    const W = A().rig.walk;
+    // Ходьба из полного покоя стартует с нейтральной фазы (ноги вместе, нога A начинает перенос), без рывка;
+    // если ходьба ещё не успела затухнуть — фаза продолжается
+    if (mode === 'step') {
+      if (u.idle.blend >= 1) u.walkClock = (-u.phase / (Math.PI * 2)) * A().step.periodMs * u.tempo;
+      blendMs = W.startMs;
+    } else if (u.idle.mode === 'step' && mode === u.defaultIdle) blendMs = W.stopMs;
+  }
+  // Разворот незаконченного перехода (ходьба ↔ покой туда-обратно): продолжаем с той же смеси, без скачка позы
+  const b = u.idle.blend;
+  const reverse = b < 1 && u.idle.prev === mode;
   u.idle.prev = u.idle.mode;
   u.idle.mode = mode;
-  u.idle.blend = 0;
+  u.idle.blend = reverse ? 1 - b : 0;
   u.scene.tweens.killTweensOf(u.idle);
   return new Promise((res) => u.scene.tweens.add({
-    targets: u.idle, blend: 1, duration: blendMs, ease: 'Sine.InOut', onComplete: res,
+    targets: u.idle, blend: 1, duration: reverse ? Math.max(60, blendMs * b) : blendMs,
+    ease: reverse ? 'Sine.Out' : 'Sine.InOut', onComplete: res,
   }));
 }
 
@@ -224,13 +250,22 @@ function walkPhase(u) {
   return (u.walkClock / (A().step.periodMs * u.tempo)) * Math.PI * 2 + u.phase;
 }
 
+// Фаза ноги с перекосом: перенос вперёд (cos > 0) быстрее, опора медленнее (skew 0 — чистый синус)
+const legPhase = (ph, skew) => ph + skew * Math.sin(ph);
+// Вес на постановке: острый пик чуть после того, как ступня встала (нога A — sin ψ = 1 на переднем краю)
+function plantPulse(ph, W) {
+  const f = (x) => Math.pow(Math.max(0, Math.sin(x)), W.squashPow);
+  const lag = W.plantLag * Math.PI * 2;
+  return f(legPhase(ph - lag, W.skew)) + f(legPhase(ph - lag + Math.PI, W.skew));
+}
+
 // Ходьба, общая часть: корпус на ногах не прыгает, только squash в момент постановки (ступня встала —
 // ног не видно под телом) и пыль. Подскоки и качание частей — в rigIdleInto.
 function rigWalkGlobal(u, o) {
   const W = A().rig.walk;
   const ph = walkPhase(u);
-  // Постановки ступней — на крайних точках шага (|sin| = 1), два за цикл
-  const plant = Math.pow(Math.abs(Math.sin(ph)), W.squashPow);
+  // Постановки ступней — на крайних точках шага, два за цикл; вес приходит чуть позже касания
+  const plant = plantPulse(ph, W);
   o.sy = 1 - W.squash * plant;
   o.sx = 1 + W.squash * 0.6 * plant;
   const n = Math.floor((ph + Math.PI / 2) / Math.PI);
@@ -245,19 +280,22 @@ function rigIdleInto(u, mode, out) {
   rigZero(out);
   const R = A().rig;
   if (mode === 'step') {
-    const W = R.walk, ph = walkPhase(u);
-    const s = Math.sin(ph), cs = Math.cos(ph);
-    // Ноги в противофазе; нога в фазе переноса вперёд (cos > 0 для A) приподнята
-    out.legA = W.legDeg * s;
-    out.legB = -W.legDeg * s;
-    out.legAY = -W.lift * Math.max(0, cs);
-    out.legBY = -W.lift * Math.max(0, -cs);
+    const W = R.walk, ph = walkPhase(u), TAU = Math.PI * 2;
+    // Ноги в противофазе, с перекосом фазы: перенос быстрее опоры. Нога в переносе (cos ψ > 0) приподнята,
+    // подъём — плавный горб cos^liftPow (без излома на отрыве и постановке)
+    const pa = legPhase(ph, W.skew), pb = legPhase(ph + Math.PI, W.skew);
+    out.legA = W.legDeg * Math.sin(pa);
+    out.legB = W.legDeg * Math.sin(pb);
+    out.legAY = -W.lift * Math.pow(Math.max(0, Math.cos(pa)), W.liftPow);
+    out.legBY = -W.lift * Math.pow(Math.max(0, Math.cos(pb)), W.liftPow);
     // Два подскока за цикл: корпус выше всего в момент переноса ноги, ниже всего на постановке. Бёдра опускаются
     // ровно настолько, насколько укорачивает ногу наклон (L·(1−cos θ)) — стоящая ступня остаётся на земле.
-    out.ty = W.legLenPx * (1 - Math.cos(W.legDeg * Math.abs(s) * DEG)) - W.bob * (1 - Math.abs(s));
-    out.tr = W.leanDeg + W.wobbleDeg * s;
-    out.armBack = W.armDeg * s;                       // в противофазе ноге B
-    out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * Math.PI * 2);
+    // Подскок корпуса чуть отстаёт от ног (bobLag), качание корпуса — ещё позже (wobbleLag): перекрытие движений.
+    const s = Math.sin(pa), sb = Math.sin(legPhase(ph - W.bobLag * TAU, W.skew));
+    out.ty = W.legLenPx * (1 - Math.cos(W.legDeg * Math.abs(s) * DEG)) - W.bob * (1 - Math.abs(sb));
+    out.tr = W.leanDeg + W.wobbleDeg * Math.sin(ph - W.wobbleLag * TAU);
+    out.armBack = W.armDeg * Math.sin(ph - W.armLag * TAU);   // в противофазе ноге B, с запаздыванием
+    out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * TAU);
   } else if (mode === 'breath') {
     const I = R.idle, t = u.idleClock / u.tempo;
     out.armBack = I.armDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase);
@@ -448,6 +486,7 @@ export async function hit(u, { from = null, crit = false } = {}) {
   const c = A().hit, r = u.react, s = u.scene;
   const token = ++u.hitToken;
   stopLayer(u, r);
+  stopLayer(u, u.rigReact);
   hitStop([u, from], c.hitStopMs);
   // Один белый тон (не мигание)
   const whites = u.whiteParts;
@@ -473,12 +512,12 @@ export async function hit(u, { from = null, crit = false } = {}) {
   }
   await Promise.all([
     tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * q * (crit ? c.critMul : 1), sy: 1 - c.squash * q * (crit ? c.critMul : 1), duration: c.outMs, ease: 'Quad.Out' }),
-    rg ? rigTo(u, scalePose(rg, k), c.outMs, 'Quad.Out', u.rigReact) : null,
+    rg ? rigToOverlap(u, scalePose(rg, k), c.outMs, 'Quad.Out', u.rigReact) : null,
   ]);
   if (token !== u.hitToken) return;
   await Promise.all([
     tw(u, { targets: r, x: 0, sx: 1, sy: 1, duration: c.backMs, ease: 'Back.Out' }),
-    rg ? rigTo(u, RIG_REST, c.backMs, 'Back.Out', u.rigReact) : null,
+    rg ? rigToOverlap(u, RIG_REST, c.backMs, 'Sine.Out', u.rigReact) : null,
   ]);
 }
 
@@ -497,7 +536,7 @@ export async function knockout(u) {
   await Promise.all([
     tw(u, { targets: u.act, x: 0, oy: 0, sy: rg?.sy ?? c.sy, sx: rg?.sx ?? c.sx, rot: (rg?.leanDeg ?? c.leanDeg) * DEG, duration: c.ms, ease: 'Cubic.Out' }),
     tw(u, { targets: u.react, x: 0, sx: 1, sy: 1, duration: c.ms * 0.5, ease: 'Sine.Out' }),
-    rg ? rigTo(u, rg.pose, c.ms, 'Cubic.Out') : null,
+    rg ? rigToOverlap(u, rg.pose, c.ms, 'Cubic.Out') : null,
     rg ? rigTo(u, RIG_REST, c.ms * 0.5, 'Sine.Out', u.rigReact) : null,
     tw(u, { targets: u.alphaParts, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u.hazeParts, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
@@ -920,18 +959,18 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   const dash = dashLen(u, target, c);
   // Части рига: ноги в выпад, корпус вперёд, рука назад, плащ отлетает (config.anim.shieldBash.rig)
   const R = u.rig ? c.rig : null;
-  const rg = (pose, ms, ease) => (R ? rigTo(u, pose, ms, ease) : null);
+  const rg = (pose, ms, ease) => (R ? rigToOverlap(u, pose, ms, ease) : null);
   // 1. Щит к груди, присед
   await Promise.all([
     tw(u, { targets: w, x: c.pullX, rot: c.pullDeg * DEG, s: c.pullScale, duration: c.pullMs, ease: 'Quad.Out' }),
-    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.pullMs, ease: 'Quad.Out' }),
-    rg(R?.pull, c.pullMs, 'Quad.Out'),
+    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.pullMs, ease: 'Sine.InOut' }),
+    rg(R?.pull, c.pullMs, 'Sine.InOut'),
   ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
   // 2. Рывок до контакта
   await Promise.all([
     tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' }),
-    rg(R?.dash, c.dashMs, 'Quad.In'),
+    rg(R?.dash, c.dashMs, 'Sine.In'),
   ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
   // 3. Щит выбрасывается вперёд
@@ -956,7 +995,7 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   await Promise.all([
     tw(u, { targets: w, x: -c.overshoot * 0.5, rot: -3 * DEG, s: 1, duration: c.returnMs, ease: 'Back.Out' }),
     tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
-    rg({ ...RIG_REST, ...R?.back }, c.returnMs, 'Back.Out'),
+    rg({ ...RIG_REST, ...R?.back }, c.returnMs, 'Cubic.Out'),
   ]);
   if (token !== u.actToken) return;
   done();
@@ -964,7 +1003,7 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
     tw(u, { targets: w, x: 0, rot: 0, duration: c.settleMs, ease: 'Sine.Out' }),
     tw(u, { targets: a, x: 0, duration: c.settleMs, ease: 'Sine.Out' }),
     tw(u, { targets: a, sy: 1 - 0.035, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
-    rg(RIG_REST, c.settleMs, 'Sine.Out'),
+    rg(RIG_REST, c.settleMs, 'Sine.InOut'),
   ]);
 }
 

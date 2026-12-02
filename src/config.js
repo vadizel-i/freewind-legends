@@ -459,7 +459,13 @@ export const CONFIG = {
     //   (= противофаза ноге B) ±armDeg, плащ ±capeDeg с запаздыванием capeLag цикла и пружиной (на остановке
     //   1–2 затухающих колебания), squash в момент постановки (squashPow — острота пика), пыль через dustEvery
     //   постановок. minRate — доля скорости цикла в начале и конце марша.
+    //   Органика (доли цикла): skew — перенос ноги быстрее опоры (0 — синус), liftPow — мягкость подъёма ступни,
+    //   plantLag — вес (squash) приходит чуть после касания, bobLag/wobbleLag/armLag — подскок, качание корпуса
+    //   и рука отстают от ног. startMs/stopMs — вход в ходьбу и выход в покой.
+    //   overlap — доля длительности фазы действия, на которую ключ стартует позже (корпус за ногами, рука и
+    //   плащ за корпусом), догоняет к концу фазы.
     rig: {
+      overlap: { tx: 0.08, ty: 0.08, tr: 0.12, armBack: 0.22, armFront: 0.22, cape: 0.3 },
       spring: {
         cape:     { stiffness: 300, damping: 0.28, maxDeg: 45 },
         armBack:  { stiffness: 340, damping: 0.4, maxDeg: 35 },
@@ -470,6 +476,7 @@ export const CONFIG = {
       walk: {
         legDeg: 22, legLenPx: 60, lift: 7, bob: 2.5, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
+        skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
       },
     },
     melee: {
