@@ -133,10 +133,14 @@ export const CONFIG = {
       aren:   { depth: 0.92, jitter: -3 },
       naia:   { depth: 0.20, jitter: 4 },
     },
-    // Враги зеркально: передний на enemyFrontX, остальные лесенкой назад и вправо;
-    // глубины равномерно в [depth.min, depth.max] под размер волны, шаг x от силуэтов × overlap;
-    // если не влезает до правого края (edgeMargin) — шаг сжимается.
-    enemyFrontX: 0.62,
+    // Враги сеткой по дорожкам (formation.enemyGrid). lanes — глубины дорожек = глубины героев
+    // (враг стоит напротив героя), порядок заполнения: середина → ближняя → дальняя.
+    // Слот i: дорожка lanes[i % L], колонка floor(i / L); шаг колонки = ширина врага × colGap
+    // (сжимается до правого края, edgeMargin). Ближняя и дальняя сдвинуты на stagger × полуширины.
+    // Передний враг дорожки не ближе engageGap (px) к правому краю героя этой дорожки — коридор
+    // для снарядов и магии. maxOnField (по умолчанию дорожки × 3): лишние ждут за краем (spawnX).
+    enemyFrontX: 0.64,
+    enemyGrid: { lanes: [0.60, 0.92, 0.20], colGap: 0.9, stagger: 0.18, engageGap: 70 },
     edgeMargin: 8,     // враг не выходит за правый край экрана (px)
     spawnX: 1.12,
   },
@@ -286,7 +290,7 @@ export const CONFIG = {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
       land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
     },
-    lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 24, hop: 8, returnMs: 240 },
+    lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 70, hop: 8, returnMs: 240 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
     // взмах вперёд с перелётом, снаряд из tip, отдача, возврат пружиной.

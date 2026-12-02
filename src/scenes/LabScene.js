@@ -124,7 +124,7 @@ export class LabScene extends Phaser.Scene {
 
   placeFor(id) {
     if (CONFIG.heroes[id]) return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
-    const p = formation.enemyLadder(this, this.layout, this.stage.ground, 'slime', 1)[0];
+    const p = formation.enemyGrid(this, this.layout, this.stage.ground, 'slime', 1)[0];
     const d = formation.depthOf(this.stage.ground, p.t);
     return { x: p.x, y: d.y, row: d, bodyScale: p.bodyScale };
   }

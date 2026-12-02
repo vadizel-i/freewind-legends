@@ -68,9 +68,9 @@ export class BattleScene extends Phaser.Scene {
     return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
   }
 
-  // entry — место лесенки, закреплённое за врагом при появлении
+  // entry — слот сетки, закреплённый за врагом; ждущий за краем стоит на средней дорожке
   enemyPlace(slotIndex, x, entry = this.ladder[slotIndex]) {
-    const p = entry;
+    const p = entry ?? this.ladder[0];
     const d = formation.depthOf(this.stage.ground, p.t);
     return { x, y: d.y, row: d, bodyScale: p.bodyScale };
   }
@@ -93,10 +93,8 @@ export class BattleScene extends Phaser.Scene {
 
   applyLayout() {
     if (this.ladderSpec) {
-      const next = this.ladderNext;
       this.setLadder(this.ladderSpec.type, this.ladderSpec.n);
-      this.ladderNext = next;
-      this.aliveEnemies().forEach((e) => { if (this.ladder[e.slot]) e.ladderPos = this.ladder[e.slot]; });
+      this.aliveEnemies().forEach((e) => { if (e.slot != null && this.ladder[e.slot]) e.ladderPos = this.ladder[e.slot]; });
     }
     this.placeUnits();
     const rects = this.cardRects();
@@ -215,20 +213,31 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  // Лесенка врагов под размер волны (пересчитывается при смене раскладки)
+  // Сетка врагов под размер волны (пересчитывается при смене раскладки)
   setLadder(type, n) {
     this.ladderSpec = { type, n };
-    this.ladder = formation.enemyLadder(this, this.layout, this.stage.ground, type, n);
-    this.ladderNext = 0;
+    this.ladder = formation.enemyGrid(this, this.layout, this.stage.ground, type, n);
+  }
+
+  // Первый свободный слот сетки (порядок: середина → ближняя → дальняя); нет — null
+  freeSlot() {
+    const busy = new Set(this.aliveEnemies().map((e) => e.slot));
+    const i = this.ladder.findIndex((_, k) => !busy.has(k));
+    return i < 0 ? null : i;
+  }
+
+  claimSlot(e) {
+    e.slot = this.freeSlot();
+    e.ladderPos = e.slot == null ? null : this.ladder[e.slot];
   }
 
   spawnEnemy(type) {
     const d = CONFIG.enemies[type];
-    // Следующее место лесенки по порядку появления
-    const slot = this.ladderNext++ % this.ladder.length;
+    // Свободный слот; если поле заполнено (formation.maxOnField) — ждёт за краем, пока слот не освободится
+    const slot = this.freeSlot();
     const e = new Unit(this, type, d, 'enemy', this.enemyPlace(slot, CONFIG.formation.spawnX * this.layout.W));
     e.slot = slot;
-    e.ladderPos = this.ladder[slot];
+    e.ladderPos = slot == null ? null : this.ladder[slot];
     this.enemies.push(e);
     return e;
   }
@@ -313,7 +322,8 @@ export class BattleScene extends Phaser.Scene {
 
   densestEnemy(radius) {
     let best = null, bestN = -1;
-    for (const e of this.aliveEnemies()) {
+    // Только враги на экране (ждущие за краем не цель)
+    for (const e of this.aliveEnemies().filter((o) => o.x < this.layout.W - 20)) {
       const n = this.aliveEnemies().filter((o) => Phaser.Math.Distance.Between(e.x, e.y, o.x, o.y) <= radius).length;
       if (n > bestN) { best = e; bestN = n; }
     }
@@ -346,6 +356,7 @@ export class BattleScene extends Phaser.Scene {
     const shift = target.x - this.squadFrontX;
     const jump = CONFIG.anim.slimeJump;
     for (const e of this.aliveEnemies()) {
+      if (!e.ladderPos) { this.claimSlot(e); if (!e.ladderPos) continue; }
       if (time < e.stunUntil) continue;
       // Слот, но не дальше правого края экрана (половина ширины врага + отступ)
       const half = (e.body.width * e.bodyScale * e.rowScale) / 2;

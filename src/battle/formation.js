@@ -82,21 +82,51 @@ export function squadPlaces(scene, layout, ground) {
   return out;
 }
 
-// Враги зеркально: передний на enemyFrontX, остальные лесенкой назад и вправо;
-// глубины равномерно в [min, max] под размер волны; шаг сжимается, если не влезает до правого края.
-export function enemyLadder(scene, layout, ground, type, n) {
-  const F = CONFIG.formation, D = F.depth;
+// Правый край героя в покое (тело + оружие по непрозрачной части), px мира. Герои смотрят вправо.
+export function heroRightEdge(scene, id, place) {
+  const def = CONFIG.heroes[id], sp = CONFIG.sprites[def.texture];
+  const box = opaqueBox(scene, bodyKey(def));
+  let r = box.x1;
+  const w = sp.weapon;
+  if (w && scene.textures.exists(w.texture)) {
+    const wb = opaqueBox(scene, w.texture);
+    r = Math.max(r, w.grip.x + (wb.x1 - w.pivot.x * wb.texW) * w.scale);
+  }
+  return place.x + (r - sp.footX * box.texW) * place.bodyScale * place.row.scale;
+}
+
+// Сколько врагов одновременно стоит на поле (остальные ждут за краем, spawnX).
+export function maxOnField() {
+  const G = CONFIG.formation.enemyGrid;
+  return G.maxOnField ?? G.lanes.length * 3;
+}
+
+// Враги сеткой по дорожкам (config.formation.enemyGrid). Слот i: дорожка lanes[i % L], колонка floor(i / L).
+// Передний x дорожки — не меньше enemyFrontX и не ближе engageGap к правому краю героя этой дорожки
+// (герой с ближайшей глубиной); x = передний + колонка × (ширина врага × colGap), шаг сжимается до правого края.
+// Дорожки, кроме средней по глубине, сдвинуты вправо на stagger × полуширины. n — сколько слотов нужно.
+export function enemyGrid(scene, layout, ground, type, n) {
+  const F = CONFIG.formation, G = F.enemyGrid;
   const def = CONFIG.enemies[type];
-  const depths = n <= 1 ? [D.max] : Array.from({ length: n }, (_, i) => L(D.max, D.min, i / (n - 1)));
-  const halves = depths.map((t) => halfWidth(scene, layout, def, t));
-  const x0 = F.enemyFrontX * layout.W;
-  const steps = depths.map((_, i) => (i === 0 ? 0 : (halves[i - 1] + halves[i]) * F.overlap));
-  const total = steps.reduce((a, b) => a + b, 0);
-  const room = layout.W - F.edgeMargin - halves[n - 1] - x0;
-  const k = total > room && total > 0 ? Math.max(0, room / total) : 1;
-  let x = x0;
-  return depths.map((t, i) => {
-    x += steps[i] * k;
-    return { x, t, bodyScale: bodyScaleFor(scene, layout, def) };
+  const count = Math.max(1, Math.min(n, maxOnField()));
+  const lanes = G.lanes, Ln = lanes.length;
+  const mid = [...lanes].sort((a, b) => a - b)[Math.floor(Ln / 2)];
+  const squad = squadPlaces(scene, layout, ground);
+  const bodyScale = bodyScaleFor(scene, layout, def);
+  const laneInfo = lanes.map((t, li) => {
+    const d = depthOf(ground, t);
+    const half = halfWidth(scene, layout, def, d.t);
+    const hero = CONFIG.party.reduce((a, b) => (Math.abs(F.heroes[b].depth - t) < Math.abs(F.heroes[a].depth - t) ? b : a));
+    const gapX = heroRightEdge(scene, hero, squad[hero]) + G.engageGap + half;
+    const front = Math.max(F.enemyFrontX * layout.W, gapX) + (t === mid ? 0 : G.stagger * half);
+    const cols = Math.ceil((count - li) / Ln);
+    const room = layout.W - F.edgeMargin - half;
+    let step = 2 * half * G.colGap;
+    if (cols > 1 && front + step * (cols - 1) > room) step = Math.max(0, (room - front) / (cols - 1));
+    return { t: d.t, front: Math.min(front, Math.max(room, F.enemyFrontX * layout.W)), step };
+  });
+  return Array.from({ length: count }, (_, i) => {
+    const li = laneInfo[i % Ln], col = Math.floor(i / Ln);
+    return { x: li.front + col * li.step, t: li.t, bodyScale };
   });
 }
