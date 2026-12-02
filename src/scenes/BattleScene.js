@@ -58,8 +58,8 @@ export class BattleScene extends Phaser.Scene {
   // Ряды следуют за землёй (при смене фона плавно сдвигаются вместе с ней)
   placeUnits() {
     const sq = formation.squadPlaces(this, this.layout, this.stage.ground);
-    this.squadFrontX = sq[CONFIG.party[0]].x;
-    this.heroes.forEach((h) => h.setPlace(sq[h.id]));
+    // Милишник может выйти из строя вперёд на advance (держит контакт с врагом)
+    this.heroes.forEach((h) => h.setPlace({ ...sq[h.id], x: sq[h.id].x + (h.advance ?? 0) }));
     this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x, e.ladderPos)));
   }
 
@@ -348,57 +348,115 @@ export class BattleScene extends Phaser.Scene {
     this.updateHud();
   }
 
+  // ---------- Ближний бой (config.melee) ----------
+  onScreen(u) { return u.x < this.layout.W - 20; }
+
+  // Цель врага держится, пока жива; новая — по def.aggro: front — передний герой, nearest — ближайший.
+  enemyTarget(e) {
+    if (e.target?.alive) return e.target;
+    const alive = this.aliveHeroes();
+    if (!alive.length) return null;
+    e.target = e.def.aggro === 'nearest'
+      ? alive.reduce((a, b) => (Phaser.Math.Distance.Between(e.x, e.y, b.x, b.y) < Phaser.Math.Distance.Between(e.x, e.y, a.x, a.y) ? b : a))
+      : this.frontHero();
+    return e.target;
+  }
+
+  // Цель героя-милишника: держится, пока жива и на экране; новая — ближайший враг на экране.
+  heroMeleeTarget(h) {
+    if (h.target?.alive && this.onScreen(h.target)) return h.target;
+    const list = this.aliveEnemies().filter((e) => this.onScreen(e));
+    h.target = list.length
+      ? list.reduce((a, b) => (Phaser.Math.Distance.Between(h.x, h.y, b.x, b.y) < Phaser.Math.Distance.Between(h.x, h.y, a.x, a.y) ? b : a))
+      : null;
+    return h.target;
+  }
+
+  // Ближайший впереди враг той же дорожки (стоят друг за другом, не насквозь)
+  allyAhead(e) {
+    let best = null;
+    for (const o of this.aliveEnemies()) {
+      if (o === e || !o.ladderPos || Math.abs(o.ladderPos.t - e.ladderPos.t) > 0.01 || o.x >= e.x) continue;
+      if (!best || o.x > best.x) best = o;
+    }
+    return best;
+  }
+
+  // Удар по цели, если готов; урон в кадр контакта
+  strike(u, t, time, onHit) {
+    if (u.attackTimer < u.def.attackMs || u.isBusy(time)) return;
+    u.attackTimer = 0;
+    u.busyUntil = time + (u.side === 'hero' ? 800 : 500);
+    anim[u.def.attackAnim](u, { target: t, kind: u.def.projectile, onImpact: () => u.alive && t.alive && onHit() });
+  }
+
+  hitHero(e, t) {
+    t.damage(e.def.atk, { from: e });
+    if (!t.alive) track('hero_death', { hero: t.id, wave: this.waveIndex + 1 });
+  }
+
   updateEnemies(time, delta) {
-    const target = this.frontHero();
-    if (!target) return;
-    // Если передний герой выбыл, слоты сдвигаются вслед за новым передним
-    const W = this.layout.W;
-    const shift = target.x - this.squadFrontX;
+    if (!this.frontHero()) return;
+    const W = this.layout.W, M = CONFIG.melee;
     const jump = CONFIG.anim.slimeJump;
+    const hop = (e, dist) => {
+      const ms = Math.max(350, (dist / e.def.speed) * 1000);
+      e.busyUntil = time + ms;
+      anim.slimeJump(e, { dx: -dist, durationMs: ms });
+    };
     for (const e of this.aliveEnemies()) {
       if (!e.ladderPos) { this.claimSlot(e); if (!e.ladderPos) continue; }
       if (time < e.stunUntil) continue;
-      // Слот, но не дальше правого края экрана (половина ширины врага + отступ)
-      const half = (e.body.width * e.bodyScale * e.rowScale) / 2;
-      const stopX = Math.min(e.ladderPos.x + shift, W - CONFIG.formation.edgeMargin - half);
-      if (e.x > stopX + 2) {
-        // Передвигается прыжками; средняя скорость = def.speed
-        if (!e.isBusy(time)) {
-          const dist = Math.min(jump.hopDist, e.x - stopX);
-          const ms = Math.max(350, (dist / e.def.speed) * 1000);
-          e.busyUntil = time + ms;
-          anim.slimeJump(e, { dx: -dist, durationMs: ms });
-        }
+      e.attackTimer += delta;
+      const t = this.enemyTarget(e);
+      if (!t) continue;
+      if (e.def.melee) {
+        // Милишник: прыжками прямо к цели и держит контакт; свою дорожку не обгоняет
+        const gap = e.edgeGapTo(t);
+        let room = gap - e.def.melee.reach;
+        const ahead = this.allyAhead(e);
+        if (ahead) room = Math.min(room, e.frameRect().x - ahead.frameRect().right - M.queueGap);
+        if (room > M.tolerance) { if (!e.isBusy(time)) hop(e, Math.min(jump.hopDist, room)); continue; }
+        if (gap <= e.def.melee.reach + M.tolerance) this.strike(e, t, time, () => this.hitHero(e, t));
         continue;
       }
-      e.attackTimer += delta;
-      if (e.attackTimer >= e.def.attackMs && !e.isBusy(time)) {
-        e.attackTimer = 0;
-        e.busyUntil = time + 500;
-        const t = target;
-        anim[e.def.attackAnim](e, {
-          target: t,
-          onImpact: () => {
-            if (!e.alive || !t.alive) return;
-            t.damage(e.def.atk, { from: e });
-            if (!t.alive) track('hero_death', { hero: t.id, wave: this.waveIndex + 1 });
-          },
-        });
-      }
+      // Дальник: встаёт на свой слот сетки (не дальше правого края) и бьёт оттуда
+      const half = (e.body.width * e.bodyScale * e.rowScale) / 2;
+      const stopX = Math.min(e.ladderPos.x, W - CONFIG.formation.edgeMargin - half);
+      if (e.x > stopX + 2) { if (!e.isBusy(time)) hop(e, Math.min(jump.hopDist, e.x - stopX)); continue; }
+      this.strike(e, t, time, () => this.hitHero(e, t));
     }
   }
 
   updateHeroes(time, delta) {
     for (const h of this.aliveHeroes()) {
       h.attackTimer += delta;
+      if (h.def.melee) { this.updateMeleeHero(h, time, delta); continue; }
       if (h.attackTimer < h.def.attackMs || h.isBusy(time)) continue;
       const t = this.frontEnemy();
       if (!t || t.x - h.x > h.def.range) { h.attackTimer = h.def.attackMs; continue; }
-      h.attackTimer = 0;
-      const onImpact = () => h.alive && t.alive && t.damage(h.def.atk, { from: h });
-      h.busyUntil = time + (h.def.attackAnim === 'shieldBash' || h.def.attackAnim === 'melee' ? 800 : 600);
-      anim[h.def.attackAnim](h, { target: t, kind: h.def.projectile, onImpact });
+      this.strike(h, t, time, () => t.damage(h.def.atk, { from: h }));
     }
+  }
+
+  // Герой-милишник: идёт к цели (не дальше leash от места в строю) и держит контакт; без врагов — в строй.
+  updateMeleeHero(h, time, delta) {
+    const D = h.def.melee, M = CONFIG.melee;
+    const t = this.heroMeleeTarget(h);
+    const step = (D.moveSpeed * delta) / 1000;
+    h.advance ??= 0;
+    let moving = false;
+    if (!t) {
+      if (h.advance > 0.5) { h.advance = Math.max(0, h.advance - step); moving = true; }
+    } else if (!h.isBusy(time)) {
+      const gap = h.edgeGapTo(t);
+      const want = Math.min(gap - D.reach, D.leash - h.advance);
+      if (gap > D.reach + M.tolerance && want > 0.5) { h.advance += Math.min(step, want); moving = true; }
+      else if (gap <= D.reach + M.tolerance) this.strike(h, t, time, () => t.damage(h.def.atk, { from: h }));
+    }
+    // Шаг во время движения (в марше шаг включает сам марш)
+    if (moving !== !!h.walking && !this.marching) moving ? anim.step(h) : anim.idle(h);
+    h.walking = moving;
   }
 
   softShake() {

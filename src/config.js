@@ -152,6 +152,14 @@ export const CONFIG = {
     spawnX: 1.12,
   },
 
+  // Ближний бой. Милишник (есть def.melee) сам выбирает цель, идёт к ней и держит контакт: после удара
+  // остаётся на месте, в строй/слот не возвращается. Дальники (без melee) стоят и бьют в пределах range.
+  // reach — зазор между краями силуэтов (тело + оружие), с которого бьёт; tolerance — запас, чтобы не дёргаться;
+  // queueGap — враги одной дорожки встают друг за другом с таким зазором (px).
+  // Враги: aggro — кого выбирают целью: front — переднего героя (танка), nearest — ближайшего.
+  // Цель держится, пока жива. Сетка formation.enemyGrid даёт милишнику только дорожку (глубину).
+  melee: { tolerance: 12, queueGap: 4 },
+
   // HUD: шкала удачи пока показывает очки за искры. [ПРЕДЛОЖЕНИЕ] luckMax — только для отображения.
   hud: {
     luckMax: 40,
@@ -193,6 +201,9 @@ export const CONFIG = {
     haldor: {
       name: 'Haldor', texture: 'haldor',
       hp: 220, atk: 8, attackMs: 1300, range: 220, attackAnim: 'shieldBash',
+      // Милишник: идёт к ближайшему врагу (moveSpeed px/с), но не дальше leash px от места в строю;
+      // без врагов возвращается в строй.
+      melee: { reach: 14, moveSpeed: 320, leash: 240 },
       portrait: { cx: 200, cy: 120, half: 108 },
       // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
       ability: { type: 'bash', icon: 'shield', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
@@ -216,7 +227,8 @@ export const CONFIG = {
   enemies: {
     slime: {
       texture: 'slime', hp: 40, atk: 4, attackMs: 1400,
-      speed: 60,                 // px/с (передвигается прыжками, средняя скорость та же)
+      speed: 110,                // px/с (прыжками). [ПРЕДЛОЖЕНИЕ] было 60 — бой должен завязываться быстро
+      melee: { reach: 8 }, aggro: 'front',
       attackAnim: 'lunge', idle: 'jelly',
       tint: null,                // слайм уже бирюзовый и читается на траве; можно задать оттенок
     },
@@ -278,7 +290,7 @@ export const CONFIG = {
     step: { periodMs: 560, lift: 7, leanDeg: 5, wobbleDeg: 1.5, squash: 0.04, jitter: 0.15, dustEvery: 2 },
     melee: {
       windupMs: 170, windupBack: 16, windupSquash: 0.08, leanDeg: 8,
-      dashMs: 120, dashFrac: 0.4, stretch: 0.12, contactGap: 40,
+      dashMs: 120, bite: 8, maxDash: 60, stretch: 0.12,
       arcMs: 170, arcRadius: 62, arcWidth: 9, impactAt: 0.55,
       returnMs: 260, overshoot: 7, settleMs: 170, settleSquash: 0.035,
       bashPower: 1.3,
@@ -299,7 +311,7 @@ export const CONFIG = {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
       land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
     },
-    lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, dist: 70, hop: 8, returnMs: 240 },
+    lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, bite: 10, maxDash: 70, hop: 8, returnMs: 240 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
     // взмах вперёд с перелётом, снаряд из tip, отдача, возврат пружиной.
@@ -310,7 +322,7 @@ export const CONFIG = {
     // Удар щитом (Haldor): щит к груди + присед → рывок → щит вперёд → вспышка-силуэт, кольцо, звёздочки.
     shieldBash: {
       pullMs: 170, pullX: -8, pullDeg: -6, pullScale: 0.95, crouch: 0.08, back: 12, leanDeg: 6,
-      dashMs: 120, dashFrac: 0.4, stretch: 0.1, contactGap: 40,
+      dashMs: 120, bite: 6, maxDash: 60, stretch: 0.1,
       thrustMs: 70, thrustX: 15, thrustDeg: 10, thrustScale: 1.1,
       flashMs: 90, flashAlpha: 0.85, ringSize: 130, ringMs: 320, stars: 4, dust: 5,
       knockMul: 1.7, squashMul: 1.6, overshoot: 7, returnMs: 320, settleMs: 170,

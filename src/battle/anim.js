@@ -177,17 +177,24 @@ export function idleOffsets(u) {
 
 // ---------- Ближняя атака (воин) ----------
 
+// Длина рывка до контакта: зазор между краями силуэтов + bite (заход внутрь), не больше maxDash.
+// Милишник стоит в контакте (BattleScene), поэтому рывок короткий; без цели — maxDash / 2.
+function dashLen(u, target, c) {
+  if (!target || !u.edgeGapTo) return c.maxDash / 2;
+  return Phaser.Math.Clamp(u.edgeGapTo(target) + c.bite, 0, c.maxDash);
+}
+
 export async function melee(u, { target, onImpact, power = 1 } = {}) {
   const c = A().melee, a = u.act, d = u.facingDir;
   const token = ++u.actToken;
   const impact = once(onImpact);
   u.depthBias = 1;
-  const gap = target ? Math.max(0, Math.abs(target.x - u.x) - c.contactGap) : 120;
+  const dash = dashLen(u, target, c);
   // Подготовка: присед и замах назад
   await tw(u, { targets: a, x: -d * c.windupBack, sy: 1 - c.windupSquash, sx: 1 + c.windupSquash * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' });
   if (token !== u.actToken) return impact();
-  // Рывок на долю дистанции с растяжением
-  await tw(u, { targets: a, x: d * gap * c.dashFrac, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
+  // Рывок до контакта с растяжением
+  await tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
   if (token !== u.actToken) return impact();
   // Дуга удара до цели, onImpact в кадр контакта
   await slash(u, target, power, impact);
@@ -430,7 +437,7 @@ export async function lunge(u, { target, onImpact } = {}) {
   const impact = once(onImpact);
   await tw(u, { targets: a, x: -d * c.back, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Quad.Out' });
   if (token !== u.actToken) return impact();
-  await tw(u, { targets: a, x: d * c.dist, oy: -c.hop, sy: 1 + c.squash, sx: 1 - c.squash * 0.7, duration: c.dashMs, ease: 'Quad.In' });
+  await tw(u, { targets: a, x: d * dashLen(u, target, c), oy: -c.hop, sy: 1 + c.squash, sx: 1 - c.squash * 0.7, duration: c.dashMs, ease: 'Quad.In' });
   impact();
   if (token !== u.actToken) return;
   await tw(u, { targets: a, x: 0, oy: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
@@ -669,15 +676,15 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   const impact = once(onImpact);
   u.depthBias = 1;
   const done = () => { if (token === u.actToken) u.depthBias = 0; };
-  const gap = target ? Math.max(0, Math.abs(target.x - u.x) - c.contactGap) : 120;
+  const dash = dashLen(u, target, c);
   // 1. Щит к груди, присед
   await Promise.all([
     tw(u, { targets: w, x: c.pullX, rot: c.pullDeg * DEG, s: c.pullScale, duration: c.pullMs, ease: 'Quad.Out' }),
     tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.pullMs, ease: 'Quad.Out' }),
   ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
-  // 2. Рывок
-  await tw(u, { targets: a, x: d * gap * c.dashFrac, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
+  // 2. Рывок до контакта
+  await tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
   // 3. Щит выбрасывается вперёд
   await tw(u, { targets: w, x: c.thrustX * power, rot: c.thrustDeg * DEG, s: c.thrustScale, duration: c.thrustMs, ease: 'Quad.Out' });

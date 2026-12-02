@@ -245,6 +245,12 @@ export class Unit {
     return Phaser.Geom.Rectangle.Inflate(r, pad, pad);
   }
 
+  // Зазор между краями силуэтов по x в сторону взгляда (отрицательный — заходят друг в друга).
+  edgeGapTo(o) {
+    const a = this.frameRect(), b = o.frameRect();
+    return this.facingDir > 0 ? b.x - a.right : a.x - b.right;
+  }
+
   // Точка в пикселях текстуры объекта → мир
   worldOf(img, x, y) {
     const p = img.getWorldTransformMatrix().transformPoint(x - img.displayOriginX, y - img.displayOriginY);
