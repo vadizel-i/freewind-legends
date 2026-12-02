@@ -454,6 +454,7 @@ export const CONFIG = {
     //   drag[role] — ° отставания на каждый px/с скорости вперёд (плащ отлетает назад), до dragMaxSpeed px/с.
     //   idle — покой: качание руки и плаща (период ms).
     //   walk — ходьба (цикл = periodMs у anim.step): ноги ±legDeg в противофазе, поднятая нога на lift px,
+    //   legLenPx — длина ноги в px мира (бёдра опускаются на L·(1−cos θ), чтобы ступня стояла на земле),
     //   два подскока корпуса bob за цикл (в момент переноса ноги), наклон leanDeg ± wobbleDeg, рука в фазе ноги A
     //   (= противофаза ноге B) ±armDeg, плащ ±capeDeg с запаздыванием capeLag цикла и пружиной (на остановке
     //   1–2 затухающих колебания), squash в момент постановки (squashPow — острота пика), пыль через dustEvery
@@ -467,7 +468,7 @@ export const CONFIG = {
       drag: { cape: 0.014 }, dragMaxSpeed: 500,
       idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400 },
       walk: {
-        legDeg: 22, lift: 7, bob: 4, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
+        legDeg: 22, legLenPx: 60, lift: 7, bob: 2.5, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
       },
     },

@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import * as fx from './fx.js';
 import { zoneBand } from './layout.js';
-import { rigZero, rigAdd } from './rig.js';
+import { rigZero, rigAdd, RIG_KEYS } from './rig.js';
 
 // Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
 // Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
@@ -153,6 +153,7 @@ function modeOffsets(u, mode) {
       o.shadow = c.shadowAlpha;
       break;
     case 'step': {
+      if (u.rig) { rigWalkGlobal(u, o, c); break; }
       const a = Math.abs(Math.sin(ph));
       o.oy = -c.lift * a;
       o.rot = c.leanDeg * DEG + c.wobbleDeg * DEG * Math.sin(ph);
@@ -191,11 +192,68 @@ export function rigPose(u, io) {
 export function idleOffsets(u) {
   const cur = modeOffsets(u, u.idle.mode);
   const b = u.idle.blend;
-  if (b >= 1 || !u.idle.prev) return cur;
-  const p = modeOffsets(u, u.idle.prev);
+  const blend = b < 1 && u.idle.prev;
+  const p = blend ? modeOffsets(u, u.idle.prev) : null;
+  if (u.rig) {
+    // Поза частей: текущий режим в u.rigA, предыдущий в u.rigB, при переходе смешиваются
+    rigIdleInto(u, u.idle.mode, u.rigA);
+    if (blend) {
+      rigIdleInto(u, u.idle.prev, u.rigB);
+      for (const k of RIG_KEYS) u.rigA[k] = Phaser.Math.Linear(u.rigB[k], u.rigA[k], b);
+    }
+    cur.rig = u.rigA;
+  }
+  if (!blend) return cur;
   const L = Phaser.Math.Linear;
-  return { oy: L(p.oy, cur.oy, b), sx: L(p.sx, cur.sx, b), sy: L(p.sy, cur.sy, b), rot: L(p.rot, cur.rot, b), shadow: L(p.shadow, cur.shadow, b) };
+  return { oy: L(p.oy, cur.oy, b), sx: L(p.sx, cur.sx, b), sy: L(p.sy, cur.sy, b), rot: L(p.rot, cur.rot, b), shadow: L(p.shadow, cur.shadow, b), rig: cur.rig };
 }
+
+// Фаза ходьбы рига: часы идут со скоростью марша (Unit.walkClock), цикл = step.periodMs
+function walkPhase(u) {
+  return (u.walkClock / (A().step.periodMs * u.tempo)) * Math.PI * 2 + u.phase;
+}
+
+// Ходьба, общая часть: корпус на ногах не прыгает, только squash в момент постановки (ступня встала —
+// ног не видно под телом) и пыль. Подскоки и качание частей — в rigIdleInto.
+function rigWalkGlobal(u, o) {
+  const W = A().rig.walk;
+  const ph = walkPhase(u);
+  // Постановки ступней — на крайних точках шага (|sin| = 1), два за цикл
+  const plant = Math.pow(Math.abs(Math.sin(ph)), W.squashPow);
+  o.sy = 1 - W.squash * plant;
+  o.sx = 1 + W.squash * 0.6 * plant;
+  const n = Math.floor((ph + Math.PI / 2) / Math.PI);
+  if (n !== u.lastStep) {
+    u.lastStep = n;
+    if (n % W.dustEvery === 0) dust(u, 2);
+  }
+}
+
+// Поза частей в покое и при ходьбе → out (плоский объект ключей рига)
+function rigIdleInto(u, mode, out) {
+  rigZero(out);
+  const R = A().rig;
+  if (mode === 'step') {
+    const W = R.walk, ph = walkPhase(u);
+    const s = Math.sin(ph), cs = Math.cos(ph);
+    // Ноги в противофазе; нога в фазе переноса вперёд (cos > 0 для A) приподнята
+    out.legA = W.legDeg * s;
+    out.legB = -W.legDeg * s;
+    out.legAY = -W.lift * Math.max(0, cs);
+    out.legBY = -W.lift * Math.max(0, -cs);
+    // Два подскока за цикл: корпус выше всего в момент переноса ноги, ниже всего на постановке. Бёдра опускаются
+    // ровно настолько, насколько укорачивает ногу наклон (L·(1−cos θ)) — стоящая ступня остаётся на земле.
+    out.ty = W.legLenPx * (1 - Math.cos(W.legDeg * Math.abs(s) * DEG)) - W.bob * (1 - Math.abs(s));
+    out.tr = W.leanDeg + W.wobbleDeg * s;
+    out.armBack = W.armDeg * s;                       // в противофазе ноге B
+    out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * Math.PI * 2);
+  } else if (mode === 'breath') {
+    const I = R.idle, t = u.idleClock / u.tempo;
+    out.armBack = I.armDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase);
+    out.cape = I.capeDeg * Math.sin((t / I.capeMs) * Math.PI * 2 + u.phase + 1.3);
+  }
+}
+
 
 // ---------- Ближняя атака (воин) ----------
 
