@@ -28,6 +28,7 @@ export class Stage {
     this.hudShadow = scene.add.image(0, 0, 'fx_hudshadow').setOrigin(0, 0).setDepth(8000);
     this.vignette = scene.add.image(0, 0, 'fx_vignette').setOrigin(0, 0).setDepth(D.vignette);
     this.hudBand = scene.add.graphics().setDepth(8000);
+    this.panelBg = scene.add.image(0, 0, 'fx_panel').setOrigin(0, 0).setDepth(8000);
     this.panel = scene.add.graphics().setDepth(8000);
     this.buildFar();
     this.buildFront();
@@ -217,12 +218,7 @@ export class Stage {
     // Панель карточек снизу: градиент panelTop → ink (темнее HUD — «инфо сверху, действие снизу»),
     // золотая кромка сверху.
     const p = this.panel.clear();
-    const ph = H - s.bottom, n = 24;
-    const c0 = Phaser.Display.Color.ValueToColor(col.panelTop), c1 = Phaser.Display.Color.ValueToColor(col.ink);
-    for (let i = 0; i < n; i++) {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(c0, c1, n - 1, i);
-      p.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1).fillRect(0, s.bottom + (ph * i) / n, W, ph / n + 1);
-    }
+    this.panelBg.setPosition(0, s.bottom).setDisplaySize(W, H - s.bottom);
     p.fillStyle(col.ink, 0.5).fillRect(0, s.bottom, W, 6);
     p.fillStyle(col.fam.honey.m, 0.85).fillRect(0, s.bottom, W, 3);
     this.update(0);

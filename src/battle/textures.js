@@ -124,6 +124,13 @@ export function ensureTextures(scene) {
     g.addColorStop(1, hex(CONFIG.colors.shadow, 0));
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
+  // Панель карточек: градиент panelTop → ink одной текстурой (без ступенек)
+  canvasTex(scene, 'fx_panel', 4, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hex(CONFIG.colors.panelTop));
+    g.addColorStop(1, hex(CONFIG.colors.ink));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
   // Передний слой: тёмные размытые кусты и трава (размытие — несколько смещённых проходов,
   // т.к. ctx.filter есть не во всех мобильных браузерах)
   canvasTex(scene, 'fx_bushes', 1024, 160, (ctx, w, h) => {
