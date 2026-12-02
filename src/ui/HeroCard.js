@@ -1,8 +1,11 @@
 import { CONFIG } from '../config.js';
+import { css } from '../battle/textures.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
 // Общая основа карточки нижней панели: геометрия строится от прямоугольника раскладки.
+// Цвет карточки — семья героя (config.colors.fam): тон дерева, рамка, кольцо, плашка имени.
+// Золото (honey) = «можно жать»: когда готово, кольцо и рамка становятся мёдом, мягкое свечение, READY сверху.
 class CardBase {
   constructor(scene) {
     this.scene = scene;
@@ -11,6 +14,8 @@ class CardBase {
     this.zone.on('pointerdown', () => this.press());
     this.pulse = null;
   }
+
+  get fam() { return CONFIG.colors.fam[this.famName]; }
 
   // rect: { x, y (центр), w, h }
   place(rect) {
@@ -23,26 +28,49 @@ class CardBase {
     this.zone.setPosition(rect.x, rect.y).setSize(rect.w, rect.h);
     this.zone.input.hitArea.setSize(rect.w, rect.h);
     const { w, h } = rect;
+    const col = CONFIG.colors, f = this.fam;
     this.ringR = Math.min(w * 0.36, h * 0.3);
     this.cy = -h * 0.09; // центр портрета
+    this.corner = Math.min(22, w * 0.12);
     const bg = this.scene.add.graphics();
-    const col = CONFIG.colors;
-    bg.fillStyle(col.shadow, 0.5).fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 22);
-    bg.fillStyle(col.woodDark, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 22);
-    bg.lineStyle(3, 0x8a6a50, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 22);
-    this.glow = this.scene.add.circle(0, this.cy, this.ringR + 10, col.gold, 0);
+    bg.fillStyle(col.ink, 0.45).fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, this.corner);
+    bg.fillStyle(col.woodDark, 1).fillRoundedRect(-w / 2, -h / 2, w, h, this.corner);
+    // Лёгкий тон семьи: радиальный mid от портрета (~33% в центре, к краю в ноль)
+    const R = Math.min(w / 2, h / 2 - Math.abs(this.cy)) - 3, steps = 14;
+    for (let i = 0; i < steps; i++) bg.fillStyle(f.m, 0.33 / steps).fillCircle(0, this.cy, R * (1 - i / steps));
+    this.frame = this.scene.add.graphics();
+    this.glow = this.scene.add.image(0, this.cy, 'fx_glow').setTint(col.fam.honey.m).setAlpha(0);
+    this.glow.setDisplaySize(this.ringR * 3.2, this.ringR * 3.2);
     this.ring = this.scene.add.graphics();
-    this.root.add([bg, this.glow, this.ring]);
+    const rs = Math.round(Math.min(22, w * 0.1));
+    this.readyText = this.scene.add.text(0, -h / 2 + rs * 1.05, CONFIG.text.ready, {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${rs}px`, color: css(col.fam.honey.l),
+      stroke: css(col.ink), strokeThickness: 4, resolution: 2,
+    }).setOrigin(0.5).setVisible(false);
+    this.root.add([bg, this.glow, this.frame, this.ring, this.readyText]);
     this.build();
     this.readyShown = null;
+    this.drawFrame(false);
   }
 
+  drawFrame(ready) {
+    const { w, h } = this.rect;
+    this.frame.clear().lineStyle(ready ? 4 : 3, ready ? CONFIG.colors.fam.honey.m : this.fam.d, 1)
+      .strokeRoundedRect(-w / 2, -h / 2, w, h, this.corner);
+  }
+
+  // Плашка имени: скруглённый прямоугольник в dark семьи, текст cream bold
   label(str) {
-    const fs = Math.round(Math.min(26, this.rect.w * 0.15));
-    return this.scene.add.text(0, this.rect.h / 2 - fs * 1.15, str, {
-      fontFamily: FONT, fontSize: `${fs}px`, color: CONFIG.colors.text,
-      stroke: CONFIG.colors.textStroke, strokeThickness: 4, resolution: 2,
+    const { w, h } = this.rect;
+    const fs = Math.round(Math.min(26, w * 0.15));
+    const pw = w * 0.82, ph = fs * 1.5, y = h / 2 - ph / 2 - Math.max(8, h * 0.05);
+    const plate = this.scene.add.graphics();
+    plate.fillStyle(this.fam.d, 1).fillRoundedRect(-pw / 2, y - ph / 2, pw, ph, ph / 2);
+    plate.lineStyle(2, CONFIG.colors.cream, 0.18).strokeRoundedRect(-pw / 2, y - ph / 2, pw, ph, ph / 2);
+    const text = this.scene.add.text(0, y, str, {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${fs}px`, color: css(CONFIG.colors.cream), resolution: 2,
     }).setOrigin(0.5);
+    return [plate, text];
   }
 
   // Значок способности (textures.js, badge_<kind>): радиус r, центр (x, y)
@@ -50,15 +78,18 @@ class CardBase {
     return this.scene.add.image(x, y, `badge_${kind}`).setDisplaySize(r * 2, r * 2);
   }
 
+  // Кольцо перезарядки: дорожка ink, заполнение mid семьи со скруглённым концом; готово — мёд целиком.
   drawRing(p, active) {
-    const g = this.ring.clear();
-    g.lineStyle(9, CONFIG.colors.shadow, 1).strokeCircle(0, this.cy, this.ringR);
-    if (active && p > 0) {
-      g.lineStyle(9, CONFIG.colors.gold, 1);
-      g.beginPath();
-      g.arc(0, this.cy, this.ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p, false);
-      g.strokePath();
-    }
+    const g = this.ring.clear(), lw = 9, r = this.ringR, cy = this.cy;
+    g.lineStyle(lw, CONFIG.colors.ink, 1).strokeCircle(0, cy, r);
+    if (!active || p <= 0) return;
+    const fill = p >= 1 ? CONFIG.colors.fam.honey.m : this.fam.m;
+    if (p >= 1) { g.lineStyle(lw, fill, 1).strokeCircle(0, cy, r); return; }
+    const a0 = -Math.PI / 2, a1 = a0 + Math.PI * 2 * p;
+    g.lineStyle(lw, fill, 1).beginPath().arc(0, cy, r, a0, a1, false).strokePath();
+    g.fillStyle(fill, 1);
+    g.fillCircle(Math.cos(a0) * r, cy + Math.sin(a0) * r, lw / 2);
+    g.fillCircle(Math.cos(a1) * r, cy + Math.sin(a1) * r, lw / 2);
   }
 
   wiggle() {
@@ -75,7 +106,9 @@ class CardBase {
     this.pulse?.remove();
     this.pulse = null;
     this.root.setScale(1);
-    this.glow.setAlpha(r ? 0.28 : 0);
+    this.glow.setAlpha(r ? 0.55 : 0);
+    this.readyText.setVisible(r);
+    this.drawFrame(r);
     if (r) {
       this.pulse = this.scene.tweens.add({
         targets: this.root, scale: 1.04, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut',
@@ -84,11 +117,12 @@ class CardBase {
   }
 }
 
-// Карточка героя: портрет, кольцо перезарядки, иконка способности. Тап = способность.
+// Карточка героя: портрет, кольцо перезарядки, значок способности. Тап = способность.
 export class HeroCard extends CardBase {
   constructor(scene, unit, onTap) {
     super(scene);
     this.unit = unit;
+    this.famName = unit.def.fam;
     this.ability = unit.def.ability;
     this.onTap = onTap;
     this.cdStart = scene.time.now - this.ability.cooldownMs * CONFIG.abilityStartCharge;
@@ -97,11 +131,11 @@ export class HeroCard extends CardBase {
   build() {
     const size = this.ringR * 2 - 22;
     const portrait = this.scene.add.image(0, this.cy, `portrait_${this.unit.def.texture}`).setDisplaySize(size, size);
-    this.dim = this.scene.add.circle(0, this.cy, size / 2, 0x2f2a20, 0.35);
+    this.dim = this.scene.add.circle(0, this.cy, size / 2, CONFIG.colors.ink, 0.35);
     // Значок на краю кольца справа снизу, радиус 0.42 × ringR
     const off = this.ringR * 0.72;
     const badge = this.badge(this.ability.icon, off, this.cy + off, this.ringR * 0.42);
-    this.root.add([portrait, this.dim, badge, this.label(this.unit.def.name)]);
+    this.root.add([portrait, this.dim, badge, ...this.label(this.unit.def.name)]);
   }
 
   get progress() {
@@ -129,12 +163,25 @@ export class HeroCard extends CardBase {
 }
 
 // [ПРЕДЛОЖЕНИЕ] Слот ульты: пока только место в раскладке, логики нет (тап = покачивание).
+// Заряд — 3 точки под значком (сейчас всегда 0).
 export class UltCard extends CardBase {
+  constructor(scene) {
+    super(scene);
+    this.famName = 'rosewood';
+    this.charge = 0;
+  }
+
   build() {
-    const r = this.ringR - 12;
-    const disc = this.scene.add.circle(0, this.cy, r, 0x5a4636, 1);
-    const icon = this.badge('ult', 0, this.cy, r * 0.9);
-    this.root.add([disc, icon, this.label(CONFIG.text.ult)]);
+    const r = this.ringR - 8;
+    const disc = this.scene.add.circle(0, this.cy, r, CONFIG.colors.ink, 1);
+    const icon = this.badge('ult', 0, this.cy, r * 0.95);
+    const dots = this.scene.add.graphics();
+    const dy = this.cy + this.ringR + Math.max(12, this.ringR * 0.22), dr = Math.max(4, this.ringR * 0.08);
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * dr * 3.2;
+      dots.fillStyle(i < this.charge ? this.fam.l : CONFIG.colors.ink, 1).fillCircle(x, dy, dr);
+    }
+    this.root.add([disc, icon, dots, ...this.label(CONFIG.text.ult)]);
     this.root.setAlpha(0.7);
   }
   press() { this.wiggle(); }

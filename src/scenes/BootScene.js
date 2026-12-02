@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { css } from '../battle/textures.js';
 
 // Загрузка картинок и подготовка круглых портретов для карточек.
 export class BootScene extends Phaser.Scene {
@@ -38,7 +39,11 @@ export class BootScene extends Phaser.Scene {
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = '#a9a444';
+    // Фон портрета: light → mid семьи героя (config.colors.fam)
+    const f = CONFIG.colors.fam[hero.fam];
+    const g = ctx.createRadialGradient(size * 0.4, size * 0.35, size * 0.05, size / 2, size / 2, size * 0.6);
+    g.addColorStop(0, css(f.l)); g.addColorStop(1, css(f.m));
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
     ctx.drawImage(src, cx - half, cy - half, half * 2, half * 2, 0, 0, size, size);
     ctx.restore();

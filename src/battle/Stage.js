@@ -221,11 +221,17 @@ export class Stage {
       hb.fillRect(0, s.top + i * 3, W, 3);
     }
 
-    // Панель карточек снизу: от низа сцены до низа экрана.
+    // Панель карточек снизу: градиент panelTop → ink (темнее HUD — «инфо сверху, действие снизу»),
+    // золотая кромка сверху.
     const p = this.panel.clear();
-    p.fillStyle(col.wood, 1).fillRect(0, s.bottom, W, H - s.bottom);
-    p.fillStyle(col.shadow, 0.55).fillRect(0, s.bottom, W, 10);
-    p.fillStyle(col.gold, 0.55).fillRect(0, s.bottom + 10, W, 2);
+    const ph = H - s.bottom, n = 24;
+    const c0 = Phaser.Display.Color.ValueToColor(col.panelTop), c1 = Phaser.Display.Color.ValueToColor(col.ink);
+    for (let i = 0; i < n; i++) {
+      const c = Phaser.Display.Color.Interpolate.ColorWithColor(c0, c1, n - 1, i);
+      p.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1).fillRect(0, s.bottom + (ph * i) / n, W, ph / n + 1);
+    }
+    p.fillStyle(col.ink, 0.5).fillRect(0, s.bottom, W, 6);
+    p.fillStyle(col.fam.honey.m, 0.85).fillRect(0, s.bottom, W, 3);
     this.update(0);
   }
 }

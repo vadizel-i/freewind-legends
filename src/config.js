@@ -184,6 +184,7 @@ export const CONFIG = {
     // Палитра «семей» (docs/icons_concept.js): d — dark, m — mid, l — light. У всех mid одна светлота
     // и приглушённость, тени уходят в общую тёплую ink, а не в чёрный. Новые цвета UI берутся только отсюда.
     ink: 0x3b2a2e, cream: 0xfff3d6,
+    panelTop: 0x5a4536,    // верх градиента нижней панели (низ — ink)
     fam: {
       copper:    { d: 0x6e3b26, m: 0xc8784a, l: 0xf6cfa4 },  // Haldor · удар щитом
       pistachio: { d: 0x4c5d2b, m: 0x9db65e, l: 0xe3edb4 },  // Aren · лечение
