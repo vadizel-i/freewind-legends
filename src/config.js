@@ -492,8 +492,18 @@ export const CONFIG = {
       // pistachio light; при попадании маленький всплеск листиков (leaves штук, leafColor — цвета травы).
       seed:  { texture: 'seed', color: 0xe3edb4, core: 0xe3edb4, haloAlpha: 0.35, radius: 12, size: 34, flightMs: 520, arcHeight: 110, trail: 8, spin: 2, ringSize: 60, leaves: 6, leafSize: 14, leafColor: [0x8fae48, 0xb1a944, 0x9db65e] },
     },
-    hit: { hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240 },
-    knockout: { ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5 },
+    // rig — реакция частей (слой rigReact, × силу удара): корпус назад (tr < 0), рука и плащ вперёд по инерции
+    // (их пружины дают запаздывание и перелёт на возврате).
+    hit: {
+      hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240,
+      rig: { tr: -8, tx: -2, armBack: 20, cape: 24 },
+    },
+    // rig — падение назад у героя из частей: pose — поза частей (корпус откидывается вокруг бедра, ноги
+    // подгибаются, рука и плащ обвисают), sy/sx/leanDeg — общее сжатие и наклон вместо цельного.
+    knockout: {
+      ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5,
+      rig: { sy: 0.95, sx: 1, leanDeg: -4, pose: { tr: -34, tx: -10, ty: 12, legA: 14, legB: -10, armBack: 38, cape: 34 } },
+    },
     slimeJump: {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
       land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
@@ -540,6 +550,21 @@ export const CONFIG = {
       thrustMs: 70, thrustX: 15, thrustDeg: 10, thrustScale: 1.1,
       flashMs: 90, flashAlpha: 0.85, ringSize: 130, ringMs: 320, stars: 4, dust: 5,
       knockMul: 1.7, squashMul: 1.6, overshoot: 7, returnMs: 320, settleMs: 170,
+      // Части рига по фазам: pull — присед, dash — выпад (нога B вперёд, A назад), thrust — щит вперёд,
+      // back — перелёт на возврате. tr — корпус вперёд (°), armBack — рука (вперёд +), cape — плащ (назад −;
+      // к рывку добавляется отлёт от скорости, anim.rig.drag).
+      rig: {
+        pull:   { tr: -5, legA: -10, legB: 12, armBack: -10, cape: 8 },
+        dash:   { tr: 7, legA: -28, legB: 30, armBack: -26, cape: -30 },
+        thrust: { tr: 12, legA: -30, legB: 32, armBack: 8, cape: -40 },
+        back:   { tr: -3, legA: -6, legB: 6, armBack: 4, cape: 14 },
+      },
+    },
+    // Победа: оружие вверх (weaponLift px, наклон weaponDeg), корпус распрямляется, свободная рука вскидывается,
+    // hops мягких подскоков высотой hop. rig — поза частей (свободная рука вверх-назад: вперёд она прячется за торсом).
+    victory: {
+      raiseMs: 360, weaponLift: 64, weaponX: 4, weaponDeg: 10, weaponScale: 1.12, hop: 7, hops: 2,
+      rig: { tr: -4, armBack: -140, cape: 10 },
     },
     // Лечение (Aren): посох вертикально, навершие светится, светлячки к цели, кольцо на земле, искорки и листья.
     heal: {

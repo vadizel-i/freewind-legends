@@ -597,6 +597,7 @@ export class BattleScene extends Phaser.Scene {
     this.state = 'end';
     this.endedAt = this.time.now;
     this.sparks.clear();
+    if (result === 'win') this.aliveHeroes().forEach((h) => anim.victory(h));
     playMusic(this, 'camp');
     track('run_end', {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,

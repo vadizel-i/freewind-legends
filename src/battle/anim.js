@@ -30,6 +30,11 @@ export function tw(u, cfg) {
 
 export const wait = (u, ms) => tw(u, { targets: { v: 0 }, v: 1, duration: ms });
 
+// Поза частей рига: покой (все ключи в ноль) и твин слоя позы (rigAct — действие, rigReact — реакция).
+const RIG_REST = Object.fromEntries(RIG_KEYS.map((k) => [k, 0]));
+const rigTo = (u, pose, ms, ease = 'Sine.InOut', layer = u.rigAct) => tw(u, { targets: layer, ...pose, duration: ms, ease });
+const scalePose = (pose, k) => Object.fromEntries(Object.entries(pose).map(([key, v]) => [key, v * k]));
+
 // Остановить твины слоя (например, react перед новой реакцией).
 function stopLayer(u, layer) {
   for (const t of u.scene.tweens.getTweensOf(layer)) t.stop();
@@ -47,7 +52,11 @@ export function resetAct(u, ms = 160) {
   u.actToken++;
   u.depthBias = 0;
   stopLayer(u, u.act);
-  return tw(u, { targets: u.act, x: 0, oy: 0, sx: 1, sy: 1, rot: 0, duration: ms, ease: 'Quad.Out' });
+  stopLayer(u, u.rigAct);
+  return Promise.all([
+    tw(u, { targets: u.act, x: 0, oy: 0, sx: 1, sy: 1, rot: 0, duration: ms, ease: 'Quad.Out' }),
+    u.rig ? rigTo(u, RIG_REST, ms, 'Quad.Out') : null,
+  ]);
 }
 
 // Hit-stop: оба участника замирают (твины на паузе, idle-часы стоят).
@@ -450,9 +459,17 @@ export async function hit(u, { from = null, crit = false } = {}) {
   const q = heavy?.squashMul ?? 1;
   await wait(u, c.hitStopMs);
   if (token !== u.hitToken) return;
-  await tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * q * (crit ? c.critMul : 1), sy: 1 - c.squash * q * (crit ? c.critMul : 1), duration: c.outMs, ease: 'Quad.Out' });
+  // Корпус отклоняется назад, рука и плащ запаздывают (их пружины в rig.js), потом возврат с перелётом
+  const rg = u.rig ? c.rig : null;
+  await Promise.all([
+    tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * q * (crit ? c.critMul : 1), sy: 1 - c.squash * q * (crit ? c.critMul : 1), duration: c.outMs, ease: 'Quad.Out' }),
+    rg ? rigTo(u, scalePose(rg, k), c.outMs, 'Quad.Out', u.rigReact) : null,
+  ]);
   if (token !== u.hitToken) return;
-  await tw(u, { targets: r, x: 0, sx: 1, sy: 1, duration: c.backMs, ease: 'Back.Out' });
+  await Promise.all([
+    tw(u, { targets: r, x: 0, sx: 1, sy: 1, duration: c.backMs, ease: 'Back.Out' }),
+    rg ? rigTo(u, RIG_REST, c.backMs, 'Back.Out', u.rigReact) : null,
+  ]);
 }
 
 // ---------- Выбывание героя ----------
@@ -460,14 +477,18 @@ export async function hit(u, { from = null, crit = false } = {}) {
 export async function knockout(u) {
   const c = A().knockout;
   u.actToken++; u.hitToken++;
-  stopLayer(u, u.act); stopLayer(u, u.react);
+  stopLayer(u, u.act); stopLayer(u, u.react); stopLayer(u, u.rigAct); stopLayer(u, u.rigReact);
   u.depthBias = 0;
   resetWeapon(u, 300);
   setIdle(u, 'none', 300);
   u.bodyParts.forEach((b) => b.setTint(c.tint));
+  // Риг: падение назад — корпус откидывается вокруг бедра, ноги подгибаются, рука и плащ обвисают
+  const rg = u.rig ? c.rig : null;
   await Promise.all([
-    tw(u, { targets: u.act, x: 0, oy: 0, sy: c.sy, sx: c.sx, rot: c.leanDeg * DEG, duration: c.ms, ease: 'Cubic.Out' }),
+    tw(u, { targets: u.act, x: 0, oy: 0, sy: rg?.sy ?? c.sy, sx: rg?.sx ?? c.sx, rot: (rg?.leanDeg ?? c.leanDeg) * DEG, duration: c.ms, ease: 'Cubic.Out' }),
     tw(u, { targets: u.react, x: 0, sx: 1, sy: 1, duration: c.ms * 0.5, ease: 'Sine.Out' }),
+    rg ? rigTo(u, rg.pose, c.ms, 'Cubic.Out') : null,
+    rg ? rigTo(u, RIG_REST, c.ms * 0.5, 'Sine.Out', u.rigReact) : null,
     tw(u, { targets: u.alphaParts, alpha: c.alpha, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u.hazeParts, alpha: 0, duration: c.ms, ease: 'Sine.Out' }),
     tw(u, { targets: u, shadowMul: c.shadow, duration: c.ms, ease: 'Sine.Out' }),
@@ -482,6 +503,7 @@ export async function revive(u) {
   setIdle(u, u.defaultIdle, 400);
   await Promise.all([
     tw(u, { targets: u.act, sy: 1, sx: 1, rot: 0, duration: 360, ease: 'Back.Out' }),
+    u.rig ? rigTo(u, RIG_REST, 360, 'Back.Out') : null,
     tw(u, { targets: u.alphaParts, alpha: 1, duration: 300 }),
     tw(u, { targets: u.hazeParts, alpha: u.row.haze, duration: 300 }),
     tw(u, { targets: u, shadowMul: 1, duration: 300 }),
@@ -874,17 +896,27 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   u.depthBias = 1;
   const done = () => { if (token === u.actToken) u.depthBias = 0; };
   const dash = dashLen(u, target, c);
+  // Части рига: ноги в выпад, корпус вперёд, рука назад, плащ отлетает (config.anim.shieldBash.rig)
+  const R = u.rig ? c.rig : null;
+  const rg = (pose, ms, ease) => (R ? rigTo(u, pose, ms, ease) : null);
   // 1. Щит к груди, присед
   await Promise.all([
     tw(u, { targets: w, x: c.pullX, rot: c.pullDeg * DEG, s: c.pullScale, duration: c.pullMs, ease: 'Quad.Out' }),
     tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.pullMs, ease: 'Quad.Out' }),
+    rg(R?.pull, c.pullMs, 'Quad.Out'),
   ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
   // 2. Рывок до контакта
-  await tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' });
+  await Promise.all([
+    tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.dashMs, ease: 'Quad.In' }),
+    rg(R?.dash, c.dashMs, 'Quad.In'),
+  ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
   // 3. Щит выбрасывается вперёд
-  await tw(u, { targets: w, x: c.thrustX * power, rot: c.thrustDeg * DEG, s: c.thrustScale, duration: c.thrustMs, ease: 'Quad.Out' });
+  await Promise.all([
+    tw(u, { targets: w, x: c.thrustX * power, rot: c.thrustDeg * DEG, s: c.thrustScale, duration: c.thrustMs, ease: 'Quad.Out' }),
+    rg(R?.thrust, c.thrustMs, 'Quad.Out'),
+  ]);
   // 4. Кадр контакта: белый силуэт щита (ADD), кольцо, звёздочки, пыль; враг отлетает дальше
   const p = u.tipWorld;
   const ww = u.wWhite;
@@ -902,6 +934,7 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   await Promise.all([
     tw(u, { targets: w, x: -c.overshoot * 0.5, rot: -3 * DEG, s: 1, duration: c.returnMs, ease: 'Back.Out' }),
     tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
+    rg({ ...RIG_REST, ...R?.back }, c.returnMs, 'Back.Out'),
   ]);
   if (token !== u.actToken) return;
   done();
@@ -909,7 +942,28 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
     tw(u, { targets: w, x: 0, rot: 0, duration: c.settleMs, ease: 'Sine.Out' }),
     tw(u, { targets: a, x: 0, duration: c.settleMs, ease: 'Sine.Out' }),
     tw(u, { targets: a, sy: 1 - 0.035, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
+    rg(RIG_REST, c.settleMs, 'Sine.Out'),
   ]);
+}
+
+// ---------- Победа ----------
+// Оружие (щит) вверх, корпус распрямляется, свободная рука вскидывается, пара мягких подскоков; поза держится.
+// holdMs — вернуть позу через столько мс (для ?lab); без него поза остаётся до конца забега.
+export async function victory(u, { holdMs = 0 } = {}) {
+  if (!u.alive) return;
+  const c = A().victory, a = u.act, w = u.wpn;
+  const token = ++u.actToken;
+  setIdle(u, u.defaultIdle, 200);
+  const R = u.rig ? c.rig : null;
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, x: c.weaponX, y: -c.weaponLift, rot: -c.weaponDeg * DEG, s: c.weaponScale, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    R ? rigTo(u, R, c.raiseMs, 'Back.Out') : null,
+    tw(u, { targets: a, oy: -c.hop, duration: c.raiseMs * 0.5, yoyo: true, repeat: c.hops - 1, ease: 'Sine.Out' }),
+  ]);
+  if (token !== u.actToken || !holdMs) return;
+  await wait(u, holdMs);
+  if (token !== u.actToken) return;
+  await Promise.all([resetAct(u, 360), resetWeapon(u, 360)]);
 }
 
 // ---------- Лечение (Aren) — без летящего снаряда ----------
