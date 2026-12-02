@@ -95,6 +95,10 @@ export class LabPanel {
           (o) => { if (o.value === 'scroll') lab.autoScroll = !lab.autoScroll; else lab.setTileMode(o.value); this.render(); })),
       ...this.group('Персонаж', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === sel, (o) => { lab.selected = o.value; this.render(); })),
       ...this.group('Цель', this.buttons(ids.map((id) => opt(id, id)), (o) => o.value === tgt, (o) => { lab.target = o.value; this.render(); })),
+      ...this.group('Враги',
+        this.buttons(Object.keys(CONFIG.enemies).map((id) => opt(id, id)), (o) => o.value === lab.enemyType, (o) => { lab.showEnemy(o.value); this.render(); }),
+        this.buttons([opt('атака', 'attack'), opt('попадание', 'hit'), opt('смерть', 'death')], () => false, (o) => lab.enemyAction(o.value)),
+        this.h('div', { className: 'note', textContent: 'Тип врага на стенде. Атака — по Haldor (или по выбранной цели-герою).' })),
       ...this.group('Действия',
         this.buttons(actions, (o) => o.value === lab.currentAction, (o) => lab.play(o.value)),
         this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. «Вход босса» — на заглушке (слайм ×2), босса пока нет.' })),
@@ -107,8 +111,16 @@ export class LabPanel {
       ...this.group(`Спрайт: ${tex}`,
         this.slider('footX', sp, 'footX', 0.3, 0.7, 0.001, `sprites.${tex}`),
         this.slider('footY', sp, 'footY', 0.8, 1.0, 0.001, `sprites.${tex}`),
-        this.slider('scale', sp, 'scale', 0.1, 0.6, 0.005, `sprites.${tex}`),
-        this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`)),
+        // С height масштаб считается из роста (относительно Haldor), scale не используется
+        sp.height != null
+          ? this.slider('height', sp, 'height', 0.3, 2.5, 0.01, `sprites.${tex}`)
+          : this.slider('scale', sp, 'scale', 0.1, 0.6, 0.005, `sprites.${tex}`),
+        this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`),
+        // Точка броска (дух) и ядро (страж) — доли текстуры; на стенде голубая и медовая точки
+        ...['hand', 'core'].filter((k) => sp[k]).flatMap((k) => [
+          this.slider(`${k}.x`, sp[k], 'x', 0, 1, 0.005, `sprites.${tex}`),
+          this.slider(`${k}.y`, sp[k], 'y', 0, 1, 0.005, `sprites.${tex}`),
+        ])),
       ...this.group('Расстановка',
         this.buttons([opt('Перетаскивание', 'drag')], () => lab.arrange, () => { lab.arrange = !lab.arrange; this.render(); }),
         this.h('div', { className: 'note', textContent: lab.arrange
@@ -122,7 +134,6 @@ export class LabPanel {
         ...(isHero ? [
           this.slider(`${sel}.depth`, place, 'depth', 0, 1, 0.01, placeBranch),
           this.slider(`${sel}.jitter`, place, 'jitter', -60, 60, 1, placeBranch),
-          this.slider(`${sel}.height`, sp, 'height', 0.6, 1.3, 0.01, `sprites.${tex}`),
         ] : []),
         this.buttons([opt('Copy formation', 'copyF')], () => false, () => this.copyFormation())),
       ...this.group('Глубина',

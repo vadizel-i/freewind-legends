@@ -72,6 +72,12 @@ export const CONFIG = {
     // Новый арт 676×512 смотрит влево. Опора — центр нижнего края капли (замер: x 250..377 → 0.464).
     // Высота непрозрачной части 501 px против 500 у старого, значит scale 0.16 даёт прежний рост на экране.
     slime:  { footX: 0.464, footY: 0.988, scale: 0.16, facing: -1 },
+    // Новые враги (docs/TASK_art.md п.3): рост height — относительно Haldor, как у героев [ПРЕДЛОЖЕНИЕ].
+    // Кабан: опора — середина между ступнями (x 83..350 на нижнем ряду → 0.44).
+    brute:  { footX: 0.44, footY: 0.99, scale: 0.2, facing: -1, height: 0.92 },
+    // Дух парит (idle hover): опора — под ножками (x 119..288 → 0.41). hand — точка броска, доли текстуры:
+    // между лапками (замер в ?lab: левая ≈ 0.11, 0.62, правая ≈ 0.32, 0.67).
+    spirit: { footX: 0.41, footY: 0.99, scale: 0.2, facing: -1, height: 0.68, hand: { x: 0.22, y: 0.64 } },
   },
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
@@ -267,6 +273,19 @@ export const CONFIG = {
       attackAnim: 'lunge', idle: 'jelly',
       tint: null,                // слайм уже бирюзовый и читается на траве; можно задать оттенок
     },
+    // [ПРЕДЛОЖЕНИЕ] hp/atk/темп/скорость новых врагов — первые прикидки; в волны пока не добавлены.
+    // deathColor — цвет всплеска при смерти (иначе anim.enemyDeath.burstColor).
+    // Кабан-задира (танк): медленный, толстый, бьёт тяжёлым выпадом (heavy → anim.lungeHeavy).
+    brute: {
+      texture: 'brute', hp: 120, atk: 9, attackMs: 2000, speed: 80,
+      melee: { reach: 10 }, aggro: 'front',
+      attackAnim: 'lunge', heavy: true, idle: 'sway', tint: null, deathColor: 0xd8bf94,
+    },
+    // Лесной дух (дальнобой): парит на своём слоте и бросает семечко (anim.projectiles.seed) из лапок.
+    spirit: {
+      texture: 'spirit', hp: 35, atk: 6, attackMs: 2200, speed: 90, aggro: 'nearest',
+      attackAnim: 'cast', projectile: 'seed', idle: 'hover', tint: null, deathColor: 0xe3edb4,
+    },
   },
 
   // Поход 1: 3 волны. spawnGapMs — пауза между появлением врагов внутри волны.
@@ -342,6 +361,9 @@ export const CONFIG = {
       water: { color: 0x5aa6d6, core: 0xe8f8ff, haloAlpha: 0.45, radius: 11, flightMs: 400, arcHeight: 80, trail: 12, stretch: 1.7, splash: 7, gravity: 900, ringSize: 90 },
       leaf:  { color: 0x8fae48, core: 0xd8f3a0, radius: 10, flightMs: 430, arcHeight: 100, trail: 10, spin: 2.5, ringSize: 70 },
       spark: { color: 0xe4c16b, core: 0xfff1c4, radius: 12, flightMs: 260, arcHeight: 50, trail: 10, ringSize: 80 },
+      // Семечко духа: картинка texture (size — видимый размер, px), дуга с вращением, мягкое свечение
+      // pistachio light; при попадании маленький всплеск листиков (leaves штук, leafColor — цвета травы).
+      seed:  { texture: 'seed', color: 0xe3edb4, core: 0xe3edb4, haloAlpha: 0.35, radius: 12, size: 34, flightMs: 520, arcHeight: 110, trail: 8, spin: 2, ringSize: 60, leaves: 6, leafSize: 14, leafColor: [0x8fae48, 0xb1a944, 0x9db65e] },
     },
     hit: { hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240 },
     knockout: { ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5 },
@@ -350,6 +372,12 @@ export const CONFIG = {
       land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
     },
     lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, bite: 10, maxDash: 70, hop: 8, returnMs: 240 },
+    // Тяжёлый выпад (враг с heavy, кабан): долгий замах с наклоном назад, удар с наклоном вперёд,
+    // пыль, мягкая тряска; цель отлетает и сплющивается сильнее (knockMul, squashMul).
+    lungeHeavy: {
+      windupMs: 300, back: 18, squash: 0.1, leanDeg: 6, dashMs: 120, bite: 12, maxDash: 80, hop: 4, returnMs: 380,
+      knockMul: 1.6, squashMul: 1.4, dust: 4, shakeMs: 90, shakeIntensity: 0.002,
+    },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
     // взмах вперёд с перелётом, снаряд из tip, отдача, возврат пружиной.

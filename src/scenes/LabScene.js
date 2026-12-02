@@ -18,8 +18,9 @@ export class LabScene extends Phaser.Scene {
     this.stage = new Stage(this, this.layout);
     this.units = {};
     for (const id of CONFIG.party) this.units[id] = new Unit(this, id, CONFIG.heroes[id], 'hero', this.placeFor(id));
-    this.units.slime = new Unit(this, 'slime', CONFIG.enemies.slime, 'enemy', this.placeFor('slime'));
-    this.units.slime.slot = 0;
+    // Враг на стенде один: тип из config.enemies (кнопки «Враги»), ключ в units = тип
+    this.enemyType = 'slime';
+    this.units.slime = this.makeEnemy('slime');
 
     this.selected = CONFIG.party[0];
     this.target = 'slime';
@@ -34,6 +35,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'idle', label: 'idle', branch: (u) => `anim.idle.${u.defaultIdle}`, run: (u) => anim.idle(u) },
       { id: 'sway', label: 'покачивание', branch: () => 'anim.idle.sway', run: (u) => anim.setIdle(u, 'sway') },
       { id: 'hover', label: 'парение (дух)', branch: () => 'anim.idle.hover', run: (u) => anim.setIdle(u, 'hover') },
+      { id: 'own', label: 'своя атака', branch: (u) => this.attackBranch(u), run: (u, t) => this.ownAttack(u, t), title: 'Атака из def.attackAnim выбранного персонажа' },
       { id: 'step', label: 'шаг', branch: () => 'anim.step', run: (u) => anim.step(u) },
       { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
@@ -124,7 +126,7 @@ export class LabScene extends Phaser.Scene {
 
   placeFor(id) {
     if (CONFIG.heroes[id]) return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
-    const p = formation.enemyGrid(this, this.layout, this.stage.ground, 'slime', 1)[0];
+    const p = formation.enemyGrid(this, this.layout, this.stage.ground, CONFIG.enemies[id] ? id : this.enemyType, 1)[0];
     const d = formation.depthOf(this.stage.ground, p.t);
     return { x: p.x, y: d.y, row: d, bodyScale: p.bodyScale };
   }
@@ -223,7 +225,7 @@ export class LabScene extends Phaser.Scene {
     const h = this.units[heroId];
     if (!h?.alive) return Promise.resolve();
     let f = this.units[this.target];
-    if (!f || f.side === h.side || !f.alive) f = this.units.slime?.alive ? this.units.slime : null;
+    if (!f || f.side === h.side || !f.alive) f = this.enemy?.alive ? this.enemy : null;
     return fn(h, f);
   }
 
@@ -247,7 +249,7 @@ export class LabScene extends Phaser.Scene {
   }
 
   async slimeJump() {
-    const s = this.units.slime;
+    const s = this.enemy;
     if (!s?.alive || !s.root.active) return;
     // Туда и обратно, чтобы слайм не уходил со сцены
     s.jumpDir = -(s.jumpDir ?? -1);
@@ -255,12 +257,57 @@ export class LabScene extends Phaser.Scene {
   }
 
   async enemyDeath() {
-    const s = this.units.slime;
+    const s = this.enemy, type = this.enemyType;
     if (!s?.alive) return;
     s.die();
     await new Promise((r) => this.time.delayedCall(900, r));
-    this.units.slime = new Unit(this, 'slime', CONFIG.enemies.slime, 'enemy', this.placeFor('slime'));
-    this.units.slime.slot = 0;
+    if (this.enemyType === type && this.units[type] === s) this.units[type] = this.makeEnemy(type);
+  }
+
+  // --- Враги ---
+  get enemy() { return this.units[this.enemyType]; }
+
+  makeEnemy(type) {
+    const e = new Unit(this, type, CONFIG.enemies[type], 'enemy', this.placeFor(type));
+    e.slot = 0;
+    return e;
+  }
+
+  // Показать врага другого типа (старый убирается); выбор и цель переходят на него
+  showEnemy(type) {
+    const old = this.enemyType;
+    if (this.units[old]?.root.active) this.units[old].destroy();
+    delete this.units[old];
+    this.enemyType = type;
+    this.units[type] = this.makeEnemy(type);
+    if (this.selected === old || !this.units[this.selected]) this.selected = type;
+    if (this.target === old || !this.units[this.target]) this.target = type;
+    return this.units[type];
+  }
+
+  // Кнопки группы «Враги»: атака по Haldor, попадание по врагу, смерть
+  enemyAction(kind) {
+    if (!this.enemy) return;
+    this.selected = this.enemyType;
+    if (kind === 'attack') { if (this.units[this.target]?.side !== 'hero') this.target = CONFIG.party[0]; this.play('own'); }
+    else if (kind === 'hit') { if (this.units[this.target]?.side !== 'hero') this.target = CONFIG.party[0]; this.play('hit'); }
+    else this.play('enemyDeath');
+  }
+
+  // Своя атака персонажа: anim[def.attackAnim] по цели (для врага — по герою)
+  ownAttack(u, t) {
+    const fn = anim[u.def.attackAnim];
+    if (!fn || !u.alive) return Promise.resolve();
+    if (!t || t.side === u.side || !t.alive) t = u.side === 'enemy' ? this.units[CONFIG.party[0]] : this.enemy;
+    return fn(u, { target: t, kind: u.def.projectile, onImpact: () => t?.root.active && t.alive && anim.hit(t, { from: u }) });
+  }
+
+  // Ветка чисел для своей атаки: тяжёлый выпад, снаряд каста или anim.<attackAnim>
+  attackBranch(u) {
+    const a = u.def.attackAnim;
+    if (a === 'lunge' && u.def.heavy) return 'anim.lungeHeavy';
+    if (a === 'cast' && u.def.projectile) return `anim.projectiles.${u.def.projectile}`;
+    return CONFIG.anim[a] ? `anim.${a}` : null;
   }
 
   floatText(x, y, str, color, size = 26) {
@@ -318,6 +365,10 @@ export class LabScene extends Phaser.Scene {
       const gp = u.gripWorld, tp = u.tipWorld;
       if (gp) g.fillStyle(0x6fd3ff, 1).fillCircle(gp.x, gp.y, 5);
       if (tp) g.fillStyle(0xff6fd8, 1).fillCircle(tp.x, tp.y, 5);
+      // Точка броска без оружия (sprites.*.hand) — голубая, ядро стража (sprites.*.core) — медовая
+      if (u.sp.hand) { const h = anim.handPoint(u); g.fillStyle(0x6fd3ff, 1).fillCircle(h.x, h.y, 5); }
+      const cw = u.coreWorld;
+      if (cw) g.fillStyle(0xe4c16b, 1).fillCircle(cw.x, cw.y, 5);
     }
   }
 }

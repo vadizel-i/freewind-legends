@@ -82,6 +82,32 @@ export function splash(scene, x, y, n, { tint = 0x8fd0e8, size = 14, speed = [14
   }
 }
 
+// Всплеск листиков: разлетаются вверх-в-стороны, кувыркаются и опадают (обычный режим, не ADD)
+export function leafBurst(scene, x, y, n, { tints = [0x8fae48], size = 14, speed = [90, 180], gravity = 520, ms = 640, depth = 6100 } = {}) {
+  for (let i = 0; i < n; i++) {
+    if (!canSpawn(scene)) return;
+    scene.__particles++;
+    const a = -Math.PI / 2 + Phaser.Math.FloatBetween(-1.3, 1.3);
+    const v = Phaser.Math.Between(speed[0], speed[1]);
+    const vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+    const spin = Phaser.Math.FloatBetween(-7, 7);
+    const img = scene.add.image(x, y, 'fx_leaf').setTint(tints[i % tints.length]).setDepth(depth);
+    img.setScale(size / img.height).setRotation(Math.random() * Math.PI * 2);
+    const r0 = img.rotation, T = ms / 1000;
+    scene.tweens.add({
+      targets: { t: 0 }, t: 1, duration: ms, ease: 'Linear',
+      onUpdate: (tw, o) => {
+        const t = o.t * T;
+        // Сопротивление воздуха: скорость гаснет, лист покачивается при падении
+        const k = 1 - Math.exp(-3 * t);
+        img.setPosition(x + (vx / 3) * k + Math.sin(t * 9 + i) * 4, y + (vy / 3) * k + 0.5 * gravity * t * t * 0.6)
+          .setRotation(r0 + spin * t).setAlpha(1 - o.t * o.t);
+      },
+      onComplete: () => { img.destroy(); scene.__particles--; },
+    });
+  }
+}
+
 // Цифры урона: крупные, белые с тёмной обводкой, поп; лечение — зелёные.
 export function floatNumber(scene, x, y, text, kind = 'dmg') {
   const N = CONFIG.fx.numbers;

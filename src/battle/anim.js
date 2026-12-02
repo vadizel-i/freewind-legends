@@ -95,6 +95,8 @@ export function dust(u, n = 3) {
 export function handPoint(u) {
   const tip = u.tipWorld;
   if (tip) return tip; // снаряды и свечение — из навершия оружия
+  const hand = u.sp.hand; // точка броска в долях текстуры (дух — лапки)
+  if (hand) return u.worldOf(u.body, hand.x * u.body.width, hand.y * u.body.height);
   const c = A().cast;
   return { x: u.x + u.act.x + u.facingDir * u.height * c.handX, y: u.y + u.act.oy - u.height * c.handY };
 }
@@ -295,6 +297,10 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
   } else if (kind === 'leaf') {
     body = scene.add.image(from.x, from.y, 'fx_leaf').setTint(p.color).setDepth(6001);
     body.setScale((r * 2.2) / 32);
+  } else if (p.texture) {
+    // Снаряд-картинка (семечко духа): size — видимый размер по большей стороне
+    body = scene.add.image(from.x, from.y, p.texture).setDepth(6001);
+    body.setScale((p.size * scale) / Math.max(body.width, body.height));
   } else {
     body = scene.add.image(from.x, from.y, 'fx_star').setTint(p.core).setBlendMode(ADD).setDepth(6001);
     body.setScale((r * 3) / 64);
@@ -332,6 +338,7 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
       shine?.destroy();
       fx.ring(scene, to.x, to.y, { size: p.ringSize * scale, tint: p.color, ms: 320 });
       if (kind === 'water') fx.splash(scene, to.x, to.y, p.splash, { tint: p.color, size: r * 1.4, gravity: p.gravity });
+      else if (p.leaves) fx.leafBurst(scene, to.x, to.y, p.leaves, { tints: p.leafColor, size: p.leafSize * scale });
       else fx.stars(scene, to.x, to.y, 3, { tint: p.core, size: r * 2.2 });
       onImpact?.();
       res();
@@ -431,16 +438,25 @@ export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurat
 
 // ---------- Общий набор врагов: выпад ----------
 
+// heavy (def.heavy, кабан) — числа из anim.lungeHeavy: наклон, пыль, тряска, сильный отброс цели.
 export async function lunge(u, { target, onImpact } = {}) {
-  const c = A().lunge, a = u.act, d = u.facingDir;
+  const heavy = !!u.def.heavy;
+  const c = heavy ? A().lungeHeavy : A().lunge, a = u.act, d = u.facingDir;
+  const lean = (c.leanDeg ?? 0) * DEG;
   const token = ++u.actToken;
   const impact = once(onImpact);
-  await tw(u, { targets: a, x: -d * c.back, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Quad.Out' });
+  await tw(u, { targets: a, x: -d * c.back, rot: -lean, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: heavy ? 'Sine.InOut' : 'Quad.Out' });
   if (token !== u.actToken) return impact();
-  await tw(u, { targets: a, x: d * dashLen(u, target, c), oy: -c.hop, sy: 1 + c.squash, sx: 1 - c.squash * 0.7, duration: c.dashMs, ease: 'Quad.In' });
+  await tw(u, { targets: a, x: d * dashLen(u, target, c), oy: -c.hop, rot: lean, sy: 1 + c.squash, sx: 1 - c.squash * 0.7, duration: c.dashMs, ease: 'Quad.In' });
+  if (heavy) {
+    u.heavyHit = { knockMul: c.knockMul, squashMul: c.squashMul };
+    dust(u, c.dust);
+    u.scene.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  }
   impact();
+  u.heavyHit = null;
   if (token !== u.actToken) return;
-  await tw(u, { targets: a, x: 0, oy: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
+  await tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
 }
 
 // ---------- Босс: атака с заметной подготовкой ----------
@@ -527,7 +543,7 @@ export async function enemyDeath(u) {
   for (let i = 0; i < c.burst; i++) {
     const a = (Math.PI * 2 * i) / c.burst + Math.random() * 0.5;
     const d = Phaser.Math.Between(30, 70) * u.rowScale;
-    particle(s, p.x, p.y, Phaser.Math.Between(4, 8) * u.rowScale, c.burstColor, 0.9, u.y + 5, {
+    particle(s, p.x, p.y, Phaser.Math.Between(4, 8) * u.rowScale, u.def.deathColor ?? c.burstColor, 0.9, u.y + 5, {
       x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.7, alpha: 0, scale: 0.3, duration: Phaser.Math.Between(320, 480),
     });
   }
