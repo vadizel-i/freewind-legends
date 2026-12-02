@@ -110,8 +110,9 @@ export class LabPanel {
         this.slider('scale', sp, 'scale', 0.1, 0.6, 0.005, `sprites.${tex}`),
         this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`)),
       ...this.group(`Место: ${sel}`,
-        this.slider('x (доля)', place, 'x', 0, 1, 0.005, placeBranch),
-        this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch)),
+        ...(isHero
+          ? [this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch), this.slider('jitter', place, 'jitter', -20, 20, 1, placeBranch)]
+          : [this.slider('x (доля)', place, 'x', 0, 1, 0.005, placeBranch), this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch)])),
       ...this.group('Глубина',
         ...['min', 'max', 'farScale', 'nearScale', 'farHaze', 'nearHaze'].map((k) =>
           this.slider(k, CONFIG.formation.depth, k, 0, k.endsWith('Scale') ? 1.5 : 1, 0.01, 'formation.depth'))),

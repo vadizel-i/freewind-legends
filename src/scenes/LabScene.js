@@ -72,10 +72,10 @@ export class LabScene extends Phaser.Scene {
   unit(id) { return this.units[id]; }
 
   placeFor(id) {
-    const f = CONFIG.formation.heroes[id] ?? CONFIG.formation.enemySlots[0];
+    if (CONFIG.heroes[id]) return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
+    const f = CONFIG.formation.enemySlots[0];
     const d = formation.depthOf(this.stage.ground, f.depth);
-    const def = CONFIG.heroes[id] ?? CONFIG.enemies.slime;
-    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, def) };
+    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, CONFIG.enemies.slime) };
   }
 
   // Применить изменённый CONFIG (ползунки).

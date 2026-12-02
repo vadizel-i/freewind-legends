@@ -56,15 +56,15 @@ export class BattleScene extends Phaser.Scene {
 
   // Ряды следуют за землёй (при смене фона плавно сдвигаются вместе с ней)
   placeUnits() {
-    this.heroes.forEach((h) => h.setPlace(this.heroPlace(h.id)));
+    const sq = formation.squadPlaces(this, this.layout, this.stage.ground);
+    this.squadFrontX = sq[CONFIG.party[0]].x;
+    this.heroes.forEach((h) => h.setPlace(sq[h.id]));
     this.enemies.forEach((e) => e.setPlace(this.enemyPlace(e.slot, e.x)));
   }
 
   // ---------- Раскладка ----------
   heroPlace(id) {
-    const f = CONFIG.formation.heroes[id];
-    const d = formation.depthOf(this.stage.ground, f.depth);
-    return { x: f.x * this.layout.W, y: d.y, row: d, bodyScale: formation.bodyScaleFor(this, this.layout, CONFIG.heroes[id]) };
+    return formation.squadPlaces(this, this.layout, this.stage.ground)[id];
   }
 
   enemyPlace(slotIndex, x) {
@@ -328,8 +328,7 @@ export class BattleScene extends Phaser.Scene {
     if (!target) return;
     // Если передний герой выбыл, слоты сдвигаются вслед за новым передним
     const W = this.layout.W;
-    const front0 = Math.max(...Object.values(CONFIG.formation.heroes).map((f) => f.x)) * W;
-    const shift = target.x - front0;
+    const shift = target.x - this.squadFrontX;
     const jump = CONFIG.anim.slimeJump;
     for (const e of this.aliveEnemies()) {
       if (time < e.stunUntil) continue;
