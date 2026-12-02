@@ -1,20 +1,19 @@
 // Весь баланс и контент боя. Логика читает только отсюда.
 // Метки: [ПРЕДЛОЖЕНИЕ] — значение/решение по умолчанию от Claude, автор может поменять.
 
-// [ПРЕДЛОЖЕНИЕ] Фазы рук героев из pose-арта (Aren, Mira, Naia). Покой — A-поза: armFront (левая на экране, кулак с посохом)
-// отведена на ~40° от вертикали наружу, armBack (правая) — на ~40° в другую сторону. Углы — от покоя, + вперёд (вправо).
-// Посох магический: каст — лёгкое наведение, рука почти не двигается и не заходит за тело (выброс как из лука давал
-// armFront через торс): windup — чуть отвести и приподнять, swing — слегка подтянуть к себе (наклон посоха вперёд даёт
-// anim.staffCast.swingDeg), recoil — отпустить. Ульта и победа: рука с посохом поднимается наружу-вверх (отрицательный
-// угол, мимо тела), armBack вверх вперёд. Подставляется как config.rig.<юнит>.poses (anim.rigPoseOf), числа добиваются в ?lab.
+// [ПРЕДЛОЖЕНИЕ] Фазы героев из pose-арта (Aren, Mira, Naia). Руки в кастах, ульте и победе НЕ поднимаются (решение автора
+// 03.12: поднятые руки выглядят плохо) — armFront и armBack = 0 во всех фазах, двигаются только корпус (tr, tx), плащ и подол;
+// посох наклоняется кистью (anim.staffCast.backDeg/swingDeg, staffDeg). Чтобы вернуть поднятие рук — задать armFront / armBack
+// в нужной фазе (углы от покоя, + вперёд; покой — A-поза, armFront отведена ~40° наружу). Подставляется как
+// config.rig.<юнит>.poses (anim.rigPoseOf).
 const ARM_POSES = {
   staffCast: {
-    windup: { tr: -3, tx: -1, armFront: -18, armBack: 8, cape: 6, hem: 2 },
-    swing:  { tr: 3, tx: 1, armFront: 18, armBack: -8, cape: -8, hem: -2 },
-    recoil: { tr: -2, tx: -1, armFront: 8, armBack: 3, cape: 6, hem: 2 },
+    windup: { tr: -3, tx: -1, cape: 6, hem: 2 },
+    swing:  { tr: 3, tx: 1, cape: -8, hem: -2 },
+    recoil: { tr: -2, tx: -1, cape: 6, hem: 2 },
   },
-  starfall: { pose: { tr: -4, ty: -2, armFront: -135, armBack: 90, cape: 12, hem: 3 }, staffDeg: -6 },
-  victory: { pose: { tr: -4, armFront: -130, armBack: -25, cape: 10, hem: 3 }, staffDeg: -8 },
+  starfall: { pose: { tr: -4, ty: -2, cape: 12, hem: 3 }, staffDeg: -6 },
+  victory: { pose: { tr: -4, cape: 10, hem: 3 }, staffDeg: -8 },
 };
 
 export const CONFIG = {
