@@ -108,14 +108,15 @@ export const CONFIG = {
         { role: 'cape',     texture: 'haldor_cape', pivot: { x: 116, y: 13 }, attach: { x: 71, y: 227 },  depth: 0, angle: 16, scale: 0.95 },
         // Задняя рука: ось в центре её наплечника, он целиком прячется под нарисованным наплечником торса;
         // angle — рука висит вертикально (картинка нарисована с отводом назад)
-        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 72, y: 52 },  attach: { x: 48, y: 266 },  depth: 1, angle: -11, scale: 1 },
+        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 72, y: 52 },  attach: { x: 34, y: 268 },  depth: 1, angle: -4, scale: 1 },
         { role: 'legA',     texture: 'haldor_lega', pivot: { x: 44, y: 17 },  attach: { x: 90, y: 380 },  depth: 2, angle: 0, scale: 1 },
         { role: 'legB',     texture: 'haldor_legb', pivot: { x: 48, y: 17 },  attach: { x: 141, y: 380 }, depth: 3, angle: 0, scale: 1 },
         // Передняя рука со щитом: hold — центр рукояти в кулаке (щит встаёт хватом сюда); на пике удара
         // щитом подменяется на прямую (alt.straight, anim.shieldBash.straightArm)
-        { role: 'armFront', texture: 'haldor_armf', pivot: { x: 150, y: 115 }, attach: { x: 160, y: 250 }, depth: 12, angle: 15, scale: 0.33,
+        // Передняя рука за торсом (как на haldor.png: наплечник выглядывает из-за шарфа, кулак закрыт щитом)
+        { role: 'armFront', texture: 'haldor_armf', pivot: { x: 150, y: 115 }, attach: { x: 205, y: 252 }, depth: 9, angle: 40, scale: 0.28,
           hold: { x: 415, y: 338 },
-          alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 20 } } },
+          alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 35 } } },
       ],
     },
   },
