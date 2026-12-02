@@ -80,6 +80,27 @@ function ensureFxTextures(scene) {
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(w / 2, 6); ctx.lineTo(w / 2, h - 4); ctx.stroke();
   });
+  // Пёрышко (ульта с мантией): мягкое опахало с бородками и стержнем, остриём вверх (обычный режим, tint)
+  canvasTex(scene, 'fx_feather', 32, 64, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(255,255,255,0.55)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 2);
+    ctx.bezierCurveTo(w - 2, h * 0.25, w - 3, h * 0.7, w / 2 + 1, h - 8);
+    ctx.bezierCurveTo(3, h * 0.7, 2, h * 0.25, w / 2, 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 5; i++) {
+      const y = h * (0.3 + i * 0.1);
+      ctx.beginPath(); ctx.moveTo(w - 1, y - 6); ctx.lineTo(w * 0.72, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(1, y - 2); ctx.lineTo(w * 0.28, y + 4); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(w / 2, 6); ctx.lineTo(w / 2 + 1, h - 2); ctx.stroke();
+  });
 }
 
 export function ensureTextures(scene) {
@@ -203,7 +224,7 @@ const INK = () => css(CONFIG.colors.ink);
 const CREAM = () => css(CONFIG.colors.cream);
 
 const GLYPH = {
-  bash: glyphShield, heal: glyphSprout, splash: glyphWave, ult: glyphFeather, luck: glyphClover, wind: glyphSwirl, frost: glyphFlake,
+  bash: glyphShield, heal: glyphSprout, volley: glyphVolley, splash: glyphWave, ult: glyphFeather, luck: glyphClover, wind: glyphSwirl, frost: glyphFlake,
   // Значки HUD (docs/hud_icons.js)
   coin: glyphCoin, sound: glyphSound, mute: glyphMute, boss: glyphCrown,
 };
@@ -328,6 +349,26 @@ function glyphSprout(ctx, f) {
   ctx.save(); ctx.translate(2, -2); ctx.rotate(0.9); ctx.scale(0.95, 0.95);
   ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, -38); ctx.stroke(); ctx.restore();
   sparkle(ctx, -26, -24, 9);
+}
+
+// Три листа веером из одной точки (залп листьев)
+function glyphVolley(ctx, f) {
+  ctx.strokeStyle = INK(); ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(-30, 34); ctx.quadraticCurveTo(-20, 22, -12, 14); ctx.stroke();
+  ctx.strokeStyle = CREAM(); ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(-30, 34); ctx.quadraticCurveTo(-20, 22, -12, 14); ctx.stroke();
+  const leaf = (rot) => () => {
+    ctx.save(); ctx.translate(-12, 14); ctx.rotate(rot);
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.quadraticCurveTo(13, -22, 0, -46); ctx.quadraticCurveTo(-13, -22, 0, -4);
+    ctx.closePath(); ctx.restore();
+  };
+  [[-0.15, f.l], [0.6, CREAM()], [1.35, f.l]].forEach(([rot, fill]) => {
+    inked(ctx, leaf(rot), fill, 5);
+    ctx.save(); ctx.translate(-12, 14); ctx.rotate(rot);
+    ctx.strokeStyle = f.d; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, -38); ctx.stroke(); ctx.restore();
+  });
+  sparkle(ctx, 30, -30, 8);
 }
 
 function glyphWave(ctx, f) {

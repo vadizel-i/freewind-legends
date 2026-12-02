@@ -88,6 +88,10 @@ export class Unit {
     this.hpShownAt = -Infinity;   // когда последний раз получил урон (полоска HP видна после урона)
 
     this.applySprite();
+    // Лидер: посох и скилл — от экипировки (config.leader.weapon)
+    this.weaponKey = null;
+    this.weaponRig = null;
+    if (def.leader && this.weapon) this.equipWeapon(CONFIG.leader.weapon);
     this.setPlace(place);
     this.sync(0);
   }
@@ -110,6 +114,26 @@ export class Unit {
   // Сменить текстуру оружия (экипировка: staff_wood → staff_wind и т.д.)
   setWeaponTexture(key) {
     for (const im of this.weaponLayers) im.setTexture(key);
+  }
+
+  // Надеть оружие из config.weapons: текстура + поправки рига (pivot/tip под эту картинку).
+  equipWeapon(key) {
+    const w = CONFIG.weapons[key];
+    if (!w || !this.weapon) return;
+    this.weaponKey = key;
+    this.weaponRig = w.rig;
+    this.setWeaponTexture(w.texture);
+  }
+
+  // Риг оружия: sprites.*.weapon + поправки надетого оружия (ползунки ?lab меняют sprites.*.weapon вживую)
+  get wcfg() {
+    const base = this.sp.weapon;
+    return this.weaponRig ? { ...base, ...this.weaponRig } : base;
+  }
+
+  // Способность карточки: у лидера — скилл надетого оружия, у остальных — def.ability
+  get ability() {
+    return this.def.leader ? CONFIG.weapons[this.weaponKey ?? CONFIG.leader.weapon].skill : this.def.ability;
   }
 
   // place: { x, y, row, bodyScale? } — row = formation.depthOf(): { t, y, scale, haze }
@@ -198,7 +222,7 @@ export class Unit {
 
   // Оружие: точка хвата следует за телом (поворот, сжатие), угол и сдвиг догоняют пружиной.
   syncWeapon(dt, by, sx, sy, rot) {
-    const w = this.sp.weapon, f = w.follow, sp = this.sp, b = this.body;
+    const w = this.wcfg, f = w.follow, sp = this.sp, b = this.body;
     const DEG = Math.PI / 180;
     const br = rot * sp.facing;                       // поворот тела в локальных координатах
     // Хват в локальных координатах тела (до поворота)
@@ -290,7 +314,7 @@ export class Unit {
   }
   // Навершие оружия (снаряды и свечение стартуют отсюда); без оружия — null
   get tipWorld() {
-    const w = this.sp.weapon;
+    const w = this.wcfg;
     return this.weapon && w.tip ? this.worldOf(this.weapon, w.tip.x, w.tip.y) : null;
   }
   // Ядро в груди (sprites.*.core) в мире: отсюда сгусток атаки стража; без core — null
@@ -299,7 +323,7 @@ export class Unit {
     return c ? this.worldOf(this.body, c.x * this.body.width, c.y * this.body.height) : null;
   }
   get gripWorld() {
-    const w = this.sp.weapon;
+    const w = this.wcfg;
     return this.weapon ? this.worldOf(this.body, w.grip.x, w.grip.y) : null;
   }
 

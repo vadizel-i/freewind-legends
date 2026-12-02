@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import * as fx from './fx.js';
+import { zoneBand } from './layout.js';
 
 // Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
 // Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
@@ -280,10 +281,14 @@ export async function cast(u, { target, point, kind = 'water', onImpact, scale =
 // Снаряд по квадратичной кривой со шлейфом, на мягких текстурах (ADD).
 // water — капля, вытянутая по полёту, шлейф капель, при попадании кольцо и брызги с гравитацией;
 // leaf — листик с вращением и искрами; spark — звезда-искра со свечением.
-export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) {
+// arcHeight / flightMs — поверх config (веер листьев); gold — золотая окантовка (бонус за искру): ореол мёда
+// вокруг снаряда и кольцо мёда при попадании.
+export function projectile(scene, from, to, kind, { onImpact, scale = 1, arcHeight, flightMs, gold = false } = {}) {
   const p = A().projectiles[kind];
   const r = p.radius * scale;
   const ADD = Phaser.BlendModes.ADD;
+  const honey = CONFIG.colors.fam.honey;
+  const rim = gold ? scene.add.image(from.x, from.y, 'fx_glow').setTint(honey.m).setBlendMode(ADD).setDepth(5998).setAlpha(0.55).setScale((r * 7) / 64) : null;
   const halo = scene.add.image(from.x, from.y, 'fx_glow').setTint(p.color).setBlendMode(ADD).setDepth(6000).setAlpha(p.haloAlpha ?? 0.75);
   let shine = null;
   halo.setScale((r * 4.5) / 64);
@@ -305,11 +310,11 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
     body = scene.add.image(from.x, from.y, 'fx_star').setTint(p.core).setBlendMode(ADD).setDepth(6001);
     body.setScale((r * 3) / 64);
   }
-  const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - p.arcHeight };
+  const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - (arcHeight ?? p.arcHeight) };
   const st = { t: 0 };
   let trail = 0, frame = 0;
   return new Promise((res) => scene.tweens.add({
-    targets: st, t: 1, duration: p.flightMs, ease: 'Sine.InOut',
+    targets: st, t: 1, duration: flightMs ?? p.flightMs, ease: 'Sine.InOut',
     onUpdate: () => {
       const t = st.t, m = 1 - t;
       const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x;
@@ -319,6 +324,7 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
       const dy = 2 * m * (ctrl.y - from.y) + 2 * t * (to.y - ctrl.y);
       const ang = Math.atan2(dy, dx);
       halo.setPosition(x, y);
+      rim?.setPosition(x, y);
       body.setPosition(x, y);
       if (kind === 'water') { body.setRotation(ang); shine.setPosition(x, y).setRotation(ang); }
       else if (p.spin) body.setRotation(t * Math.PI * 2 * p.spin);
@@ -336,7 +342,9 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1 } = {}) 
       halo.destroy();
       body.destroy();
       shine?.destroy();
+      rim?.destroy();
       fx.ring(scene, to.x, to.y, { size: p.ringSize * scale, tint: p.color, ms: 320 });
+      if (gold) fx.ring(scene, to.x, to.y, { size: p.ringSize * scale * 1.35, tint: honey.m, alpha: 0.8, ms: 420 });
       if (kind === 'water') fx.splash(scene, to.x, to.y, p.splash, { tint: p.color, size: r * 1.4, gravity: p.gravity });
       else if (p.leaves) fx.leafBurst(scene, to.x, to.y, p.leaves, { tints: p.leafColor, size: p.leafSize * scale });
       else fx.stars(scene, to.x, to.y, 3, { tint: p.core, size: r * 2.2 });
@@ -628,64 +636,6 @@ export async function glide(u, { dx = 0, durationMs = 600 } = {}) {
   if (token === u.actToken) await tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' });
 }
 
-// ---------- Ульта (заготовка) ----------
-// legendary: сильнее, лучи, glow Phaser (если включён в config.fx и есть WebGL).
-
-export async function ult(u, { targets = [], onImpact, legendary = false } = {}) {
-  const c = A().ult, L = c.legendary, s = u.scene, a = u.act;
-  const k = legendary ? L.mul : 1;
-  const token = ++u.actToken;
-  const cx = u.x, cy = u.y - u.height * 0.55;
-  const ring = s.add.image(cx, cy, 'fx_ring').setTint(CONFIG.colors.goldLight).setBlendMode(Phaser.BlendModes.ADD).setDepth(u.y + 4).setAlpha(0);
-  const rBase = (c.ringRadius * k * 2) / ring.width;
-  ring.setScale(rBase * 0.2);
-  let glowFx = null;
-  if (legendary && CONFIG.fx.phaserFx && s.renderer.type === Phaser.WEBGL && u.body.preFX) {
-    glowFx = u.body.preFX.addGlow(L.glowColor, 0, 0, false, 0.1, 12);
-    s.tweens.add({ targets: glowFx, outerStrength: L.glowStrength, duration: c.riseMs, ease: 'Sine.Out' });
-  }
-  const rays = [];
-  if (legendary) {
-    for (let i = 0; i < L.rays; i++) {
-      const r = s.add.rectangle(cx, cy, 6, c.ringRadius * k * 1.6, L.glowColor, 0).setOrigin(0.5, 1).setDepth(u.y - 2);
-      r.rotation = (i / L.rays) * Math.PI * 2;
-      rays.push(r);
-    }
-    s.tweens.add({ targets: rays, alpha: 0.35, duration: c.riseMs, ease: 'Sine.Out' });
-    s.tweens.add({ targets: rays, rotation: '+=0.6', duration: c.riseMs + c.holdMs + c.burstMs, ease: 'Sine.InOut' });
-  }
-  // Уборка, если ульту прервали до выброса
-  const abort = () => {
-    s.tweens.add({ targets: [ring, ...rays], alpha: 0, duration: 200, onComplete: () => { ring.destroy(); rays.forEach((r) => r.destroy()); } });
-    if (glowFx) u.body.preFX?.remove(glowFx);
-  };
-  // Подъём и накопление
-  await Promise.all([
-    tw(u, { targets: a, oy: -c.rise * k, sx: 1 + c.grow * k, sy: 1 + c.grow * k, rot: -4 * DEG, duration: c.riseMs, ease: 'Back.Out' }),
-    tw(u, { targets: ring, scale: rBase, alpha: 0.9, duration: c.riseMs, ease: 'Back.Out' }),
-  ]);
-  if (token !== u.actToken) return abort();
-  await wait(u, c.holdMs);
-  if (token !== u.actToken) return abort();
-  // Выброс: волна по целям
-  s.cameras.main.shake(120, 0.003 * k);
-  s.tweens.add({ targets: ring, scale: rBase * 2.2, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out', onComplete: () => ring.destroy() });
-  const points = targets.length ? targets.map(chestPoint) : [{ x: cx + u.facingDir * 220, y: cy }];
-  for (const p of points) {
-    fx.puff(s, 'fx_glow', p.x, p.y, { size: c.burstRadius * k * 0.3, tint: CONFIG.colors.goldLight, alpha: 0.9, depth: 6500 },
-      { scale: (c.burstRadius * k * 1.4) / 64, alpha: 0, duration: c.burstMs, ease: 'Cubic.Out' });
-    fx.ring(s, p.x, p.y, { size: c.burstRadius * k * 1.2, tint: CONFIG.colors.goldLight, ms: c.burstMs });
-    fx.stars(s, p.x, p.y, 5, { tint: CONFIG.colors.goldLight, size: 30 });
-  }
-  onImpact?.();
-  s.tweens.add({ targets: rays, alpha: 0, duration: c.burstMs, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
-  await tw(u, { targets: a, oy: 0, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Back.Out' });
-  if (glowFx) {
-    await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
-    u.body.preFX.remove(glowFx);
-  }
-}
-
 // ---------- Смерть врага ----------
 // Сплющивание, исчезновение, всплеск частиц. Искры удачи — luckSparks (летят в HUD).
 export async function enemyDeath(u) {
@@ -782,7 +732,7 @@ export function resetWeapon(u, ms = 200) {
 // ---------- Каст посохом (Naia — вода, Aren — лист) ----------
 // посох назад 30–40° с приседом, свет стягивается к навершию → взмах вперёд с перелётом →
 // снаряд из tip → отдача → возврат пружиной.
-export async function staffCast(u, { target, point, kind = 'water', onImpact, scale = 1 } = {}) {
+export async function staffCast(u, { target, point, kind = 'water', onImpact, scale = 1, gold = false } = {}) {
   if (!u.weapon) return cast(u, { target, point, kind, onImpact, scale });
   const c = A().staffCast, a = u.act, w = u.wpn, d = u.facingDir, s = u.scene;
   const token = ++u.actToken;
@@ -820,7 +770,7 @@ export async function staffCast(u, { target, point, kind = 'water', onImpact, sc
   // 3. Снаряд из навершия
   const from = u.tipWorld;
   const to = target ? chestPoint(target) : point;
-  const flight = projectile(s, from, to, kind, { onImpact: impact, scale });
+  const flight = projectile(s, from, to, kind, { onImpact: impact, scale, gold });
   s.tweens.add({ targets: glowImg, scale: gBase * 1.6, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glowImg.destroy() });
   s.tweens.add({ targets: core, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => core.destroy() });
   // 4. Отдача
@@ -977,5 +927,308 @@ function healTargetFx(t, c) {
   s.tweens.add({
     targets: whites, alpha: c.pulseAlpha, duration: c.pulseMs / 2, yoyo: true, ease: 'Sine.InOut',
     onComplete: () => whites.forEach((wi) => wi.setTintFill(0xffffff).setAlpha(0)),
+  });
+}
+
+// ---------- Скиллы лидера от оружия ----------
+
+// Посох назад с приседом, свет tint стягивается к навершию, взмах вперёд. Возвращает false, если прервали.
+async function staffSwing(u, tint, core) {
+  const c = A().staffCast, a = u.act, w = u.wpn, s = u.scene;
+  const token = u.actToken;
+  const tip0 = u.tipWorld ?? handPoint(u);
+  const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 1.2, tint, alpha: 0, depth: 6000 });
+  const coreImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 0.5, tint: core, alpha: 0, depth: 6001 });
+  if (u.weapon) { stickToTip(u, glowImg); stickToTip(u, coreImg); }
+  for (let i = 0; i < c.gather; i++) {
+    const ang = Math.random() * Math.PI * 2, rr = c.gatherRadius * Phaser.Math.FloatBetween(0.7, 1.2);
+    fx.puff(s, 'fx_glow', tip0.x + Math.cos(ang) * rr, tip0.y + Math.sin(ang) * rr, { size: 14, tint: core, alpha: 0.9, depth: 6001 },
+      { x: tip0.x, y: tip0.y, scale: 0.05, alpha: 0.2, duration: c.windupMs * Phaser.Math.FloatBetween(0.7, 1), delay: i * 12, ease: 'Quad.In' });
+  }
+  const fade = () => s.tweens.add({ targets: [glowImg, coreImg], alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => { glowImg.destroy(); coreImg.destroy(); } });
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: -c.backDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }) : null,
+    tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    tw(u, { targets: [glowImg, coreImg], alpha: 0.95, duration: c.windupMs, ease: 'Sine.Out' }),
+  ]);
+  if (token !== u.actToken) { fade(); resetWeapon(u); return false; }
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: (c.swingDeg + c.overshootDeg) * DEG, duration: c.swingMs, ease: 'Quad.In' }) : null,
+    tw(u, { targets: a, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+  ]);
+  fade();
+  return token === u.actToken;
+}
+
+// Отдача и возврат пружиной после взмаха
+async function staffRecover(u, token) {
+  const c = A().staffCast, a = u.act, w = u.wpn, d = u.facingDir;
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.recoil, sy: 1, sx: 1, rot: 0, duration: c.recoilMs, ease: 'Quad.Out' }),
+    u.weapon ? tw(u, { targets: w, rot: c.swingDeg * DEG, duration: c.recoilMs, ease: 'Sine.Out' }) : null,
+  ]);
+  if (token !== u.actToken) return;
+  await Promise.all([
+    tw(u, { targets: a, x: 0, duration: c.returnMs, ease: 'Back.Out' }),
+    u.weapon ? tw(u, { targets: w, rot: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
+  ]);
+}
+
+// «Залп листьев» (деревянный посох): взмах → points.length листьев веером из навершия с задержкой staggerMs,
+// у каждого своя дуга; при попадании — всплеск листиков и эллипс на полу (радиус radius).
+// points: [{ x, y, floorY }] — точки попадания (грудь) и пол под ними; onLeaf(i) — урон в кадр попадания.
+export async function leafVolley(u, { points = [], onLeaf, radius = 110, staggerMs = 70, gold = false } = {}) {
+  const c = A().volley, s = u.scene, fam = CONFIG.colors.fam.pistachio, honey = CONFIG.colors.fam.honey;
+  const token = ++u.actToken;
+  const hits = points.map((_, i) => once(() => onLeaf?.(i)));
+  const ok = await staffSwing(u, fam.m, fam.l);
+  if (!ok) { hits.forEach((h) => h()); return; }
+  const flat = CONFIG.layout.zones.areaFlat;
+  const flights = points.map((pt, i) => new Promise((res) => s.time.delayedCall(i * staggerMs, () => {
+    const from = u.tipWorld ?? handPoint(u);
+    projectile(s, from, pt, 'leaf', {
+      scale: c.leafScale, arcHeight: c.arcs[i % c.arcs.length], flightMs: c.flightMs + i * 25, gold,
+      onImpact: () => {
+        fx.leafBurst(s, pt.x, pt.y, c.burst, { tints: [0x8fae48, 0xb1a944, fam.m], size: 16 });
+        const fy = pt.floorY ?? pt.y + 40;
+        fx.ring(s, pt.x, fy, { size: radius * c.floorRing, tint: fam.l, alpha: 0.7, ms: 460, flat, depth: fy - 1 });
+        if (gold) fx.ring(s, pt.x, fy, { size: radius * c.floorRing * 1.15, tint: honey.m, alpha: 0.6, ms: 540, flat, depth: fy - 1 });
+        hits[i]();
+      },
+    }).then(res);
+  })));
+  await staffRecover(u, token);
+  await Promise.all(flights);
+}
+
+// «Смерч» (посох ветра): взмах, перед отрядом в x0 вырастает смерч и едет до x1 (на полу y).
+// onTick(x, halfW) — раз в tickMs, пока едет (урон по врагам в полосе ±halfW). Promise — до исчезновения.
+export async function windCast(u, { x0, x1, y, rowScale = 1, durationMs = 2000, tickMs = 400, hitHalfW = 70, onTick, gold = false } = {}) {
+  const fam = CONFIG.colors.fam.mint;
+  const token = ++u.actToken;
+  const ok = await staffSwing(u, fam.m, fam.l);
+  const run = tornado(u.scene, { x0, x1, y, rowScale, durationMs, tickMs, hitHalfW, onTick, gold });
+  if (ok) await staffRecover(u, token);
+  await run;
+}
+
+// Смерч на полу: воронка из мятных полос (ярусы крутятся, ось покачивается), листья по кругу, пыль у основания,
+// эллипс тени. Глубина — по полу y (ближняя дорожка рисуется поверх, дальняя — под ним).
+export function tornado(s, { x0, x1, y, rowScale = 1, durationMs = 2000, tickMs = 400, hitHalfW = 70, onTick, gold = false } = {}) {
+  const c = A().tornado, f = CONFIG.colors.fam.mint, honey = CONFIG.colors.fam.honey, ADD = Phaser.BlendModes.ADD;
+  const H = CONFIG.formation.heroHeight * s.layout.scene.h * c.height * rowScale;
+  const rb = c.rBase * rowScale, rt = c.rTop * rowScale, flat = CONFIG.layout.zones.areaFlat;
+  const depth = y + 1;
+  const shadow = s.add.ellipse(x0, y, rt * 2.4, rt * 2.4 * flat, CONFIG.colors.shadow, 1).setDepth(y - 2).setAlpha(0);
+  const glow = s.add.image(x0, y - H * 0.5, 'fx_glow').setTint(f.l).setBlendMode(ADD).setDepth(depth - 1).setAlpha(0);
+  const g = s.add.graphics().setDepth(depth);
+  const tints = [0x8fae48, 0xb1a944, CONFIG.colors.fam.pistachio.m];
+  const leaves = Array.from({ length: c.leaves }, (_, i) => s.add.image(x0, y, 'fx_leaf').setTint(tints[i % 3]).setScale((15 * rowScale) / 48).setAlpha(0));
+  const total = durationMs + c.fadeMs;
+  const st = { t: 0 };
+  let nextTick = tickMs * 0.5, nextDust = 0;
+  const draw = () => {
+    const el = st.t * total, tm = el / 1000;
+    const move = Math.min(1, el / durationMs);
+    const x = x0 + (x1 - x0) * Phaser.Math.Easing.Sine.InOut(move);
+    const grow = Phaser.Math.Easing.Back.Out(Math.min(1, el / c.growMs));
+    const alpha = el > durationMs ? Math.max(0, 1 - (el - durationMs) / c.fadeMs) : Math.min(1, el / (c.growMs * 0.6));
+    const h = H * grow;
+    shadow.setPosition(x, y).setScale(Math.max(0.01, grow)).setAlpha(c.shadowAlpha * alpha);
+    glow.setPosition(x, y - h * 0.5).setScale((rt * 3) / 64, Math.max(0.01, (h * 1.3) / 64)).setAlpha(0.25 * alpha);
+    g.clear();
+    const N = 8, L = c.layers;
+    const axis = (q) => x + Math.sin(tm * 5 + q * 3) * c.wobble * q * rowScale;
+    const radius = (q) => (rb + (rt - rb) * Math.pow(q, 1.3)) * grow;
+    // Тело воронки: полупрозрачный мятный конус (держит форму между полосами)
+    const left = [], right = [];
+    for (let i = 0; i < L; i++) {
+      const q = i / (L - 1), ly = y - q * h;
+      left.push({ x: axis(q) - radius(q) * 0.92, y: ly });
+      right.unshift({ x: axis(q) + radius(q) * 0.92, y: ly });
+    }
+    g.fillStyle(f.l, c.bodyAlpha * alpha).fillPoints([...left, ...right], true);
+    const ring = (i, rMul, col, a, lw) => {
+      const q = i / (L - 1);
+      const ly = y - q * h;
+      const rx = radius(q) * rMul, ry = rx * 0.3;
+      const cx = axis(q);
+      for (let j = 0; j < c.strips; j++) {
+        const a0 = tm * c.spin * (1 - q * 0.3) + i * 0.9 + (j * Math.PI * 2) / c.strips;
+        for (let n = 0; n < N; n++) {
+          const aa = a0 + (n / N) * c.strip, ab = a0 + ((n + 1) / N) * c.strip;
+          const front = Math.sin((aa + ab) / 2) > 0;
+          const taper = Math.sin(((n + 0.5) / N) * Math.PI);
+          g.lineStyle(lw * (0.6 + q * 0.6), col ?? (front ? f.l : f.m), a * alpha * taper * (front ? 1 : 0.5));
+          g.lineBetween(cx + rx * Math.cos(aa), ly + ry * Math.sin(aa), cx + rx * Math.cos(ab), ly + ry * Math.sin(ab));
+        }
+      }
+    };
+    for (let i = 0; i < L; i++) {
+      if (gold) ring(i, 1.12, honey.m, 0.55, c.lineW * rowScale * 0.6);
+      ring(i, 1, null, 1, c.lineW * rowScale);
+    }
+    // Листья кружат и поднимаются, у краёв воронки гаснут
+    leaves.forEach((lf, i) => {
+      const q = (i / leaves.length + tm * 0.35) % 1;
+      const ang = tm * c.spin * 0.8 + (i * Math.PI * 2) / leaves.length;
+      const rx = radius(q) * 1.15, cx = axis(q);
+      const sn = Math.sin(ang);
+      lf.setPosition(cx + rx * Math.cos(ang), y - q * h + rx * 0.3 * sn).setRotation(tm * 6 + i)
+        .setDepth(depth + (sn > 0 ? 1 : -2)).setAlpha(alpha * Math.sin(q * Math.PI));
+    });
+    // Пыль у основания
+    if (el >= nextDust && el < durationMs) {
+      nextDust = el + c.dustEveryMs;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      fx.puff(s, 'fx_glow', x + side * rb, y - 2, { size: 16 * rowScale, tint: 0xd8bf94, alpha: 0.55, depth: y - 1, add: false },
+        { x: x + side * (rb + 34 * rowScale), y: y - Phaser.Math.Between(6, 16), scale: (36 * rowScale) / 64, alpha: 0, duration: 440 });
+    }
+    // Урон: раз в tickMs, пока едет
+    while (el >= nextTick && nextTick <= durationMs) { nextTick += tickMs; onTick?.(x, hitHalfW * rowScale); }
+  };
+  return new Promise((res) => s.tweens.add({
+    targets: st, t: 1, duration: total, ease: 'Linear', onUpdate: draw,
+    onComplete: () => { g.destroy(); shadow.destroy(); glow.destroy(); leaves.forEach((l) => l.destroy()); res(); },
+  }));
+}
+
+// ---------- Ульта «Звездопад» ----------
+// Лидер поднимает посох, сцена темнеет (ink, config.anim.starfall.shade), из зоны sky по диагонали падают золотые
+// звёзды с хвостами; каждая бьёт врага мягкой вспышкой, звёздочками и эллипсом на полу. onStar(target) — один раз
+// на цель (урон). mantle — «Ветер звёзд»: звёзд больше, перья по спирали, лучи из sky, розово-золотая волна в конце.
+// gold — золотая окантовка (бонус за искру).
+export async function starfall(u, { targets = [], onStar, mantle = false, gold = false } = {}) {
+  const c = A().starfall, M = c.mantle, s = u.scene, a = u.act, w = u.wpn, ADD = Phaser.BlendModes.ADD;
+  const honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood, flat = CONFIG.layout.zones.areaFlat;
+  const token = ++u.actToken;
+  const hit = new Map(targets.map((t) => [t, once(() => onStar?.(t))]));
+  const L = s.layout, band = L.scene, sky = zoneBand(L, 'sky');
+  // Лидер остаётся светлым над затемнением
+  u.depthBias = 5000;
+  const shade = s.add.rectangle(L.W / 2, band.top + band.h / 2, L.W, band.h, CONFIG.colors.ink, 1).setDepth(5000).setAlpha(0);
+  s.tweens.add({ targets: shade, alpha: c.shade, duration: c.shadeMs, ease: 'Sine.Out' });
+  const tip0 = u.tipWorld ?? handPoint(u);
+  const tipGlow = fx.glow(s, tip0.x, tip0.y, { size: 70, tint: honey.m, alpha: 0, depth: 6000 });
+  const tipCore = fx.glow(s, tip0.x, tip0.y, { size: 30, tint: honey.l, alpha: 0, depth: 6001 });
+  if (u.weapon) { stickToTip(u, tipGlow); stickToTip(u, tipCore); }
+  let glowFx = null;
+  if (mantle && CONFIG.fx.phaserFx && s.renderer.type === Phaser.WEBGL && u.body.preFX) {
+    glowFx = u.body.preFX.addGlow(M.glowColor, 0, 0, false, 0.1, 12);
+    s.tweens.add({ targets: glowFx, outerStrength: M.glowStrength, duration: c.raiseMs, ease: 'Sine.Out' });
+  }
+  // 1. Посох вверх
+  const wcfg = u.wcfg;
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: -((wcfg?.angle ?? 0) + 8) * DEG, y: -c.lift, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    tw(u, { targets: a, oy: -6, sy: 1.04, sx: 0.98, rot: -3 * DEG, duration: c.raiseMs, ease: 'Sine.Out' }),
+    tw(u, { targets: [tipGlow, tipCore], alpha: 0.95, duration: c.raiseMs, ease: 'Sine.Out' }),
+  ]);
+  // Лучи из sky (мантия): мягкие диагональные полосы до пола
+  const slant = c.slantDeg * DEG;
+  const groundY = targets.length ? targets.reduce((m, t) => m + t.y, 0) / targets.length : u.y;
+  const rays = [];
+  if (mantle) {
+    for (let i = 0; i < M.rays; i++) {
+      const tx = L.W * (0.6 + (0.34 * i) / Math.max(1, M.rays - 1));
+      const top = sky.top + (sky.bottom - sky.top) * 0.05;
+      const len = (groundY - top) / Math.cos(slant);
+      const r = s.add.image(tx - Math.tan(slant) * (groundY - top), top, 'fx_beam').setOrigin(0, 0.5)
+        .setTint(i % 2 ? rose.l : honey.l).setBlendMode(ADD).setDepth(5001).setAlpha(0)
+        .setRotation(Math.PI / 2 - slant).setScale(len / 128, (46 + i * 6) / 64);
+      rays.push(r);
+      s.tweens.add({ targets: r, alpha: M.rayAlpha, duration: 420, delay: i * 70, ease: 'Sine.Out' });
+      s.tweens.add({ targets: r, rotation: r.rotation + 0.05, duration: 1600, yoyo: true, ease: 'Sine.InOut' });
+    }
+  }
+  await wait(u, c.holdMs);
+  // 2. Звёзды
+  const list = targets.filter((t) => t.alive);
+  const n = Math.round(c.stars * (mantle ? M.starsMul : 1));
+  const falls = [];
+  for (let i = 0; i < n; i++) {
+    const t = list.length ? list[i % list.length] : null;
+    falls.push(new Promise((res) => s.time.delayedCall(i * c.staggerMs, () => {
+      const to = t ? chestPoint(t) : { x: L.W * Phaser.Math.FloatBetween(0.5, 0.9), y: groundY - 40 };
+      const fy = t ? t.y : groundY;
+      to.x += Phaser.Math.Between(-10, 10);
+      const fromY = sky.top + (sky.bottom - sky.top) * Phaser.Math.FloatBetween(0.05, 0.35);
+      fallingStar(s, { x: to.x - Math.tan(slant) * (to.y - fromY), y: fromY }, to, c, { mantle, gold }, () => {
+        fx.puff(s, 'fx_glow', to.x, to.y, { size: c.flashSize * 0.3, tint: honey.l, alpha: c.flashAlpha, depth: 6500 },
+          { scale: c.flashSize / 64, alpha: 0, duration: 440, ease: 'Sine.Out' });
+        fx.stars(s, to.x, to.y, c.sparkles, { tint: honey.l, size: 24 });
+        fx.ring(s, to.x, fy - 2, { size: 130 * (t?.rowScale ?? 1), tint: mantle ? rose.l : honey.m, alpha: 0.75, ms: 480, flat, depth: fy - 1 });
+        if (gold) fx.ring(s, to.x, to.y, { size: c.flashSize * 0.9, tint: honey.m, alpha: 0.7, ms: 460 });
+        if (t) hit.get(t)?.();
+        res();
+      });
+    })));
+  }
+  await Promise.all(falls);
+  hit.forEach((h) => h());
+  // 3. Мантия: розово-золотая волна по земле и перья с неё
+  if (mantle) {
+    const xs = list.length ? list.map((t) => t.x) : [L.W * 0.7];
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    fx.ring(s, cx, groundY, { size: L.W * M.waveWidth, tint: rose.l, alpha: 0.8, ms: M.waveMs, flat, depth: groundY - 1 });
+    s.time.delayedCall(140, () => fx.ring(s, cx, groundY, { size: L.W * M.waveWidth * 0.9, tint: honey.l, alpha: 0.7, ms: M.waveMs, flat, depth: groundY - 1 }));
+    for (let i = 0; i < 8; i++) {
+      const x = cx + Phaser.Math.Between(-L.W * 0.35, L.W * 0.35);
+      fx.puff(s, 'fx_feather', x, groundY - 4, { size: M.featherSize, tint: i % 2 ? rose.l : honey.l, alpha: 0.95, depth: 6400, add: false, rotation: Phaser.Math.FloatBetween(-0.6, 0.6) },
+        { x: x + Phaser.Math.Between(-30, 30), y: groundY - Phaser.Math.Between(90, 160), rotation: `+=${Phaser.Math.FloatBetween(-1.5, 1.5)}`, alpha: 0, duration: Phaser.Math.Between(800, 1100), delay: i * 50, ease: 'Sine.Out' });
+    }
+  }
+  // 4. Возврат
+  s.tweens.add({ targets: [tipGlow, tipCore], alpha: 0, duration: 300, onComplete: () => { tipGlow.destroy(); tipCore.destroy(); } });
+  s.tweens.add({ targets: shade, alpha: 0, duration: c.shadeMs + 200, delay: mantle ? 300 : 0, ease: 'Sine.In', onComplete: () => shade.destroy() });
+  s.tweens.add({ targets: rays, alpha: 0, duration: 500, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
+  await Promise.all([
+    u.weapon ? tw(u, { targets: w, rot: 0, y: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
+    tw(u, { targets: a, oy: 0, sy: 1, sx: 1, rot: 0, duration: c.returnMs, ease: 'Sine.Out' }),
+  ]);
+  if (token === u.actToken) u.depthBias = 0;
+  if (glowFx) {
+    await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
+    u.body.preFX?.remove(glowFx);
+  }
+}
+
+// Звезда-искра с хвостом летит по прямой из from в to с ускорением; с мантией вокруг вьются перья по спирали.
+function fallingStar(s, from, to, c, { mantle, gold }, onArrive) {
+  const M = c.mantle, ADD = Phaser.BlendModes.ADD, honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
+  const glow = s.add.image(from.x, from.y, 'fx_glow').setTint(gold ? honey.l : honey.m).setBlendMode(ADD).setDepth(6200).setAlpha(0.8).setScale((c.size * 2.4) / 64);
+  const star = s.add.image(from.x, from.y, 'fx_star').setTint(honey.l).setBlendMode(ADD).setDepth(6201).setScale(c.size / 64);
+  const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const feathers = mantle ? Array.from({ length: M.feathers }, (_, k) => s.add.image(from.x, from.y, 'fx_feather')
+    .setTint(k % 2 ? rose.l : honey.l).setDepth(6199).setScale(M.featherSize / 64)) : [];
+  const st = { t: 0 };
+  let frame = 0, trail = 0;
+  s.tweens.add({
+    targets: st, t: 1, duration: c.fallMs, ease: 'Quad.In',
+    onUpdate: () => {
+      const t = st.t, x = from.x + dx * t, y = from.y + dy * t;
+      star.setPosition(x, y).setRotation(t * 5);
+      glow.setPosition(x, y);
+      feathers.forEach((f, k) => {
+        const ph = t * M.turns * Math.PI * 2 + k * Math.PI, r = M.radius * (1 - t * 0.4);
+        f.setPosition(x - ux * 18 - uy * Math.cos(ph) * r + ux * Math.sin(ph) * r * 0.35, y - uy * 18 + ux * Math.cos(ph) * r + uy * Math.sin(ph) * r * 0.35)
+          .setRotation(Math.atan2(uy, ux) + Math.PI / 2 + Math.sin(ph) * 0.6);
+      });
+      if (trail < c.trail && frame++ % 2 === 0) {
+        trail++;
+        fx.puff(s, 'fx_glow', x, y, { size: c.size * 0.8, tint: honey.m, alpha: 0.6, depth: 6198 }, { scale: 0.01, alpha: 0, duration: 340 });
+        if (trail % 3 === 0) fx.puff(s, 'fx_star', x, y, { size: c.size * 0.4, tint: honey.l, alpha: 0.9, depth: 6198 }, { y: y - 6, scale: 0.01, alpha: 0, duration: 420 });
+      }
+    },
+    onComplete: () => {
+      star.destroy(); glow.destroy();
+      // Перья после удара разлетаются и плавно опадают
+      feathers.forEach((f) => s.tweens.add({
+        targets: f, x: f.x + Phaser.Math.Between(-50, 50), y: f.y + Phaser.Math.Between(10, 50), rotation: f.rotation + Phaser.Math.FloatBetween(-2, 2),
+        alpha: 0, duration: Phaser.Math.Between(700, 1000), ease: 'Sine.Out', onComplete: () => f.destroy(),
+      }));
+      onArrive?.();
+    },
   });
 }

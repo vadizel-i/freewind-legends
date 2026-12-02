@@ -51,13 +51,14 @@ export class LabScene extends Phaser.Scene {
       { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
       { id: 'lunge', label: 'выпад', branch: () => 'anim.lunge', run: (u, t) => anim.lunge(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'bossAttack', label: 'атака босса', branch: () => 'anim.boss', run: (u, t) => anim.bossAttack(u, { target: t, onImpact: impactOn(t, u) }) },
-      { id: 'ult', label: 'ульта', branch: () => 'anim.ult', run: (u, t) => anim.ult(u, { targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
-      { id: 'ultLegend', label: 'ульта легенд.', branch: () => 'anim.ult', run: (u) => anim.ult(u, { legendary: true, targets: this.foes(u), onImpact: () => this.foes(u).forEach((f) => anim.hit(f, { from: u, crit: true })) }) },
+      { id: 'volley', label: 'залп листьев', branch: () => 'anim.volley', run: () => this.leaderSkill('volley'), title: 'Скилл деревянного посоха (наденет staff_wood)' },
+      { id: 'tornado', label: 'смерч', branch: () => 'anim.tornado', run: () => this.leaderSkill('tornado'), title: 'Скилл посоха ветра (наденет staff_wind)' },
+      { id: 'starfall', label: 'звездопад', branch: () => 'anim.starfall', run: () => this.starfall(), title: 'Ульта лидера; с мантией (группа «Лидер») — «Ветер звёзд»' },
       { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
       { id: 'chest', label: 'сундук', branch: () => 'anim.chestOpen', run: () => this.openChest(), title: 'Открыть сундук выбранной редкости (группа «Сундуки»)' },
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
       { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, туман, пауза, приземление стража' },
-      { id: 'weapon', label: 'оружие', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon ? `sprites.${u.def.texture}.weapon` : null), run: async () => {}, title: 'Ползунки рига оружия выбранного героя' },
+      { id: 'weapon', label: 'оружие', branch: (u) => this.weaponBranch(u), run: async () => {}, title: 'Ползунки рига оружия выбранного героя (у Aren с посохом ветра — поправки weapons.staff_wind.rig)' },
       { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.def.texture]?.weapon?.hand ? `sprites.${u.def.texture}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
     ];
@@ -66,6 +67,7 @@ export class LabScene extends Phaser.Scene {
     this.bossToken = 0;
     this.chestRarity = 'common';
     this.chest = null;
+    this.goldPreview = false;   // золотая окантовка (бонус за искру) на скиллах и ульте
 
     this.add.text(CONFIG.view.width / 2, this.layout.hud.top + this.layout.hud.h / 2, 'LAB', {
       fontFamily: FONT, fontSize: '30px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
@@ -242,6 +244,55 @@ export class LabScene extends Phaser.Scene {
     if (this.repeat && token === this.playToken) {
       this.time.delayedCall(450, () => token === this.playToken && this.play(actionId));
     }
+  }
+
+  // --- Лидер: оружие, костюм, скиллы, ульта ---
+  setLeaderWeapon(key) {
+    CONFIG.leader.weapon = key;
+    this.units.aren?.equipWeapon(key);
+  }
+
+  setLeaderCostume(key) { CONFIG.leader.costume = key; }
+
+  // Риг оружия: у лидера с поправками надетого оружия — они, иначе sprites.*.weapon
+  weaponBranch(u) {
+    if (!CONFIG.sprites[u.def.texture]?.weapon) return null;
+    const rig = u.def.leader && u.weaponKey ? CONFIG.weapons[u.weaponKey].rig : null;
+    return rig && Object.keys(rig).length ? `weapons.${u.weaponKey}.rig` : `sprites.${u.def.texture}.weapon`;
+  }
+
+  // Скилл лидера type (volley | tornado): надевает нужный посох и играет по врагу стенда
+  async leaderSkill(type) {
+    const key = Object.keys(CONFIG.weapons).find((k) => CONFIG.weapons[k].skill.type === type);
+    if (!key) return;
+    if (CONFIG.leader.weapon !== key) { this.setLeaderWeapon(key); this.panel.render(); }
+    const a = this.units.aren, e = this.enemy, sk = CONFIG.weapons[key].skill, gold = this.goldPreview;
+    if (!a?.alive) return;
+    const hitE = () => e?.root.active && e.alive && anim.hit(e, { from: a });
+    const g = this.stage.ground;
+    if (type === 'volley') {
+      const p = e?.alive ? anim.chestPoint(e) : { x: this.layout.W * 0.7, y: (g.top + g.bottom) / 2 - 60 };
+      const fy = e?.alive ? e.y : (g.top + g.bottom) / 2;
+      const spread = CONFIG.anim.volley.spread * sk.radius * 0.5;
+      const pts = Array.from({ length: sk.leaves }, (_, i) => ({ x: p.x + (i === 0 ? 0 : i % 2 ? -spread : spread), y: p.y + Phaser.Math.Between(-8, 8), floorY: fy }));
+      return anim.leafVolley(a, { points: pts, radius: sk.radius, staggerMs: sk.staggerMs, gold, onLeaf: hitE });
+    }
+    const row = formation.depthOf(g, CONFIG.formation.enemyGrid.lanes[0]);
+    const x0 = this.units.haldor.frameRect().right + CONFIG.anim.tornado.startGap;
+    return anim.windCast(a, {
+      x0, x1: this.layout.W - 30, y: row.y, rowScale: row.scale,
+      durationMs: sk.durationMs, tickMs: sk.tickMs, hitHalfW: sk.hitHalfW, gold,
+      onTick: (x, half) => { if (e?.alive && Math.abs(e.x - x) <= half) hitE(); },
+    });
+  }
+
+  starfall() {
+    const a = this.units.aren;
+    if (!a?.alive) return Promise.resolve();
+    return anim.starfall(a, {
+      targets: this.foes(a), mantle: CONFIG.leader.costume === 'mantle', gold: this.goldPreview,
+      onStar: (t) => t.root.active && t.alive && anim.hit(t, { from: a, crit: true }),
+    });
   }
 
   // --- Действия-обёртки ---

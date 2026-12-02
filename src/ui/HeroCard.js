@@ -149,10 +149,12 @@ export class HeroCard extends CardBase {
     super(scene);
     this.unit = unit;
     this.famName = unit.def.fam;
-    this.ability = unit.def.ability;
     this.onTap = onTap;
     this.cdStart = scene.time.now - this.ability.cooldownMs * CONFIG.abilityStartCharge;
   }
+
+  // Способность берётся вживую: у лидера — скилл надетого оружия (Unit.ability)
+  get ability() { return this.unit.ability; }
 
   build() {
     const size = this.ringR * 2 - 22;
@@ -188,28 +190,62 @@ export class HeroCard extends CardBase {
   }
 }
 
-// [ПРЕДЛОЖЕНИЕ] Слот ульты: пока только место в раскладке, логики нет (тап = покачивание).
-// Заряд — 3 точки под значком (сейчас всегда 0).
+// Ульта лидера (config.ult): заряд — Perfect-тапы, точки под значком (сколько нужно в этом походе).
+// Один раз за поход. Готова — мёд, READY и пульс, как у героев. Тап = scene.castUlt().
 export class UltCard extends CardBase {
-  constructor(scene) {
+  constructor(scene, leader, onTap) {
     super(scene);
     this.famName = 'rosewood';
+    this.leader = leader;
+    this.onTap = onTap;
+    const need = CONFIG.ult.chargePerfects;
+    this.need = need[Math.min(scene.registry.get('runIndex') ?? 0, need.length - 1)];
     this.charge = 0;
+    this.used = false;
   }
 
   build() {
     const r = this.ringR - 8;
     const disc = this.scene.add.circle(0, this.cy, r, CONFIG.colors.ink, 1);
     const icon = this.badge('ult', 0, this.cy, r * 0.95);
-    const dots = this.scene.add.graphics();
-    const dy = this.cy + this.ringR + Math.max(12, this.ringR * 0.22), dr = Math.max(4, this.ringR * 0.08);
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * dr * 3.2;
-      dots.fillStyle(i < this.charge ? this.fam.l : CONFIG.colors.ink, 1).fillCircle(x, dy, dr);
-    }
-    this.root.add([disc, icon, dots, ...this.label(CONFIG.text.ult)]);
-    this.root.setAlpha(0.7);
+    this.dots = this.scene.add.graphics();
+    this.root.add([disc, icon, this.dots, ...this.label(CONFIG.text.ult)]);
+    this.drawDots();
   }
-  press() { this.wiggle(); }
-  update() { this.drawRing(0, false); }
+
+  // Точки заряда между кольцом и плашкой имени: заполненные — light семьи, все полные — мёд
+  drawDots() {
+    const g = this.dots.clear(), n = this.need, full = this.charge >= n;
+    const dr = Math.max(4, this.ringR * 0.08), gap = dr * (n > 3 ? 2.7 : 3.2);
+    const dy = this.cy + this.ringR + Math.max(12, this.ringR * 0.22);
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * gap;
+      g.fillStyle(CONFIG.colors.ink, 1).fillCircle(x, dy, dr + 1.5);
+      if (i < this.charge) g.fillStyle(full ? CONFIG.colors.fam.honey.m : this.fam.l, 1).fillCircle(x, dy, dr);
+    }
+  }
+
+  addCharge() {
+    if (this.used || this.charge >= this.need) return;
+    this.charge++;
+    this.drawDots();
+  }
+
+  get ready() { return !this.used && this.charge >= this.need && !!this.leader?.alive; }
+
+  press() {
+    if (!this.ready || this.scene.state !== 'fight') { this.wiggle(); return; }
+    if (!this.onTap()) return;
+    this.used = true;
+    this.charge = 0;
+    this.drawDots();
+    this.showReady(false);
+    this.scene.tweens.add({ targets: this.root, scale: 0.93, duration: 70, yoyo: true, ease: 'Quad.Out' });
+  }
+
+  update() {
+    this.showReady(this.ready);
+    this.root.setAlpha(this.used || !this.leader?.alive ? 0.55 : 1);
+    this.drawRing(this.charge / this.need, !this.used);
+  }
 }

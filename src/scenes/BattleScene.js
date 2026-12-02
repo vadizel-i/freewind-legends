@@ -35,7 +35,8 @@ export class BattleScene extends Phaser.Scene {
 
     this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
     this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
-    this.ultCard = CONFIG.hud.showUlt ? new UltCard(this) : null;
+    this.leader = this.heroes.find((h) => h.def.leader) ?? null;
+    this.ultCard = CONFIG.hud.showUlt && this.leader ? new UltCard(this, this.leader, () => this.castUlt()) : null;
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
 
     this.createHud();
@@ -272,6 +273,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.aliveHeroes().length === 0) this.endRun('lose');
     }
     for (const c of this.cards) c.update();
+    this.ultCard?.update();
     for (const u of this.heroes) u.sync(delta);
     for (const e of this.enemies) e.sync(delta);
     this.updateHud();
@@ -393,10 +395,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ---------- Способности ----------
+  // Бонус за тайминг (config.abilities.sparkBonus): на экране есть искра → сильнее и с золотой окантовкой.
+  sparkBonus() {
+    return !!CONFIG.abilities.sparkBonus && this.sparks.list.length > 0;
+  }
+
   // Анимация способности перебивает автоатаку (урон автоатаки при этом не теряется).
   castAbility(hero) {
     if (this.state !== 'fight' || !hero.alive) return false;
-    const ab = hero.def.ability;
+    const ab = hero.ability;
+    const bonus = this.sparkBonus();
+    const dmg = (v) => Math.round(v * (bonus ? CONFIG.abilities.sparkBonusMul : 1));
     let targets = 0;
     hero.busyUntil = this.time.now + 700;
 
@@ -419,9 +428,10 @@ export class BattleScene extends Phaser.Scene {
       anim.shieldBash(hero, {
         target: front, power: CONFIG.anim.melee.bashPower,
         onImpact: () => {
+          if (bonus) { const p = hero.tipWorld ?? anim.chestPoint(front); fx.ring(this, p.x, p.y, { size: 190, tint: CONFIG.colors.fam.honey.m, alpha: 0.8, ms: 420 }); }
           for (const e of hit) {
             if (!e.alive) continue;
-            e.damage(ab.damage, { from: hero });
+            e.damage(dmg(ab.damage), { from: hero });
             e.stunUntil = this.time.now + 350;
             e.busyUntil = 0;
             anim.resetAct(e);
@@ -438,15 +448,79 @@ export class BattleScene extends Phaser.Scene {
       const cx = c.x, cy = c.y - c.height * 0.3;
       const hit = this.aliveEnemies().filter((e) => Phaser.Math.Distance.Between(cx, cy, e.x, e.y - e.height * 0.3) <= ab.radius);
       anim.staffCast(hero, {
-        point: { x: cx, y: cy }, kind: 'water', scale: 1.5,
+        point: { x: cx, y: cy }, kind: 'water', scale: 1.5, gold: bonus,
         onImpact: () => {
           this.splashFx(cx, cy, ab.radius);
-          hit.forEach((e) => e.alive && e.damage(ab.damage, { from: hero }));
+          hit.forEach((e) => e.alive && e.damage(dmg(ab.damage), { from: hero }));
         },
       });
       targets = hit.length;
+    } else if (ab.type === 'volley') {
+      const c = this.densestEnemy(ab.radius);
+      if (!c) return false;
+      const pts = this.volleyPoints(c, ab);
+      hero.busyUntil = this.time.now + 1100;
+      anim.leafVolley(hero, {
+        points: pts, radius: ab.radius, staggerMs: ab.staggerMs, gold: bonus,
+        onLeaf: (i) => {
+          const p = pts[i];
+          for (const e of this.aliveEnemies()) {
+            const q = anim.chestPoint(e);
+            if (Phaser.Math.Distance.Between(p.x, p.y, q.x, q.y) <= ab.radius) e.damage(dmg(ab.damage), { from: hero });
+          }
+        },
+      });
+      targets = new Set(pts.map((p) => p.unit)).size;
+    } else if (ab.type === 'tornado') {
+      const onField = this.aliveEnemies().filter((e) => this.onScreen(e));
+      const front = this.frontHero();
+      if (!onField.length || !front) return false;
+      // Смерч едет по средней дорожке (enemyGrid.lanes[0]) от переднего героя до правого края
+      const row = formation.depthOf(this.stage.ground, CONFIG.formation.enemyGrid.lanes[0]);
+      const x0 = front.frameRect().right + CONFIG.anim.tornado.startGap;
+      hero.busyUntil = this.time.now + 900;
+      anim.windCast(hero, {
+        x0, x1: this.layout.W - 30, y: row.y, rowScale: row.scale,
+        durationMs: ab.durationMs, tickMs: ab.tickMs, hitHalfW: ab.hitHalfW, gold: bonus,
+        onTick: (x, half) => {
+          if (this.state !== 'fight') return;
+          for (const e of this.aliveEnemies()) if (Math.abs(e.x - x) <= half) e.damage(dmg(ab.damage), { from: hero });
+        },
+      });
+      targets = onField.length;
     }
-    track('ability_cast', { hero: hero.id, ability: ab.type, targets });
+    track('ability_cast', { hero: hero.id, ability: ab.type, targets, sparkBonus: bonus });
+    return true;
+  }
+
+  // Точки залпа: листья по очереди в ближайших к центру группы врагов (грудь), лишние — со сдвигом рядом.
+  volleyPoints(center, ab) {
+    const dist = (e) => Phaser.Math.Distance.Between(e.x, e.y, center.x, center.y);
+    const near = this.aliveEnemies().filter((e) => this.onScreen(e) && dist(e) <= ab.radius * 1.5).sort((a, b) => dist(a) - dist(b));
+    const spread = CONFIG.anim.volley.spread * ab.radius;
+    return Array.from({ length: ab.leaves }, (_, i) => {
+      const e = near[i % near.length];
+      const p = anim.chestPoint(e);
+      const side = i < near.length ? 0 : ((i - near.length) % 2 ? 1 : -1);
+      return { x: p.x + side * spread * 0.5, y: p.y + Phaser.Math.Between(-8, 8), floorY: e.y, unit: e };
+    });
+  }
+
+  // Ульта «Звездопад» (config.ult): звёзды по всем врагам на экране; с мантией (leader.costume) — «Ветер звёзд».
+  castUlt() {
+    const u = this.leader;
+    if (this.state !== 'fight' || !u?.alive) return false;
+    const targets = this.aliveEnemies().filter((e) => this.onScreen(e));
+    if (!targets.length) return false;
+    const bonus = this.sparkBonus();
+    const mantle = CONFIG.leader.costume === 'mantle';
+    const dmg = Math.round(CONFIG.ult.damage * (mantle ? CONFIG.ult.mantleMul : 1) * (bonus ? CONFIG.abilities.sparkBonusMul : 1));
+    u.busyUntil = this.time.now + 2600;
+    anim.starfall(u, {
+      targets, mantle, gold: bonus,
+      onStar: (t) => { if (t.alive) t.damage(dmg, { crit: true, from: u }); },
+    });
+    track('ability_cast', { hero: u.id, ability: mantle ? 'starfall_mantle' : 'starfall', targets: targets.length, sparkBonus: bonus });
     return true;
   }
 
@@ -484,6 +558,7 @@ export class BattleScene extends Phaser.Scene {
       const gained = Math.round(r.score * this.comboMult());
       this.score += gained;
       const isP = result === 'perfect';
+      if (isP) this.ultCard?.addCharge();
       this.floatText(x, y - 56, isP ? CONFIG.text.perfect : CONFIG.text.good, isP ? '#ffe9a6' : '#fff6dc', isP ? 40 : 32);
       const t = this.frontEnemy();
       if (t) {

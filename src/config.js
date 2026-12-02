@@ -195,7 +195,7 @@ export const CONFIG = {
     topPad: 26,
     topShade: { alpha: 0.55, height: 230 },
     bannerAt: 0.265,   // надпись волны/босса по центру: доля полосы сцены
-    showUlt: false,    // кнопка ульты скрыта, пока у неё нет логики в бою
+    showUlt: true,     // 4-я карточка — ульта лидера (config.ult)
     // Полоски HP: тонкие, видны только после урона, потом плавно гаснут
     hpBar: { height: 6, heroW: 86, enemyW: 64, showMs: 1500, fadeMs: 500, offsetY: 14 },
     // Слева: плашка «тропа похода» (src/ui/Hud.js). Верхняя строка — локация и Wave N/M (bold font, обводка
@@ -232,16 +232,16 @@ export const CONFIG = {
     panelTop: 0x5a4536,    // верх градиента нижней панели (низ — ink)
     fam: {
       copper:    { d: 0x6e3b26, m: 0xc8784a, l: 0xf6cfa4 },  // Haldor · удар щитом
-      pistachio: { d: 0x4c5d2b, m: 0x9db65e, l: 0xe3edb4 },  // Aren · лечение
+      pistachio: { d: 0x4c5d2b, m: 0x9db65e, l: 0xe3edb4 },  // Aren · залп листьев
       dusk:      { d: 0x36447a, m: 0x7c95d0, l: 0xd6e0fa },  // Naia · водный всплеск
       rosewood:  { d: 0x66364f, m: 0xc77f9e, l: 0xf6d3df },  // ульта «Вольный ветер»
       honey:     { d: 0x8a6a2c, m: 0xe4c16b, l: 0xfff1c4 },  // удача, «готово» (золото = «можно жать»)
-      mint:      { d: 0x2f5e52, m: 0x86c7b4, l: 0xd7f2ea },  // резерв: ветер
+      mint:      { d: 0x2f5e52, m: 0x86c7b4, l: 0xd7f2ea },  // посох ветра · смерч
       lavender:  { d: 0x4e4380, m: 0xa99bd6, l: 0xe6e0f7 },  // резерв: иней
     },
     // Значки badge_<kind> (textures.js): какая семья у какого знака
     badgeFam: {
-      bash: 'copper', heal: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender',
+      bash: 'copper', heal: 'pistachio', volley: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender',
       coin: 'honey', sound: 'dusk', mute: 'dusk', boss: 'rosewood',   // значки HUD (docs/hud_icons.js)
     },
   },
@@ -265,6 +265,35 @@ export const CONFIG = {
   // Отряд слева, порядок = кто ближе к врагу (воин идёт первым).
   party: ['haldor', 'aren', 'naia'],
 
+  // Экипировка лидера (пока вместо экрана лагеря; в ?lab — переключатели «Лидер»).
+  // weapon — ключ config.weapons: текстура посоха в руке и скилл карточки лидера.
+  // costume: null | 'mantle' — Мантия Вольного Ветра меняет ульту на «Ветер звёзд».
+  leader: { weapon: 'staff_wood', costume: null },
+
+  // Оружие лидера. rig — поправки к sprites.aren.weapon под эту текстуру (pivot — доли, tip — px текстуры).
+  // skill — способность карточки лидера (тип = функция в BattleScene.castAbility). [ПРЕДЛОЖЕНИЕ] числа.
+  weapons: {
+    // «Залп листьев»: 3 листа веером с задержкой staggerMs, дугой в самую плотную группу; каждый бьёт по площади radius.
+    staff_wood: {
+      texture: 'staff_wood', rig: {},
+      skill: { type: 'volley', icon: 'volley', leaves: 3, damage: 12, radius: 110, staggerMs: 70, cooldownMs: 6000 },
+    },
+    // «Смерч»: появляется перед отрядом и durationMs едет по всем врагам слева направо, задевая каждого
+    // (в полосе hitHalfW px от оси) раз в tickMs.
+    staff_wind: {
+      texture: 'staff_wind', rig: { pivot: { x: 0.514, y: 0.373 }, tip: { x: 72, y: 86 } },
+      skill: { type: 'tornado', icon: 'wind', damage: 6, tickMs: 400, durationMs: 2000, hitHalfW: 70, cooldownMs: 8000 },
+    },
+  },
+
+  // Ульта лидера «Звездопад» (4-я карточка, hud.showUlt). Заряд — Perfect-тапы: chargePerfects[номер похода],
+  // последний — для всех следующих. Один раз за поход. damage — всем врагам; мантия — × mantleMul. [ПРЕДЛОЖЕНИЕ]
+  ult: { chargePerfects: [3, 5], damage: 40, mantleMul: 1.4 },
+
+  // Общие правила способностей. sparkBonus [ПРЕДЛОЖЕНИЕ]: нажатая, пока на экране есть искра, — сильнее
+  // в sparkBonusMul и с золотой окантовкой эффекта. Выключается одной строкой: sparkBonus: false.
+  abilities: { sparkBonus: true, sparkBonusMul: 1.3 },
+
   heroes: {
     haldor: {
       name: 'Haldor', texture: 'haldor',
@@ -281,9 +310,9 @@ export const CONFIG = {
       name: 'Aren', texture: 'aren',
       hp: 130, atk: 10, attackMs: 1100, range: 9999, attackAnim: 'staffCast', projectile: 'leaf',   // range: бьёт листом через всё поле (раньше 340 — не доставал)
       portrait: { cx: 152, cy: 136, half: 94 },
-      // [ПРЕДЛОЖЕНИЕ] без шмоток у лидера базовое лечение самого раненого (иконка «лист»)
-      fam: 'pistachio',
-      ability: { type: 'heal', icon: 'heal', amount: 40, cooldownMs: 6000 },
+      // Лидер: способность и посох — от оружия (config.leader.weapon → config.weapons[...].skill).
+      // Отдельного лечения нет: лечат ожерелье и искры.
+      fam: 'pistachio', leader: true,
     },
     naia: {
       name: 'Naia', texture: 'naia',
@@ -469,6 +498,31 @@ export const CONFIG = {
       ringSize: 130, ringMs: 650, sparkles: 10, leaves: 3, riseMs: [600, 800], rise: [60, 110],
       pulseMs: 200, pulseAlpha: 0.35, holdMs: 200, returnMs: 340,
     },
+    // «Залп листьев» (Aren, staff_wood): посох назад (как staffCast), свет pistachio у навершия, взмах — листья
+    // веером из tip: у каждого своя высота дуги arcs; leafScale — размер к обычному листу; при попадании —
+    // всплеск листиков burst и плоский эллипс на полу (floorRing × radius, flat = layout.zones.areaFlat).
+    volley: { leafScale: 1.6, flightMs: 520, arcs: [70, 140, 210], spread: 0.55, burst: 7, floorRing: 2.0 },
+    // «Смерч» (Aren, staff_wind): воронка из мятных полос layers ярусов (радиус низа rBase, верха rTop, px;
+    // высота height × рост Haldor), полосы крутятся со скоростью spin рад/с, ось покачивается на wobble px.
+    // Вокруг кружат листья leaves, у основания пыль каждые dustEveryMs, на полу эллипс тени. growMs/fadeMs —
+    // появление и исчезновение. startGap — на сколько px перед передним героем появляется.
+    tornado: {
+      layers: 8, rBase: 16, rTop: 58, height: 0.75, spin: 7, wobble: 7, strip: 2.0, strips: 3, lineW: 6, bodyAlpha: 0.22,
+      leaves: 6, dustEveryMs: 90, growMs: 260, fadeMs: 320, startGap: 60, shadowAlpha: 0.3,
+    },
+    // «Звездопад» (ульта лидера): посох вверх (raiseMs, lift), сцена темнеет до shade (ink) за shadeMs;
+    // из зоны sky по диагонали (slantDeg от вертикали) падают stars звёзд с интервалом staggerMs, полёт fallMs,
+    // хвост trail; удар — мягкая вспышка flashSize (alpha flashAlpha), звёздочки, эллипс на полу.
+    // mantle — «Ветер звёзд»: звёзд × starsMul, перья feathers на звезду по спирали (radius, turns), лучи rays из sky,
+    // в конце розово-золотая волна по земле (waveMs), свечение лидера glow (Phaser preFX, WebGL).
+    starfall: {
+      raiseMs: 360, lift: 12, holdMs: 220, shade: 0.25, shadeMs: 320, returnMs: 380,
+      stars: 9, staggerMs: 110, fallMs: 460, slantDeg: 28, size: 48, trail: 14, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
+      mantle: {
+        starsMul: 1.5, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
+        waveMs: 900, waveWidth: 1.2, glowStrength: 4, glowColor: 0xffe39a,
+      },
+    },
     enemyDeath: {
       squashMs: 220, fadeMs: 260, burst: 10, burstColor: 0xbfe8e0,
       luckSparks: [2, 4], flightMs: 700, arcHeight: 170, staggerMs: 80, pulseMs: 320,
@@ -484,10 +538,6 @@ export const CONFIG = {
     bossEntry: {
       dropHeight: 650, fallMs: 420, stretch: 0.25, land: 0.3, landMs: 90, settleMs: 520,
       dust: 14, shakeMs: 180, shakeIntensity: 0.005, zoom: 1.05, zoomInMs: 140, zoomOutMs: 620,
-    },
-    ult: {
-      riseMs: 320, rise: 26, grow: 0.08, holdMs: 260, ringRadius: 90, burstMs: 520, burstRadius: 170, returnMs: 320,
-      legendary: { mul: 1.4, rays: 10, glowStrength: 4, glowColor: 0xffe39a },
     },
   },
 };
