@@ -157,16 +157,23 @@ export class BattleScene extends Phaser.Scene {
     // Короткий пульс, когда прилетает искра удачи
     const pp = this.luckPulse * 4;
     const r = { x: r0.x - pp, y: r0.y - pp / 2, w: r0.w + pp * 2, h: r0.h + pp };
-    if (this.luckPulse > 0.01) g.fillStyle(CONFIG.colors.gold, 0.35 * this.luckPulse).fillRoundedRect(r.x - 8, r.y - 8, r.w + 16, r.h + 16, (r.h + 16) / 2);
-    g.fillStyle(CONFIG.colors.shadow, 1).fillRoundedRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, (r.h + 8) / 2);
-    g.fillStyle(0x4e3b2c, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
+    const col = CONFIG.colors, honey = col.fam.honey, Lk = CONFIG.hud.luck;
+    if (this.luckPulse > 0.01) g.fillStyle(honey.m, 0.35 * this.luckPulse).fillRoundedRect(r.x - 8, r.y - 8, r.w + 16, r.h + 16, (r.h + 16) / 2);
+    // Дорожка ink с тонкими делениями мёдом каждые tickEvery очков
+    g.fillStyle(col.ink, 0.6).fillRoundedRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, (r.h + 8) / 2);
+    g.fillStyle(col.ink, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
+    for (let v = Lk.tickEvery; v < CONFIG.hud.luckMax; v += Lk.tickEvery) {
+      const x = r.x + (r.w * v) / CONFIG.hud.luckMax;
+      g.fillStyle(honey.m, 0.45).fillRect(x - 1, r.y + r.h * 0.25, 2, r.h * 0.5);
+    }
+    // Заполнение: мёд с тёмным низом и бликом сверху
     if (this.luckShown > 0.01) {
       const fw = Math.max(r.h, r.w * this.luckShown);
-      g.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(r.x, r.y, fw, r.h, r.h / 2);
-      // блик сверху
-      g.fillStyle(CONFIG.colors.goldLight, 0.55).fillRoundedRect(r.x + r.h * 0.3, r.y + 4, Math.max(0, fw - r.h * 0.6), r.h * 0.28, r.h * 0.14);
+      g.fillStyle(honey.m, 1).fillRoundedRect(r.x, r.y, fw, r.h, r.h / 2);
+      g.fillStyle(honey.d, 0.35).fillRoundedRect(r.x + r.h * 0.15, r.y + r.h * 0.55, Math.max(0, fw - r.h * 0.3), r.h * 0.4, r.h * 0.2);
+      g.fillStyle(honey.l, 0.6).fillRoundedRect(r.x + r.h * 0.3, r.y + 4, Math.max(0, fw - r.h * 0.6), r.h * 0.28, r.h * 0.14);
     }
-    this.luckIcon.setScale(1 + this.luckPulse * 0.25);
+    this.luckIcon.setScale(this.luckIconScale * (1 + this.luckPulse * 0.25));
   }
 
   // Надпись волны в HUD: появляется с попом
@@ -178,18 +185,11 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: CONFIG.hud.pips.popMs, ease: 'Back.Out' });
   }
 
-  // Значок удачи — золотой клевер (кодом)
+  // Значок удачи — badge_luck (клевер, textures.js)
   makeLuckIcon(size) {
-    const g = this.add.graphics().setDepth(9501);
-    const r = size * 0.27, d = size * 0.24;
-    g.fillStyle(CONFIG.colors.shadow, 1);
-    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x, y + 2, r + 2);
-    g.fillStyle(CONFIG.colors.gold, 1);
-    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x, y, r);
-    g.fillStyle(CONFIG.colors.goldLight, 0.8);
-    for (const [x, y] of [[0, -d], [d, 0], [0, d], [-d, 0]]) g.fillCircle(x - r * 0.3, y - r * 0.3, r * 0.35);
-    g.lineStyle(3, CONFIG.colors.shadow, 1).lineBetween(d * 0.3, d * 0.3, d * 1.3, d * 1.6);
-    return g;
+    const img = this.add.image(0, 0, 'badge_luck').setDisplaySize(size, size).setDepth(9501);
+    this.luckIconScale = img.scaleX;
+    return img;
   }
 
   // ---------- Волны ----------
