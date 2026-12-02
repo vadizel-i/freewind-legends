@@ -13,6 +13,13 @@ export const CONFIG = {
     // Карточки прижаты к низу панели (низ панели уже учитывает safe-area)
     cards: { gap: 14, topPad: 12, bottomPad: 14, maxAspect: 1.75 },
     sceneDarken: { from: 0.55, alpha: 0.24 },  // затемнение низа сцены (от доли высоты сцены)
+    // Зоны сцены (доли полосы сцены), см. layout.zoneBand(). sky — магия сверху, ульта, имя босса;
+    // floor — пол персонажей (backgrounds.floorY, считается от фона); fore — передняя трава.
+    // Правило для эффектов:
+    //  - заклинания по площади — плоский эллипс на полу (высота × areaFlat) под группой;
+    //  - снаряды летят через коридор formation.enemyGrid.engageGap между героем и врагом;
+    //  - крупное (ульта, метеор, лучи) приходит из sky. Ничего крупного не рисовать перед лицами.
+    zones: { sky: [0, 0.40], floor: null, fore: [0.92, 1], areaFlat: 0.35 },
     resizeDebounceMs: 150,
   },
 
@@ -237,6 +244,8 @@ export const CONFIG = {
     spawnEveryMs: 3000,     // ~один момент в 3 секунды
     maxActive: 2,
     minDistance: 190,
+    // Искра не садится на непрозрачную рамку героя или врага (+ pad px); проверяется до tries позиций.
+    avoid: { tries: 8, pad: 20 },
     // Внутри полосы сцены, в её нижней половине; отступы от краёв и от низа сцены.
     zone: { xMin: 90, xMax: 630, yMinFrac: 0.5, yMaxPad: 50 },
     perfect: { damage: 30, heal: 8, score: 3 },

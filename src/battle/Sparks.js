@@ -35,14 +35,36 @@ export class SparkSystem {
     }
   }
 
-  spawn(now) {
-    const z = this.zone;
-    let x = 0, y = 0;
-    for (let i = 0; i < 24; i++) {
-      x = Phaser.Math.Between(z.xMin, z.xMax);
-      y = Phaser.Math.Between(z.yMin, z.yMax);
-      if (this.list.every((s) => Phaser.Math.Distance.Between(x, y, s.x, s.y) >= this.cfg.minDistance)) break;
+  // Насколько кандидат свободен от персонажей: расстояние от края искры до ближайшей
+  // непрозрачной рамки (+ avoid.pad), px. ≥ 0 — искра не лежит на герое или враге.
+  clearance(x, y, rects) {
+    let best = Infinity;
+    for (const r of rects) {
+      const dx = Math.max(r.x - x, 0, x - r.right), dy = Math.max(r.y - y, 0, y - r.bottom);
+      best = Math.min(best, Math.hypot(dx, dy) - this.cfg.glowRadius);
     }
+    return best;
+  }
+
+  // До avoid.tries позиций: первая, что не на персонаже и не ближе minDistance к другой искре;
+  // если такой нет — самая свободная из подходящих по расстоянию (или вообще самая свободная).
+  pickSpot() {
+    const z = this.zone, A = this.cfg.avoid;
+    const units = [...(this.scene.heroes ?? []), ...(this.scene.enemies ?? [])].filter((u) => u.alive && u.root.active);
+    const rects = units.map((u) => u.frameRect(A.pad));
+    let best = null;
+    for (let i = 0; i < A.tries; i++) {
+      const x = Phaser.Math.Between(z.xMin, z.xMax), y = Phaser.Math.Between(z.yMin, z.yMax);
+      const far = this.list.every((s) => Phaser.Math.Distance.Between(x, y, s.x, s.y) >= this.cfg.minDistance);
+      const c = { x, y, far, free: this.clearance(x, y, rects) };
+      if (far && c.free >= 0) return c;
+      if (!best || (c.far && !best.far) || (c.far === best.far && c.free > best.free)) best = c;
+    }
+    return best;
+  }
+
+  spawn(now) {
+    const { x, y } = this.pickSpot();
     const col = CONFIG.colors;
     const root = this.scene.add.container(x, y).setDepth(5000);
     // Мягкий ореол (ADD); ядро сплошное — чтобы искра читалась на любом фоне

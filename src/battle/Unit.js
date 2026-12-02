@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import * as anim from './anim.js';
 import * as fx from './fx.js';
+import { opaqueBox } from './formation.js';
 
 // Персонаж = Container (тень, тело, дымка дальнего ряда, белый тон, слой fx).
 // Контейнер стоит в точке опоры (ноги), масштаб = ряд, зеркало по facing.
@@ -231,6 +232,17 @@ export class Unit {
     this.handBack.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r);
     this.handFront.setOrigin(ox, oy).setPosition(px, py).setScale(scl).setRotation(r)
       .setCrop(0, h.frontCrop.top, tex.width, h.frontCrop.bottom - h.frontCrop.top);
+  }
+
+  // Непрозрачная рамка тела (+ оружие) в мире, px; pad — отступ со всех сторон.
+  frameRect(pad = 0) {
+    const box = opaqueBox(this.scene, this.body.texture.key);
+    const s = this.bodyScale * this.rowScale, m = this.facingDir * this.sp.facing;
+    const ox = this.sp.footX * box.texW, oy = this.sp.footY * box.texH;
+    const a = (box.x0 - ox) * s * m, b = (box.x1 - ox) * s * m;
+    const r = new Phaser.Geom.Rectangle(this.x + Math.min(a, b), this.y + (box.y0 - oy) * s, Math.abs(b - a), box.h * s);
+    if (this.weapon) Phaser.Geom.Rectangle.Union(r, this.weapon.getBounds(), r);
+    return Phaser.Geom.Rectangle.Inflate(r, pad, pad);
   }
 
   // Точка в пикселях текстуры объекта → мир

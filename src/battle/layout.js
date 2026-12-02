@@ -55,6 +55,13 @@ export function bgFrame(layout, bgId) {
   return { top, h, anchor, zoom: z, yOf: (frac) => top + frac * h };
 }
 
+// Зона сцены по имени (config.layout.zones): { top, bottom } в px мира. floor — пол текущего фона.
+export function zoneBand(layout, name, bgId) {
+  if (name === 'floor') return groundFor(layout, bgId);
+  const s = layout.scene, z = CONFIG.layout.zones[name];
+  return { top: s.top + z[0] * s.h, bottom: s.top + z[1] * s.h };
+}
+
 // Пол (верх и низ) для данного фона; места на нём — formation.depthOf().
 export function groundFor(layout, bgId) {
   const fl = floorOf(CONFIG.backgrounds[bgId]);
