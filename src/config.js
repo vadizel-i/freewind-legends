@@ -75,7 +75,7 @@ export const CONFIG = {
       footX: 0.454, footY: 0.992, scale: 0.36, facing: 1, height: 0.94,
       weapon: {
         texture: 'staff_wood', grip: { x: 0, y: 0 }, pivot: { x: 0.38, y: 0.373 }, tip: { x: 60, y: 42 },
-        angle: 10, scale: 0.82, depth: 'front', rigid: true,
+        angle: 10, scale: 0.82, depth: 'front', rigid: true, armFollow: 0.3,
         follow: { stiffness: 600, damping: 0.55, maxLagPx: 0, swayDeg: 2, swayMs: 2000 },
       },
     },
@@ -137,13 +137,13 @@ export const CONFIG = {
     aren: {
       torso: { texture: 'aren_torso', foot: { x: 158, y: 663 }, hip: { x: 158, y: 440 }, depth: 10, shadowWidth: 341, spacingWidth: 317 },
       ref: { texture: 'aren', foot: { x: 0.508, y: 0.992 } },
-      // weapon.angle: рука в покое отведена на 14° — посох выпрямлен обратно
-      sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10 } },
+      // weapon.armFollow — посох повторяет только долю поворота руки (кисть держит его почти прямо в замахе)
+      sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10, armFollow: 0.3 } },
       parts: [
         { role: 'armBack',  texture: 'aren_armb', pivot: { x: 150, y: 80 }, attach: { x: 62, y: 300 },  depth: 1, angle: 14, scale: 0.38 },
         { role: 'legA',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 198, y: 470 }, depth: 2, angle: 0, scale: 0.43, shade: 0.14 },
         { role: 'legB',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 118, y: 470 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 9, angle: -14, scale: 0.38,
+        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 11, angle: -14, scale: 0.38,
           hold: { x: 145, y: 397 }, grip: { top: 352, bottom: 463 } },
       ],
       gear: {
@@ -164,7 +164,7 @@ export const CONFIG = {
         crop: { bottom: 496 } },
       ref: { texture: 'naia', foot: { x: 0.444, y: 0.992 } },
       sprite: { footX: 210 / 380, footY: 660 / 598, bodyTexture: 'naia_torso',
-        weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true } },
+        weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true, armFollow: 0.3 } },
       walk: { legDeg: 11, lift: 4, legLenPx: 30, bob: 2, armDeg: 10 },
       parts: [
         { role: 'armBack',  texture: 'naia_armb', pivot: { x: 115, y: 60 }, attach: { x: 168, y: 300 }, depth: 1, angle: 10, scale: 0.3 },
@@ -172,7 +172,7 @@ export const CONFIG = {
         { role: 'legB',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 152, y: 530 }, depth: 3, angle: 0, scale: 0.25 },
         { role: 'hem',      texture: 'naia_torso', pivot: { x: 225, y: 480 }, attach: { x: 225, y: 480 }, depth: 9.5, angle: 0, scale: 1,
           crop: { top: 480 } },
-        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 9, angle: -10, scale: 0.28,
+        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 11, angle: -10, scale: 0.28,
           hold: { x: 163, y: 420 }, grip: { top: 395, bottom: 500 } },
       ],
     },
@@ -185,7 +185,7 @@ export const CONFIG = {
         { role: 'armBack',  texture: 'mira_armb', pivot: { x: 140, y: 75 }, attach: { x: 66, y: 300 },  depth: 1, angle: 14, scale: 0.4 },
         { role: 'legA',     texture: 'mira_legb', pivot: { x: 115, y: 60 }, attach: { x: 208, y: 475 }, depth: 2, angle: 0, scale: 0.43, shade: 0.12 },
         { role: 'legB',     texture: 'mira_legf', pivot: { x: 115, y: 60 }, attach: { x: 128, y: 475 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 9, angle: -14, scale: 0.37,
+        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 11, angle: -14, scale: 0.37,
           hold: { x: 150, y: 400 }, grip: { top: 355, bottom: 470 } },
       ],
       gear: {
@@ -553,7 +553,7 @@ export const CONFIG = {
     //   overlap — доля длительности фазы действия, на которую ключ стартует позже (корпус за ногами, рука и
     //   плащ за корпусом), догоняет к концу фазы.
     rig: {
-      overlap: { tx: 0.08, ty: 0.08, tr: 0.12, armBack: 0.22, armFront: 0.22, cape: 0.3 },
+      overlap: { tx: 0.08, ty: 0.08, tr: 0.12, armBack: 0.22, armFront: 0.22, cape: 0.3, hem: 0.3 },
       spring: {
         cape:     { stiffness: 300, damping: 0.28, maxDeg: 45 },
         hem:      { stiffness: 260, damping: 0.35, maxDeg: 8 },
@@ -593,13 +593,13 @@ export const CONFIG = {
     // (их пружины дают запаздывание и перелёт на возврате).
     hit: {
       hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240,
-      rig: { tr: -8, tx: -2, armBack: 20, armFront: -12, cape: 24 },
+      rig: { tr: -8, tx: -2, armBack: 20, armFront: -12, cape: 24, hem: 6 },
     },
     // rig — падение назад у героя из частей: pose — поза частей (корпус откидывается вокруг бедра, ноги
     // подгибаются, рука и плащ обвисают), sy/sx/leanDeg — общее сжатие и наклон вместо цельного.
     knockout: {
       ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5,
-      rig: { sy: 0.95, sx: 1, leanDeg: -4, pose: { tr: -34, tx: -10, ty: 12, legA: 14, legB: -10, armBack: 38, armFront: -20, cape: 34 } },
+      rig: { sy: 0.95, sx: 1, leanDeg: -4, pose: { tr: -34, tx: -10, ty: 12, legA: 14, legB: -10, armBack: 38, armFront: -20, cape: 34, hem: 8 } },
     },
     slimeJump: {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
@@ -659,6 +659,16 @@ export const CONFIG = {
     staffCast: {
       windupMs: 200, backDeg: 35, crouch: 0.06, leanDeg: 3, gather: 7, gatherRadius: 60, glowSize: 46,
       swingMs: 140, swingDeg: 20, overshootDeg: 6, stretch: 0.04, recoilMs: 170, recoil: 8, returnMs: 420,
+      // [ПРЕДЛОЖЕНИЕ] Герой из частей с посохом в кулаке (Aren, Mira, Naia): фазы рук и корпуса (° вперёд +).
+      // windup — рука с посохом назад-вверх, корпус откинут; swing — выброс вперёд; recoil — отдача корпуса.
+      // Наклон самого посоха на экране — backDeg/swingDeg выше (поворот руки вычитается). Своя поза персонажа —
+      // config.rig.<юнит>.poses.staffCast. flash — вспышка навершия в момент выброса (size, ringSize px).
+      rig: {
+        windup: { tr: -5, tx: -2, armFront: -70, armBack: 14, cape: 8, hem: 3 },
+        swing:  { tr: 6, tx: 2, armFront: 55, armBack: -12, cape: -12, hem: -3 },
+        recoil: { tr: -3, tx: -1, armFront: 30, armBack: 4, cape: 8, hem: 2 },
+      },
+      flash: { size: 70, ringSize: 60, alpha: 0.7, ms: 220 },
     },
     // Удар щитом (Haldor): щит к груди + присед → рывок → щит вперёд → вспышка-силуэт, кольцо, звёздочки.
     shieldBash: {
@@ -684,6 +694,8 @@ export const CONFIG = {
     victory: {
       raiseMs: 360, weaponLift: 64, weaponX: 4, weaponDeg: 10, weaponScale: 1.12, hop: 7, hops: 2,
       rig: { tr: -4, armBack: -140, armFront: 95, cape: 10 },
+      // [ПРЕДЛОЖЕНИЕ] Герой с посохом в кулаке: посох вверх рукой (pose), staffDeg — наклон посоха на экране
+      staff: { pose: { tr: -4, armFront: 150, armBack: -25, cape: 10, hem: 3 }, staffDeg: -8 },
     },
     // [ПРЕДЛОЖЕНИЕ] Свечение шмоток лидера за телом (Unit.syncGearGlow): эллипс на высоте y роста, размер size роста
     // (widthMul — ширина к высоте), пульс pulseMs на pulseSize. necklace — зелёная аура, mantle — розово-золотое.
@@ -717,6 +729,9 @@ export const CONFIG = {
     // в конце розово-золотая волна по земле (waveMs), свечение лидера glow (Phaser preFX, WebGL).
     starfall: {
       raiseMs: 360, lift: 12, holdMs: 220, shade: 0.25, shadeMs: 320, returnMs: 380,
+      // [ПРЕДЛОЖЕНИЕ] Лидер из частей: посох над головой, обе руки вверх; поза держится до возврата.
+      // staffDeg — наклон посоха на экране (почти вертикально). Своя — config.rig.<юнит>.poses.starfall.
+      rig: { pose: { tr: -4, ty: -2, armFront: 165, armBack: 150, cape: 12, hem: 3 }, staffDeg: -6 },
       stars: 9, staggerMs: 110, fallMs: 460, slantDeg: 28, size: 48, trail: 14, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
       mantle: {
         starsMul: 1.5, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,

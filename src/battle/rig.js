@@ -137,7 +137,8 @@ export class Rig {
     const cs = Math.cos(im.rotation), sn = Math.sin(im.rotation);
     out.x = im.x + lx * cs - ly * sn;
     out.y = im.y + lx * sn + ly * cs;
-    out.r = im.rotation - ((a?.angle ?? c.angle ?? 0) * DEG) * this.facing;
+    // Phaser держит rotation в ±180°: рука вверх переходит через стык — разницу заворачиваем обратно
+    out.r = Phaser.Math.Angle.Wrap(im.rotation - ((a?.angle ?? c.angle ?? 0) * DEG) * this.facing);
     return out;
   }
 

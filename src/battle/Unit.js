@@ -303,7 +303,8 @@ export class Unit {
     if (this.rig?.holder) {
       // Оружие в кулаке части-держателя (armFront): хват едет и поворачивается вместе с рукой
       const q = this.rig.holdPoint(this.holdQ ??= {});
-      lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = q.r;
+      // armFollow — доля поворота руки, которую повторяет оружие (кисть): посох в замахе не крутится вместе с рукой
+      lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = q.r * (w.armFollow ?? 1);
     } else if (this.rig) {
       const q = this.rig.torsoPoint(w.grip.x, w.grip.y);
       lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = this.rig.t.r;
@@ -315,9 +316,11 @@ export class Unit {
     const tx = lx * c - ly * s;
     const ty = lx * s + ly * c + by;
     const sway = f.swayDeg * DEG * Math.sin((this.idleClock / f.swayMs) * Math.PI * 2 + this.wPhase);
-    const trot = br + lean + (w.angle * DEG + this.wpn.rot + sway) * sp.facing;
     // Пружина (полунеявный Эйлер), dt в секундах
+    let trot = br + lean + (w.angle * DEG + this.wpn.rot + sway) * sp.facing;
     const st = this.wSpring ??= { x: tx, y: ty, r: trot, vx: 0, vy: 0, vr: 0 };
+    // Цель угла — ближайшая к текущему (без оборота через ±180°)
+    trot = st.r + Phaser.Math.Angle.Wrap(trot - st.r);
     const h = Math.min(0.05, (dt * this.scene.tweens.timeScale) / 1000);
     if (this.freezeMs <= 0 && h > 0) {
       const k = f.stiffness, d = 2 * f.damping * Math.sqrt(k);
@@ -378,7 +381,7 @@ export class Unit {
   // Рамка тела в мире для ?lab (перетаскивание, отладка): у рига — торс вместе с частями
   bodyBounds() {
     const r = this.body.getBounds();
-    if (this.rig) for (const p of this.rig.parts) Phaser.Geom.Rectangle.Union(r, p.main.getBounds(), r);
+    if (this.rig) for (const p of this.rig.parts) if (!p.hidden) Phaser.Geom.Rectangle.Union(r, p.main.getBounds(), r);
     return r;
   }
 

@@ -216,6 +216,22 @@ const idleCfg = (u) => (u.rigCfg?.idle ? { ...A().rig.idle, ...u.rigCfg.idle } :
 // Поза действия для рига: своя у персонажа (config.rig.<юнит>.poses[name]) или общая
 export const rigPoseOf = (u, name, common) => u.rigCfg?.poses?.[name] ?? common;
 
+// Поворот оружия (рад) так, чтобы на экране его наклон был deg (° от покоя, + вперёд): у рига оружие в кулаке
+// armFront уже повернулось вместе с рукой на armFollow × armP° (вперёд = против часовой), это вычитаем.
+const holdsInArm = (u) => u.rig?.holder?.cfg.role === 'armFront';
+const staffRot = (u, deg, armP = 0) => (holdsInArm(u) ? deg + (u.wcfg.armFollow ?? 1) * armP : deg) * DEG;
+// Поза каста посохом: у рига с кулаком — фазы из anim.staffCast.rig (или свои rig.<юнит>.poses.staffCast)
+const castPose = (u) => (holdsInArm(u) ? rigPoseOf(u, 'staffCast', A().staffCast.rig) : null);
+
+// Вспышка навершия в момент выброса: мягкое ядро и кольцо (без резкого белого)
+function tipFlash(u, tint, core) {
+  const c = A().staffCast.flash, s = u.scene, p = u.tipWorld;
+  if (!p) return;
+  fx.puff(s, 'fx_glow', p.x, p.y, { size: c.size * 0.4, tint: core, alpha: c.alpha, depth: 6002 },
+    { scale: c.size / 64, alpha: 0, duration: c.ms, ease: 'Quad.Out' });
+  fx.ring(s, p.x, p.y, { size: c.ringSize, tint, alpha: c.alpha * 0.8, ms: c.ms + 80 });
+}
+
 // Скорость часов ходьбы: в марше привязана к скорости фона (в начале и конце медленнее), иначе 1
 export function gaitRate(u) {
   const st = u.scene.stage;
@@ -922,37 +938,44 @@ export async function staffCast(u, { target, point, kind = 'water', onImpact, sc
     fx.puff(s, 'fx_glow', tp.x + Math.cos(ang) * rr, tp.y + Math.sin(ang) * rr, { size: 14, tint: pr.core, alpha: 0.9, depth: 6001 },
       { x: tp.x, y: tp.y, scale: 0.05, alpha: 0.2, duration: c.windupMs * Phaser.Math.FloatBetween(0.7, 1), delay: i * 12, ease: 'Quad.In' });
   }
+  const R = castPose(u);
   const cleanup = () => { glowImg.destroy(); core.destroy(); };
-  // 1. Подготовка
+  const abort = () => { cleanup(); resetWeapon(u); if (R) rigTo(u, RIG_REST, 200, 'Quad.Out'); return impact(); };
+  // 1. Подготовка: у рига рука с посохом уходит назад-вверх, корпус откидывается
   await Promise.all([
-    tw(u, { targets: w, rot: -c.backDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    tw(u, { targets: w, rot: staffRot(u, -c.backDeg, R?.windup.armFront), duration: c.windupMs, ease: 'Quad.Out' }),
     tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    R ? rigToOverlap(u, R.windup, c.windupMs, 'Quad.Out') : null,
     tw(u, { targets: glowImg, scale: gBase, alpha: 0.95, duration: c.windupMs, ease: 'Sine.Out' }),
     tw(u, { targets: core, alpha: 0.9, duration: c.windupMs, ease: 'Sine.Out' }),
   ]);
-  if (token !== u.actToken) { cleanup(); resetWeapon(u); return impact(); }
-  // 2. Взмах вперёд с перелётом
+  if (token !== u.actToken) return abort();
+  // 2. Выброс вперёд с перелётом
   await Promise.all([
-    tw(u, { targets: w, rot: (c.swingDeg + c.overshootDeg) * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+    tw(u, { targets: w, rot: staffRot(u, c.swingDeg + c.overshootDeg, R?.swing.armFront), duration: c.swingMs, ease: 'Quad.In' }),
     tw(u, { targets: a, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+    R ? rigToOverlap(u, R.swing, c.swingMs, 'Quad.In') : null,
   ]);
-  if (token !== u.actToken) { cleanup(); resetWeapon(u); return impact(); }
-  // 3. Снаряд из навершия
+  if (token !== u.actToken) return abort();
+  // 3. Снаряд из навершия, вспышка навершия
   const from = u.tipWorld;
   const to = target ? chestPoint(target) : point;
   const flight = projectile(s, from, to, kind, { onImpact: impact, scale, gold });
+  tipFlash(u, pr.color, pr.core);
   s.tweens.add({ targets: glowImg, scale: gBase * 1.6, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glowImg.destroy() });
   s.tweens.add({ targets: core, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => core.destroy() });
-  // 4. Отдача
+  // 4. Отдача корпуса
   await Promise.all([
     tw(u, { targets: a, x: -d * c.recoil, sy: 1, sx: 1, rot: 0, duration: c.recoilMs, ease: 'Quad.Out' }),
-    tw(u, { targets: w, rot: c.swingDeg * DEG, duration: c.recoilMs, ease: 'Sine.Out' }),
+    tw(u, { targets: w, rot: staffRot(u, c.swingDeg, R?.recoil.armFront), duration: c.recoilMs, ease: 'Sine.Out' }),
+    R ? rigToOverlap(u, R.recoil, c.recoilMs, 'Quad.Out') : null,
   ]);
   // 5. Возврат пружиной
   if (token === u.actToken) {
     await Promise.all([
       tw(u, { targets: a, x: 0, duration: c.returnMs, ease: 'Back.Out' }),
       tw(u, { targets: w, rot: 0, duration: c.returnMs, ease: 'Back.Out' }),
+      R ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
     ]);
   }
   await flight;
@@ -1028,10 +1051,13 @@ export async function victory(u, { holdMs = 0 } = {}) {
   const c = A().victory, a = u.act, w = u.wpn;
   const token = ++u.actToken;
   setIdle(u, u.defaultIdle, 200);
-  const R = u.rig ? c.rig : null;
+  // У героя с посохом в кулаке — своя поза (rig.<юнит>.poses.victory: pose + staffDeg — наклон посоха на экране)
+  const V = u.rig ? rigPoseOf(u, 'victory', holdsInArm(u) ? c.staff : null) : null;
+  const R = V ? V.pose : u.rig ? c.rig : null;
+  const wrot = V ? staffRot(u, V.staffDeg, V.pose.armFront) : -c.weaponDeg * DEG;
   await Promise.all([
-    u.weapon ? tw(u, { targets: w, x: c.weaponX, y: -c.weaponLift, rot: -c.weaponDeg * DEG, s: c.weaponScale, duration: c.raiseMs, ease: 'Back.Out' }) : null,
-    R ? rigTo(u, R, c.raiseMs, 'Back.Out') : null,
+    u.weapon ? tw(u, { targets: w, x: c.weaponX, y: -c.weaponLift, rot: wrot, s: c.weaponScale, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    R ? rigToOverlap(u, R, c.raiseMs, 'Back.Out') : null,
     tw(u, { targets: a, oy: -c.hop, duration: c.raiseMs * 0.5, yoyo: true, repeat: c.hops - 1, ease: 'Sine.Out' }),
   ]);
   if (token !== u.actToken || !holdMs) return;
@@ -1151,16 +1177,20 @@ async function staffSwing(u, tint, core) {
       { x: tip0.x, y: tip0.y, scale: 0.05, alpha: 0.2, duration: c.windupMs * Phaser.Math.FloatBetween(0.7, 1), delay: i * 12, ease: 'Quad.In' });
   }
   const fade = () => s.tweens.add({ targets: [glowImg, coreImg], alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => { glowImg.destroy(); coreImg.destroy(); } });
+  const R = castPose(u);
   await Promise.all([
-    u.weapon ? tw(u, { targets: w, rot: -c.backDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }) : null,
+    u.weapon ? tw(u, { targets: w, rot: staffRot(u, -c.backDeg, R?.windup.armFront), duration: c.windupMs, ease: 'Quad.Out' }) : null,
     tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
+    R ? rigToOverlap(u, R.windup, c.windupMs, 'Quad.Out') : null,
     tw(u, { targets: [glowImg, coreImg], alpha: 0.95, duration: c.windupMs, ease: 'Sine.Out' }),
   ]);
-  if (token !== u.actToken) { fade(); resetWeapon(u); return false; }
+  if (token !== u.actToken) { fade(); resetWeapon(u); if (R) rigTo(u, RIG_REST, 200, 'Quad.Out'); return false; }
   await Promise.all([
-    u.weapon ? tw(u, { targets: w, rot: (c.swingDeg + c.overshootDeg) * DEG, duration: c.swingMs, ease: 'Quad.In' }) : null,
+    u.weapon ? tw(u, { targets: w, rot: staffRot(u, c.swingDeg + c.overshootDeg, R?.swing.armFront), duration: c.swingMs, ease: 'Quad.In' }) : null,
     tw(u, { targets: a, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.swingMs, ease: 'Quad.In' }),
+    R ? rigToOverlap(u, R.swing, c.swingMs, 'Quad.In') : null,
   ]);
+  tipFlash(u, tint, core);
   fade();
   return token === u.actToken;
 }
@@ -1168,14 +1198,17 @@ async function staffSwing(u, tint, core) {
 // Отдача и возврат пружиной после взмаха
 async function staffRecover(u, token) {
   const c = A().staffCast, a = u.act, w = u.wpn, d = u.facingDir;
+  const R = castPose(u);
   await Promise.all([
     tw(u, { targets: a, x: -d * c.recoil, sy: 1, sx: 1, rot: 0, duration: c.recoilMs, ease: 'Quad.Out' }),
-    u.weapon ? tw(u, { targets: w, rot: c.swingDeg * DEG, duration: c.recoilMs, ease: 'Sine.Out' }) : null,
+    u.weapon ? tw(u, { targets: w, rot: staffRot(u, c.swingDeg, R?.recoil.armFront), duration: c.recoilMs, ease: 'Sine.Out' }) : null,
+    R ? rigToOverlap(u, R.recoil, c.recoilMs, 'Quad.Out') : null,
   ]);
   if (token !== u.actToken) return;
   await Promise.all([
     tw(u, { targets: a, x: 0, duration: c.returnMs, ease: 'Back.Out' }),
     u.weapon ? tw(u, { targets: w, rot: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
+    R ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
   ]);
 }
 
@@ -1322,10 +1355,14 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     glowFx = u.body.preFX.addGlow(M.glowColor, 0, 0, false, 0.1, 12);
     s.tweens.add({ targets: glowFx, outerStrength: M.glowStrength, duration: c.raiseMs, ease: 'Sine.Out' });
   }
-  // 1. Посох вверх
+  // 1. Посох вверх. Риг: посох над головой, обе руки вверх (anim.starfall.rig или rig.<юнит>.poses.starfall),
+  // поза держится до возврата
   const wcfg = u.wcfg;
+  const U = holdsInArm(u) ? rigPoseOf(u, 'starfall', c.rig) : null;
+  const wrot = U ? staffRot(u, U.staffDeg, U.pose.armFront) : -((wcfg?.angle ?? 0) + 8) * DEG;
   await Promise.all([
-    u.weapon ? tw(u, { targets: w, rot: -((wcfg?.angle ?? 0) + 8) * DEG, y: -c.lift, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    u.weapon ? tw(u, { targets: w, rot: wrot, y: -c.lift, duration: c.raiseMs, ease: 'Back.Out' }) : null,
+    U ? rigToOverlap(u, U.pose, c.raiseMs, 'Back.Out') : null,
     tw(u, { targets: a, oy: -6, sy: 1.04, sx: 0.98, rot: -3 * DEG, duration: c.raiseMs, ease: 'Sine.Out' }),
     tw(u, { targets: [tipGlow, tipCore], alpha: 0.95, duration: c.raiseMs, ease: 'Sine.Out' }),
   ]);
@@ -1390,6 +1427,7 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   await Promise.all([
     u.weapon ? tw(u, { targets: w, rot: 0, y: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
     tw(u, { targets: a, oy: 0, sy: 1, sx: 1, rot: 0, duration: c.returnMs, ease: 'Sine.Out' }),
+    U ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
   ]);
   if (token === u.actToken) u.depthBias = 0;
   if (glowFx) {
