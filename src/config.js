@@ -198,10 +198,23 @@ export const CONFIG = {
     showUlt: false,    // кнопка ульты скрыта, пока у неё нет логики в бою
     // Полоски HP: тонкие, видны только после урона, потом плавно гаснут
     hpBar: { height: 6, heroW: 86, enemyW: 64, showMs: 1500, fadeMs: 500, offsetY: 14 },
-    // Волны: крупные точки + надпись «Wave N/M» с появлением
-    pips: { radius: 15, gap: 42, left: 44, labelSize: 30, popMs: 320 },
-    // Шкала удачи — видимая часть гипотезы: крупная, золотая, со значком-клевером
-    luck: { w: 300, h: 36, right: 30, iconSize: 46, iconGap: 10, scoreSize: 26, tickEvery: 10 },
+    // Слева: плашка «тропа похода» (src/ui/Hud.js). Верхняя строка — локация и Wave N/M (bold font, обводка
+    // ink stroke), нижняя — узлы волн на пунктирной тропе (точки через dotGap), пройденное — сплошной мёд.
+    // Узлы: пройденный r, текущий rCur с ореолом мёда (пульс pulseMs при начале волны), будущий r. В конце —
+    // значок босса bossSize (если в config.run есть сегмент босса). На марше текущий узел переезжает к следующему.
+    trail: {
+      x: 20, w: 300, h: 96, font: 22, stroke: 7, rowY: 30, nodeY: 66, padL: 30, padR: 36,
+      r: 12, rCur: 15, glow: 70, bossSize: 52, dotGap: 9, dotR: 1.8, lineW: 5, pulseMs: 420,
+    },
+    // Справа: удача — главный элемент гипотезы. Клевер icon px наполовину вылезает влево и вверх (iconX, iconY —
+    // центр от левого верха плашки). Подпись Luck и очки (score px), шкала barW×barH, деления каждые tick доли,
+    // 2–3 мерцающие искорки на кончике. Чип комбо под плашкой справа (только при комбо > 1).
+    luck: {
+      x: 352, w: 348, h: 96, icon: 110, iconX: 26, iconY: 36,
+      labelX: 96, labelY: 28, font: 22, score: 24, stroke: 7,
+      barX: 92, barY: 50, barW: 240, barH: 30, tick: 0.25, sparkles: 3,
+      combo: { w: 128, h: 34, gap: 8, font: 18, popMs: 260 },
+    },
   },
 
   colors: {
@@ -227,11 +240,18 @@ export const CONFIG = {
       lavender:  { d: 0x4e4380, m: 0xa99bd6, l: 0xe6e0f7 },  // резерв: иней
     },
     // Значки badge_<kind> (textures.js): какая семья у какого знака
-    badgeFam: { bash: 'copper', heal: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender' },
+    badgeFam: {
+      bash: 'copper', heal: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender',
+      coin: 'honey', sound: 'dusk', mute: 'dusk', boss: 'rosewood',   // значки HUD (docs/hud_icons.js)
+    },
   },
 
   text: {
     wave: 'Wave',
+    location: 'Forest',     // название локации на плашке тропы похода
+    luck: 'Luck',
+    combo: 'Combo',
+    boss: 'Boss',
     victory: 'Victory',
     defeat: 'Defeat',
     retry: 'Tap to play again',

@@ -3,6 +3,7 @@ import { track, debugFrame } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
 import { SparkSystem } from '../battle/Sparks.js';
 import { HeroCard, UltCard } from '../ui/HeroCard.js';
+import { Hud } from '../ui/Hud.js';
 import { computeLayout } from '../battle/layout.js';
 import { Stage } from '../battle/Stage.js';
 import * as anim from '../battle/anim.js';
@@ -31,7 +32,6 @@ export class BattleScene extends Phaser.Scene {
     this.stage = new Stage(this, this.layout, this.bgForWave(0));
     this.marching = false;
     this.bossActive = false;
-    this.luckPulse = 0;
 
     this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
     this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
@@ -107,93 +107,18 @@ export class BattleScene extends Phaser.Scene {
     this.layoutHud();
   }
 
-  // ---------- HUD: точки волн (+ значок босса) и шкала удачи ----------
+  // ---------- HUD (src/ui/Hud.js): тропа похода слева, удача справа ----------
   createHud() {
-    const col = CONFIG.colors;
-    const P = CONFIG.hud.pips, Lk = CONFIG.hud.luck;
-    this.wavePips = CONFIG.waves.map(() => this.add.circle(0, 0, P.radius, col.woodDark, 1).setStrokeStyle(4, col.shadow).setDepth(9500));
-    // Значок босса — если в config.run есть играбельный сегмент босса
-    this.bossPip = this.bossSegment
-      ? this.add.star(0, 0, 5, P.radius * 0.5, P.radius * 1.1, col.enemyHp).setStrokeStyle(3, col.shadow).setDepth(9500) : null;
-    // Надпись «Wave N/M» над точками, всплывает при смене волны
-    this.waveLabel = this.add.text(0, 0, '', {
-      fontFamily: FONT, fontStyle: 'bold', fontSize: `${P.labelSize}px`, color: col.text, stroke: col.textStroke, strokeThickness: 6, resolution: 2,
-    }).setOrigin(0, 0.5).setDepth(9500);
-    this.luckBar = this.add.graphics().setDepth(9500);
-    this.luckIcon = this.makeLuckIcon(Lk.iconSize);
-    this.luckShown = 0;
-    this.scoreText = this.add.text(0, 0, '0', {
-      fontFamily: FONT, fontStyle: 'bold', fontSize: `${Lk.scoreSize}px`, color: col.text, stroke: col.textStroke, strokeThickness: 5, resolution: 2,
-    }).setOrigin(1, 0.5).setDepth(9501);
-    this.comboText = this.add.text(0, 0, '', {
-      fontFamily: FONT, fontSize: '22px', color: '#ffe9a6', stroke: col.textStroke, strokeThickness: 4, resolution: 2,
-    }).setOrigin(1, 0.5).setDepth(9500);
+    this.hud = new Hud(this, { waves: CONFIG.waves.length, boss: !!this.bossSegment });
   }
 
-  layoutHud() {
-    const hud = this.layout.hud;
-    const y = hud.top + hud.h * 0.5;
-    this.hudY = y;
-    const P = CONFIG.hud.pips, Lk = CONFIG.hud.luck;
-    const py = y + hud.h * 0.17, ly = y - hud.h * 0.2;
-    this.wavePips.forEach((p, i) => p.setPosition(P.left + i * P.gap, py));
-    this.bossPip?.setPosition(P.left + this.wavePips.length * P.gap + 4, py);
-    this.bossPip?.setFillStyle(this.bossActive ? CONFIG.colors.goldLight : CONFIG.colors.enemyHp);
-    this.waveLabel.setPosition(P.left - P.radius, ly);
-    this.luckRect = { x: this.layout.W - Lk.right - Lk.w, y: y - Lk.h / 2, w: Lk.w, h: Lk.h };
-    this.luckIcon.setPosition(this.luckRect.x - Lk.iconGap - Lk.iconSize / 2, y);
-    this.scoreText.setPosition(this.luckRect.x + this.luckRect.w - 14, y);
-    this.comboText.setPosition(this.luckRect.x + this.luckRect.w, y + Lk.h / 2 + 18);
-  }
+  layoutHud() { this.hud.layout(this.layout); }
 
   updateHud() {
-    this.wavePips.forEach((p, i) => {
-      p.setFillStyle(i < this.waveIndex || (i === this.waveIndex && this.waveCleared) ? CONFIG.colors.gold
-        : i === this.waveIndex ? CONFIG.colors.goldLight : CONFIG.colors.woodDark);
+    this.hud.update({
+      waveIndex: this.waveIndex, waveCleared: !!this.waveCleared, bossActive: this.bossActive,
+      score: this.score, streak: this.streak, mult: this.comboMult(),
     });
-    this.scoreText.setText(`${this.score}`);
-    const m = this.comboMult();
-    this.comboText.setText(this.streak > 1 ? `x${m.toFixed(2).replace(/\.?0+$/, '')}` : '');
-    // Шкала удачи: плавно догоняет очки
-    const target = Math.min(1, this.score / CONFIG.hud.luckMax);
-    this.luckShown += (target - this.luckShown) * 0.12;
-    const r0 = this.luckRect, g = this.luckBar.clear();
-    // Короткий пульс, когда прилетает искра удачи
-    const pp = this.luckPulse * 4;
-    const r = { x: r0.x - pp, y: r0.y - pp / 2, w: r0.w + pp * 2, h: r0.h + pp };
-    const col = CONFIG.colors, honey = col.fam.honey, Lk = CONFIG.hud.luck;
-    if (this.luckPulse > 0.01) g.fillStyle(honey.m, 0.35 * this.luckPulse).fillRoundedRect(r.x - 8, r.y - 8, r.w + 16, r.h + 16, (r.h + 16) / 2);
-    // Дорожка ink с тонкими делениями мёдом каждые tickEvery очков
-    g.fillStyle(col.ink, 0.6).fillRoundedRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, (r.h + 8) / 2);
-    g.fillStyle(col.ink, 1).fillRoundedRect(r.x, r.y, r.w, r.h, r.h / 2);
-    for (let v = Lk.tickEvery; v < CONFIG.hud.luckMax; v += Lk.tickEvery) {
-      const x = r.x + (r.w * v) / CONFIG.hud.luckMax;
-      g.fillStyle(honey.m, 0.45).fillRect(x - 1, r.y + r.h * 0.25, 2, r.h * 0.5);
-    }
-    // Заполнение: мёд с тёмным низом и бликом сверху
-    if (this.luckShown > 0.01) {
-      const fw = Math.max(r.h, r.w * this.luckShown);
-      g.fillStyle(honey.m, 1).fillRoundedRect(r.x, r.y, fw, r.h, r.h / 2);
-      g.fillStyle(honey.d, 0.35).fillRoundedRect(r.x + r.h * 0.15, r.y + r.h * 0.55, Math.max(0, fw - r.h * 0.3), r.h * 0.4, r.h * 0.2);
-      g.fillStyle(honey.l, 0.6).fillRoundedRect(r.x + r.h * 0.3, r.y + 4, Math.max(0, fw - r.h * 0.6), r.h * 0.28, r.h * 0.14);
-    }
-    this.luckIcon.setScale(this.luckIconScale * (1 + this.luckPulse * 0.25));
-  }
-
-  // Надпись волны в HUD: появляется с попом
-  popWaveLabel(str) {
-    const t = this.waveLabel;
-    t.setText(str);
-    this.tweens.killTweensOf(t);
-    t.setScale(0.6).setAlpha(0);
-    this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: CONFIG.hud.pips.popMs, ease: 'Back.Out' });
-  }
-
-  // Значок удачи — badge_luck (клевер, textures.js)
-  makeLuckIcon(size) {
-    const img = this.add.image(0, 0, 'badge_luck').setDisplaySize(size, size).setDepth(9501);
-    this.luckIconScale = img.scaleX;
-    return img;
   }
 
   // ---------- Волны ----------
@@ -210,7 +135,7 @@ export class BattleScene extends Phaser.Scene {
       (formation.halfWidth(this, this.layout, CONFIG.enemies[b], 1) > formation.halfWidth(this, this.layout, CONFIG.enemies[a], 1) ? b : a));
     this.setLadder(widest, queue.length);
     this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
-    this.popWaveLabel(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
+    this.hud.waveStart(i);
     queue.forEach((type, k) => {
       this.time.delayedCall(k * w.spawnGapMs, () => {
         if (this.state !== 'fight') return;
@@ -267,6 +192,7 @@ export class BattleScene extends Phaser.Scene {
     this.aliveHeroes().forEach((h) => anim.step(h));
     const bg = this.bgForWave(next);
     if (bg !== this.stage.bgId) this.time.delayedCall(R.marchMs * R.bgChangeAt, () => this.stage.changeBackground(bg));
+    this.hud.advanceTo(next, R.marchMs);
     this.time.delayedCall(CONFIG.wavePauseMs, () => this.startWave(next));
     this.stage.march().then(() => {
       this.marching = false;
@@ -284,6 +210,7 @@ export class BattleScene extends Phaser.Scene {
     this.spawning = true;
     this.sparks.paused = true;
     playMusic(this, 'boss');
+    this.hud.bossStart(CONFIG.stage.changeMs + CONFIG.run.bossPauseMs);
     await this.stage.changeBackground(seg.bg);
     await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
     if (this.state !== 'fight') return;
@@ -291,8 +218,7 @@ export class BattleScene extends Phaser.Scene {
     const e = this.spawnEnemy(seg.enemy);
     e.x = e.ladderPos.x;
     e.busyUntil = this.time.now + 1500;
-    this.banner('Boss');
-    this.popWaveLabel('Boss');
+    this.banner(CONFIG.text.boss);
     await anim.bossEntry(e);
     this.spawning = false;
     this.sparks.paused = false;
@@ -300,13 +226,7 @@ export class BattleScene extends Phaser.Scene {
 
   // Смерть врага: искры удачи летят по дуге в шкалу, шкала коротко пульсирует.
   onEnemyDeath(e) {
-    const r = this.luckRect;
-    const to = { x: r.x + r.w * Math.max(0.06, this.luckShown), y: r.y + r.h / 2 };
-    anim.luckSparks(this, anim.chestPoint(e), to, () => {
-      this.luckPulse = 1;
-      this.luckTween?.stop();
-      this.luckTween = this.tweens.add({ targets: this, luckPulse: 0, duration: CONFIG.anim.enemyDeath.pulseMs, ease: 'Sine.Out' });
-    });
+    anim.luckSparks(this, anim.chestPoint(e), this.hud.luckTarget(), () => this.hud.luckHit());
   }
 
   // ---------- Цели ----------

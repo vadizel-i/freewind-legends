@@ -202,7 +202,11 @@ const famCss = (name) => {
 const INK = () => css(CONFIG.colors.ink);
 const CREAM = () => css(CONFIG.colors.cream);
 
-const GLYPH = { bash: glyphShield, heal: glyphSprout, splash: glyphWave, ult: glyphFeather, luck: glyphClover, wind: glyphSwirl, frost: glyphFlake };
+const GLYPH = {
+  bash: glyphShield, heal: glyphSprout, splash: glyphWave, ult: glyphFeather, luck: glyphClover, wind: glyphSwirl, frost: glyphFlake,
+  // Значки HUD (docs/hud_icons.js)
+  coin: glyphCoin, sound: glyphSound, mute: glyphMute, boss: glyphCrown,
+};
 
 function drawBadge(ctx, size, kind) {
   const f = famCss(CONFIG.colors.badgeFam[kind]), c = size / 2, R = size * 0.44;
@@ -238,6 +242,51 @@ function drawBadge(ctx, size, kind) {
 
 export function ensureBadges(scene) {
   for (const kind of Object.keys(GLYPH)) canvasTex(scene, `badge_${kind}`, 128, 128, (ctx, w) => drawBadge(ctx, w, kind));
+}
+
+// ---------- Плашка-табличка HUD (docs/hud_icons.js plaque) ----------
+// Тот же материал, что у карточек: тень ink 45% со сдвигом (2, 5), дерево #7a5b45 → #5a4338, рамка ink 3 px,
+// внутренняя кремовая линия 22%. Запекается в текстуру hud_plaque_<w>x<h>; pad — запас под тень и рамку.
+export const PLAQUE_PAD = 8;
+export function ensurePlaque(scene, w, h, r = 18) {
+  const key = `hud_plaque_${w}x${h}`;
+  const P = PLAQUE_PAD;
+  canvasTex(scene, key, w + P * 2, h + P * 2, (ctx) => {
+    const x = P, y = P;
+    const rr = (a, b, c, d, e) => { ctx.beginPath(); ctx.roundRect(a, b, c, d, e); };
+    ctx.fillStyle = hex(CONFIG.colors.ink, 0.45); rr(x + 2, y + 5, w, h, r); ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#7a5b45'); g.addColorStop(1, '#5a4338');
+    ctx.fillStyle = g; rr(x, y, w, h, r); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = INK(); rr(x, y, w, h, r); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = hex(CONFIG.colors.cream, 0.22); rr(x + 4, y + 4, w - 8, h - 8, r - 4); ctx.stroke();
+  });
+  return key;
+}
+
+// Заполнение шкалы удачи: вертикальный градиент #fff1c4 → #e4c16b → #b08a3e с бликом 35% сверху.
+// hud_luckfill — полоса w×h со скруглением, hud_luckcap — круглый кончик того же градиента (h×h).
+export function ensureLuckFill(scene, w, h) {
+  const paint = (ctx, cw) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#fff1c4'); g.addColorStop(0.5, '#e4c16b'); g.addColorStop(1, '#b08a3e');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(0, 0, cw, h, h / 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.roundRect(h * 0.3, h * 0.12, Math.max(0, cw - h * 0.6), h * 0.26, h * 0.13); ctx.fill();
+  };
+  canvasTex(scene, 'hud_luckfill', w, h, (ctx) => paint(ctx, w));
+  canvasTex(scene, 'hud_luckcap', h, h, (ctx) => paint(ctx, h));
+}
+
+// Чип комбо: мёд с рамкой ink (w×h)
+export function ensureComboChip(scene, w, h) {
+  canvasTex(scene, 'hud_combo', w + 6, h + 6, (ctx) => {
+    ctx.fillStyle = hex(CONFIG.colors.ink, 0.45); ctx.beginPath(); ctx.roundRect(4, 5, w, h, h / 2); ctx.fill();
+    const g = ctx.createLinearGradient(0, 2, 0, h + 2);
+    g.addColorStop(0, '#fff1c4'); g.addColorStop(1, '#e4c16b');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(2, 2, w, h, h / 2); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = INK(); ctx.beginPath(); ctx.roundRect(2, 2, w, h, h / 2); ctx.stroke();
+  });
 }
 
 // --- знаки в координатах -64..64 ---
@@ -356,6 +405,42 @@ function glyphFlake(ctx, f) {
     ctx.restore();
   }
   ctx.fillStyle = f.d; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
+}
+
+// --- значки HUD (перенос docs/hud_icons.js) ---
+function glyphCoin(ctx, f) {
+  // две монеты стопкой сзади + лицевая монета со звёздочкой
+  inked(ctx, () => { ctx.beginPath(); ctx.ellipse(10, 18, 26, 12, 0, 0, 7); }, f.d, 5);
+  inked(ctx, () => { ctx.beginPath(); ctx.ellipse(10, 10, 26, 12, 0, 0, 7); }, f.m, 5);
+  inked(ctx, () => { ctx.beginPath(); ctx.arc(-6, -6, 26, 0, 7); }, CREAM(), 6);
+  ctx.strokeStyle = f.m; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(-6, -6, 18, 0, 7); ctx.stroke();
+  ctx.fillStyle = f.d; ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 - Math.PI / 2, r = i % 2 ? 4 : 11; ctx.lineTo(-6 + Math.cos(a) * r, -6 + Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill();
+}
+function speaker(ctx) {
+  inked(ctx, () => { ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(-16, -10); ctx.lineTo(2, -26); ctx.lineTo(2, 26); ctx.lineTo(-16, 10); ctx.lineTo(-30, 10); ctx.closePath(); }, CREAM(), 6);
+}
+function glyphSound(ctx) {
+  speaker(ctx);
+  ctx.lineWidth = 11; ctx.strokeStyle = INK();
+  const w = () => { ctx.beginPath(); ctx.arc(6, 0, 16, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(6, 0, 30, -0.9, 0.9); ctx.stroke(); };
+  w(); ctx.lineWidth = 5; ctx.strokeStyle = CREAM(); w();
+}
+function glyphMute(ctx) {
+  speaker(ctx);
+  ctx.lineWidth = 11; ctx.strokeStyle = INK();
+  const x = () => { ctx.beginPath(); ctx.moveTo(14, -12); ctx.lineTo(38, 12); ctx.moveTo(38, -12); ctx.lineTo(14, 12); ctx.stroke(); };
+  x(); ctx.lineWidth = 5; ctx.strokeStyle = CREAM(); x();
+}
+function glyphCrown(ctx, f) {
+  inked(ctx, () => {
+    ctx.beginPath(); ctx.moveTo(-34, 22); ctx.lineTo(-38, -16); ctx.lineTo(-18, 0); ctx.lineTo(0, -28);
+    ctx.lineTo(18, 0); ctx.lineTo(38, -16); ctx.lineTo(34, 22); ctx.closePath();
+  }, CREAM(), 6);
+  ctx.fillStyle = f.d; [-18, 0, 18].forEach((x, i) => { ctx.beginPath(); ctx.arc(x, 10, i === 1 ? 6 : 4.5, 0, 7); ctx.fill(); });
+  // листья-зубцы — страж леса
+  ctx.fillStyle = f.m; ctx.beginPath(); ctx.ellipse(0, -30, 5, 9, 0, 0, 7); ctx.fill();
 }
 
 function sparkle(ctx, x, y, r) {
