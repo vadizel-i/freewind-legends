@@ -154,6 +154,28 @@ export const CONFIG = {
         necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 175, y: 300 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
     },
+    // Naia: мантия до подола нарисована на торсе. Подол — часть hem из той же текстуры (строки ниже crop.top),
+    // торс обрезан чуть ниже среза (crop.bottom — нахлёст прячет шов); подол качается вокруг середины среза.
+    // Ступни (naia_foot ×2) выглядывают из-под подола: ось далеко над ступнёй (pivot.y < 0), шаг короче (walk).
+    // Посох naia_staff2 — в кулаке armFront. Рост торса 656 px; строй и тень — со старого naia_body (292 и 394 px
+    // при росте 502 px), weapon.scale — по naia.png.
+    naia: {
+      torso: { texture: 'naia_torso', foot: { x: 210, y: 660 }, hip: { x: 220, y: 430 }, depth: 10, shadowWidth: 515, spacingWidth: 382,
+        crop: { bottom: 496 } },
+      ref: { texture: 'naia', foot: { x: 0.444, y: 0.992 } },
+      sprite: { footX: 210 / 380, footY: 660 / 598, bodyTexture: 'naia_torso',
+        weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true } },
+      walk: { legDeg: 11, lift: 4, legLenPx: 30, bob: 2, armDeg: 10 },
+      parts: [
+        { role: 'armBack',  texture: 'naia_armb', pivot: { x: 115, y: 60 }, attach: { x: 168, y: 300 }, depth: 1, angle: 10, scale: 0.3 },
+        { role: 'legA',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 268, y: 530 }, depth: 2, angle: 0, scale: 0.25, shade: 0.14 },
+        { role: 'legB',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 152, y: 530 }, depth: 3, angle: 0, scale: 0.25 },
+        { role: 'hem',      texture: 'naia_torso', pivot: { x: 225, y: 480 }, attach: { x: 225, y: 480 }, depth: 9.5, angle: 0, scale: 1,
+          crop: { top: 480 } },
+        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 9, angle: -10, scale: 0.28,
+          hold: { x: 163, y: 420 }, grip: { top: 395, bottom: 500 } },
+      ],
+    },
     // Mira: те же роли и слоты шмоток, что у Aren (SPEC §15), числа — по mira.png. Рост торса 664 px.
     mira: {
       torso: { texture: 'mira_torso', foot: { x: 168, y: 668 }, hip: { x: 168, y: 445 }, depth: 10, shadowWidth: 344, spacingWidth: 319 },
@@ -526,21 +548,24 @@ export const CONFIG = {
     //   постановок. minRate — доля скорости цикла в начале и конце марша.
     //   Органика (доли цикла): skew — перенос ноги быстрее опоры (0 — синус), liftPow — мягкость подъёма ступни,
     //   plantLag — вес (squash) приходит чуть после касания, bobLag/wobbleLag/armLag — подскок, качание корпуса
-    //   и рука отстают от ног. startMs/stopMs — вход в ходьбу и выход в покой.
+    //   и рука отстают от ног. startMs/stopMs — вход в ходьбу и выход в покой. hemDeg/hemBack/hemLag — подол мантии
+    //   (только у рига с частью hem). Поправки персонажа — config.rig.<юнит>.walk / idle (поверх этих чисел).
     //   overlap — доля длительности фазы действия, на которую ключ стартует позже (корпус за ногами, рука и
     //   плащ за корпусом), догоняет к концу фазы.
     rig: {
       overlap: { tx: 0.08, ty: 0.08, tr: 0.12, armBack: 0.22, armFront: 0.22, cape: 0.3 },
       spring: {
         cape:     { stiffness: 300, damping: 0.28, maxDeg: 45 },
+        hem:      { stiffness: 260, damping: 0.35, maxDeg: 8 },
         armBack:  { stiffness: 340, damping: 0.4, maxDeg: 35 },
         armFront: { stiffness: 340, damping: 0.4, maxDeg: 35 },
       },
       drag: { cape: 0.014 }, dragMaxSpeed: 500,
-      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400, armFrontDeg: 1.2 },
+      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400, armFrontDeg: 1.2, hemDeg: 0.6 },
       walk: {
         legDeg: 22, legLenPx: 60, lift: 7, bob: 2.5, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
+        hemDeg: 2.5, hemBack: 0.8, hemLag: 0.2,
         armFrontDeg: 6, skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
       },
     },

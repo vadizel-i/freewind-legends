@@ -134,7 +134,7 @@ export function chestPoint(u) {
 export function setIdle(u, mode, blendMs = 220) {
   if (u.idle.mode === mode) return Promise.resolve();
   if (u.rig) {
-    const W = A().rig.walk;
+    const W = walkCfg(u);
     // Ходьба из полного покоя стартует с нейтральной фазы (ноги вместе, нога A начинает перенос), без рывка;
     // если ходьба ещё не успела затухнуть — фаза продолжается
     if (mode === 'step') {
@@ -210,6 +210,12 @@ function modeOffsets(u, mode) {
 
 // ---------- Поза частей рига ----------
 
+// Ходьба и покой рига: общие числа anim.rig.walk/idle + поправки персонажа (config.rig.<юнит>.walk/idle)
+const walkCfg = (u) => (u.rigCfg?.walk ? { ...A().rig.walk, ...u.rigCfg.walk } : A().rig.walk);
+const idleCfg = (u) => (u.rigCfg?.idle ? { ...A().rig.idle, ...u.rigCfg.idle } : A().rig.idle);
+// Поза действия для рига: своя у персонажа (config.rig.<юнит>.poses[name]) или общая
+export const rigPoseOf = (u, name, common) => u.rigCfg?.poses?.[name] ?? common;
+
 // Скорость часов ходьбы: в марше привязана к скорости фона (в начале и конце медленнее), иначе 1
 export function gaitRate(u) {
   const st = u.scene.stage;
@@ -262,7 +268,7 @@ function plantPulse(ph, W) {
 // Ходьба, общая часть: корпус на ногах не прыгает, только squash в момент постановки (ступня встала —
 // ног не видно под телом) и пыль. Подскоки и качание частей — в rigIdleInto.
 function rigWalkGlobal(u, o) {
-  const W = A().rig.walk;
+  const W = walkCfg(u);
   const ph = walkPhase(u);
   // Постановки ступней — на крайних точках шага, два за цикл; вес приходит чуть позже касания
   const plant = plantPulse(ph, W);
@@ -278,9 +284,8 @@ function rigWalkGlobal(u, o) {
 // Поза частей в покое и при ходьбе → out (плоский объект ключей рига)
 function rigIdleInto(u, mode, out) {
   rigZero(out);
-  const R = A().rig;
   if (mode === 'step') {
-    const W = R.walk, ph = walkPhase(u), TAU = Math.PI * 2;
+    const W = walkCfg(u), ph = walkPhase(u), TAU = Math.PI * 2;
     // Ноги в противофазе, с перекосом фазы: перенос быстрее опоры. Нога в переносе (cos ψ > 0) приподнята,
     // подъём — плавный горб cos^liftPow (без излома на отрыве и постановке)
     const pa = legPhase(ph, W.skew), pb = legPhase(ph + Math.PI, W.skew);
@@ -297,11 +302,14 @@ function rigIdleInto(u, mode, out) {
     out.armBack = W.armDeg * Math.sin(ph - W.armLag * TAU);   // в противофазе ноге B, с запаздыванием
     out.armFront = -W.armFrontDeg * Math.sin(ph - W.armLag * TAU); // рука со щитом — слабее, в противофазе задней
     out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * TAU);
+    // Подол мантии (Naia): качается за шагом, с запаздыванием и пружиной (anim.rig.spring.hem)
+    out.hem = -W.hemBack + W.hemDeg * Math.sin(ph - W.hemLag * TAU);
   } else if (mode === 'breath') {
-    const I = R.idle, t = u.idleClock / u.tempo;
+    const I = idleCfg(u), t = u.idleClock / u.tempo;
     out.armBack = I.armDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase);
     out.cape = I.capeDeg * Math.sin((t / I.capeMs) * Math.PI * 2 + u.phase + 1.3);
     out.armFront = I.armFrontDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase + 2.1);
+    out.hem = I.hemDeg * Math.sin((t / I.capeMs) * Math.PI * 2 + u.phase + 0.6);
   }
 }
 
