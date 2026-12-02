@@ -132,6 +132,8 @@ export const CONFIG = {
     // Aren: части нарисованы в разном масштабе — scale каждой подогнан по aren.png (?lab «Риг», кнопка «референс»).
     // Рост на экране прежний (sprites.aren.height), строй прежний: spacingWidth/shadowWidth и weapon.scale
     // пересчитаны со старого aren_body (835 и 897 px при росте 1736 px) на рост торса 659 px.
+    // Руки без наплечников (*_arm?2): обе под торсом, стык закрывает плащ-пелерина; pivot — верх рукава (центр среза
+    // −10% длины), длинный рукав уходит под торс. scale/angle подогнаны по aren.png: кисти на месте референса.
     // Посох из экипировки — в кулаке armFront (hold — центр туннеля хвата), grip — строки кулака поверх древка.
     // gear — шмотки лидера: точки крепления плаща и ожерелья (у Mira — те же слоты).
     aren: {
@@ -140,11 +142,11 @@ export const CONFIG = {
       // weapon.armFollow — посох повторяет только долю поворота руки (кисть держит его почти прямо в замахе)
       sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10, armFollow: 0.3 } },
       parts: [
-        { role: 'armBack',  texture: 'aren_armb', pivot: { x: 150, y: 80 }, attach: { x: 62, y: 300 },  depth: 11, angle: 14, scale: 0.38 },
+        { role: 'armBack',  texture: 'aren_armb2', pivot: { x: 103, y: 56 }, attach: { x: 66, y: 305 },  depth: 9, angle: 20, scale: 0.3 },
         { role: 'legA',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 198, y: 470 }, depth: 2, angle: 0, scale: 0.43, shade: 0.14 },
         { role: 'legB',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 118, y: 470 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 9, angle: -14, scale: 0.38,
-          hold: { x: 145, y: 397 }, grip: { top: 352, bottom: 463 } },
+        { role: 'armFront', texture: 'aren_armf2', pivot: { x: 110, y: 54 }, attach: { x: 246, y: 305 }, depth: 8, angle: -20, scale: 0.3,
+          hold: { x: 128, y: 444 }, grip: { top: 395 } },
       ],
       gear: {
         costume: {
@@ -157,7 +159,8 @@ export const CONFIG = {
     // Naia: мантия до подола нарисована на торсе. Подол — часть hem из той же текстуры (строки ниже crop.top),
     // торс обрезан чуть ниже среза (crop.bottom — нахлёст прячет шов); подол качается вокруг середины среза.
     // Ступни (naia_foot ×2) выглядывают из-под подола: ось далеко над ступнёй (pivot.y < 0), шаг короче (walk).
-    // Посох naia_staff2 — в кулаке armFront. Рост торса 656 px; строй и тень — со старого naia_body (292 и 394 px
+    // Посох naia_staff2 — в кулаке armFront (за торсом). Ближняя рука — ПОВЕРХ торса (решение автора 02.12):
+    // на naia.png её кисть лежит на волосах и мантии, а они нарисованы на торсе; срез рукава у края пелерины. Рост торса 656 px; строй и тень — со старого naia_body (292 и 394 px
     // при росте 502 px), weapon.scale — по naia.png.
     naia: {
       torso: { texture: 'naia_torso', foot: { x: 210, y: 660 }, hip: { x: 220, y: 430 }, depth: 10, shadowWidth: 515, spacingWidth: 382,
@@ -167,13 +170,13 @@ export const CONFIG = {
         weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true, armFollow: 0.3 } },
       walk: { legDeg: 11, lift: 4, legLenPx: 30, bob: 2, armDeg: 10 },
       parts: [
-        { role: 'armBack',  texture: 'naia_armb', pivot: { x: 115, y: 60 }, attach: { x: 150, y: 305 }, depth: 11, angle: 12, scale: 0.3 },
+        { role: 'armBack',  texture: 'naia_armb2', pivot: { x: 115, y: 53 }, attach: { x: 150, y: 320 }, depth: 11, angle: 12, scale: 0.3 },
         { role: 'legA',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 268, y: 530 }, depth: 2, angle: 0, scale: 0.25, shade: 0.14 },
         { role: 'legB',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 152, y: 530 }, depth: 3, angle: 0, scale: 0.25 },
         { role: 'hem',      texture: 'naia_torso', pivot: { x: 225, y: 480 }, attach: { x: 225, y: 480 }, depth: 9.5, angle: 0, scale: 1,
           crop: { top: 480 } },
-        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 9, angle: -10, scale: 0.28,
-          hold: { x: 163, y: 420 }, grip: { top: 395, bottom: 500 } },
+        { role: 'armFront', texture: 'naia_armf2', pivot: { x: 138, y: 56 }, attach: { x: 318, y: 320 }, depth: 8, angle: -10, scale: 0.28,
+          hold: { x: 146, y: 456 }, grip: { top: 405 } },
       ],
     },
     // Mira: те же роли и слоты шмоток, что у Aren (SPEC §15), числа — по mira.png. Рост торса 664 px.
@@ -182,11 +185,11 @@ export const CONFIG = {
       ref: { texture: 'mira', foot: { x: 0.5, y: 0.992 } },
       sprite: { footX: 168 / 318, footY: 668 / 573, bodyTexture: 'mira_torso' },
       parts: [
-        { role: 'armBack',  texture: 'mira_armb', pivot: { x: 140, y: 75 }, attach: { x: 66, y: 300 },  depth: 11, angle: 14, scale: 0.4 },
+        { role: 'armBack',  texture: 'mira_armb2', pivot: { x: 104, y: 55 }, attach: { x: 70, y: 305 },  depth: 9, angle: 20, scale: 0.31 },
         { role: 'legA',     texture: 'mira_legb', pivot: { x: 115, y: 60 }, attach: { x: 208, y: 475 }, depth: 2, angle: 0, scale: 0.43, shade: 0.12 },
         { role: 'legB',     texture: 'mira_legf', pivot: { x: 115, y: 60 }, attach: { x: 128, y: 475 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 9, angle: -14, scale: 0.37,
-          hold: { x: 150, y: 400 }, grip: { top: 355, bottom: 470 } },
+        { role: 'armFront', texture: 'mira_armf2', pivot: { x: 130, y: 60 }, attach: { x: 258, y: 305 }, depth: 8, angle: -20, scale: 0.28,
+          hold: { x: 137, y: 488 }, grip: { top: 426 } },
       ],
       gear: {
         costume: {
