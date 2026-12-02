@@ -77,7 +77,8 @@ export function ensureTextures(scene) {
   ensureBadges(scene);
   // Мягкое облако тумана
   canvasTex(scene, 'fx_fog', 256, 128, (ctx, w, h) => {
-    const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+    // Контекст сжат по y в h/w, поэтому центр по y — w/2 (в сжатых координатах), иначе облако обрезается сверху
+    const g = ctx.createRadialGradient(w / 2, w / 2, 4, w / 2, w / 2, w / 2);
     g.addColorStop(0, 'rgba(255,248,230,1)');
     g.addColorStop(0.5, 'rgba(255,248,230,0.45)');
     g.addColorStop(1, 'rgba(255,248,230,0)');
@@ -108,6 +109,19 @@ export function ensureTextures(scene) {
     const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);
     g.addColorStop(0, hex(CONFIG.colors.shadow, 0));
     g.addColorStop(1, hex(CONFIG.colors.shadow, 1));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
+  // Затемнение низа сцены и тень под HUD: вертикальные градиенты вместо ступенек fillRect
+  canvasTex(scene, 'fx_darken', 4, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hex(CONFIG.colors.shadow, 0));
+    g.addColorStop(1, hex(CONFIG.colors.shadow, 1));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
+  canvasTex(scene, 'fx_hudshadow', 4, 64, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hex(CONFIG.colors.shadow, 1));
+    g.addColorStop(1, hex(CONFIG.colors.shadow, 0));
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
   // Передний слой: тёмные размытые кусты и трава (размытие — несколько смещённых проходов,

@@ -24,7 +24,8 @@ export class Stage {
 
     this.main = new BgStrip(scene, bgId, D.bg);
     this.next = null;
-    this.darken = scene.add.graphics().setDepth(D.darken);
+    this.darken = scene.add.image(0, 0, 'fx_darken').setOrigin(0, 0).setDepth(D.darken);
+    this.hudShadow = scene.add.image(0, 0, 'fx_hudshadow').setOrigin(0, 0).setDepth(8000);
     this.vignette = scene.add.image(0, 0, 'fx_vignette').setOrigin(0, 0).setDepth(D.vignette);
     this.hudBand = scene.add.graphics().setDepth(8000);
     this.panel = scene.add.graphics().setDepth(8000);
@@ -201,25 +202,17 @@ export class Stage {
     this.next?.layout(s, W, layout);
     this.vignette.setPosition(0, s.top).setDisplaySize(W, s.h).setAlpha(CONFIG.parallax.vignette.alpha);
 
-    // Затемнение низа сцены полосами (одинаково в Canvas и WebGL).
+    // Затемнение низа сцены: одна текстура с градиентом, растянутая по высоте
     const d = CONFIG.layout.sceneDarken;
-    const g = this.darken.clear();
-    const top = s.top + s.h * d.from, bands = 20;
-    for (let i = 0; i < bands; i++) {
-      const y = top + ((s.bottom - top) * i) / bands;
-      g.fillStyle(col.shadow, (d.alpha * (i + 1)) / bands);
-      g.fillRect(0, y, W, (s.bottom - top) / bands + 1);
-    }
+    const top = s.top + s.h * d.from;
+    this.darken.setPosition(0, top).setDisplaySize(W, s.bottom - top).setAlpha(d.alpha);
 
     // Полоса HUD сверху: дерево UI, золотая кромка и мягкая тень в сцену (как у нижней панели).
     const hb = this.hudBand.clear();
     hb.fillStyle(col.hudBand, 1).fillRect(0, 0, W, s.top);
     hb.fillStyle(col.woodDark, 1).fillRect(0, s.top - 12, W, 12);
     hb.fillStyle(col.gold, 0.55).fillRect(0, s.top - 2, W, 2);
-    for (let i = 0; i < 10; i++) {
-      hb.fillStyle(col.shadow, 0.35 * (1 - i / 10));
-      hb.fillRect(0, s.top + i * 3, W, 3);
-    }
+    this.hudShadow.setPosition(0, s.top).setDisplaySize(W, 30).setAlpha(0.35);
 
     // Панель карточек снизу: градиент panelTop → ink (темнее HUD — «инфо сверху, действие снизу»),
     // золотая кромка сверху.

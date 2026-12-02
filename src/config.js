@@ -128,11 +128,11 @@ export const CONFIG = {
   // Слои параллакса и атмосфера (всё кодом).
   parallax: {
     far: 0.3, main: 1.0, front: 1.6,
-    fog: { count: 6, alpha: 0.16, yFrac: [0.25, 0.6], scale: [2.2, 3.6], driftPxS: 6 },
-    rays: { count: 3, alpha: 0.12, pulseMs: 5200, angleDeg: 24, lengthFrac: 0.75 },
+    fog: { count: 6, alpha: 0.07, yFrac: [0.25, 0.6], scale: [2.2, 3.6], driftPxS: 6 },
+    rays: { count: 3, alpha: 0.06, pulseMs: 5200, angleDeg: 24, lengthFrac: 0.75 },
     frontBushes: { heightFrac: 0.15, alpha: 0.9, color: 0x3d3a22, offsetFrac: 0.035 },
     pollen: { count: 20, color: 0xfff1c4, alpha: [0.25, 0.85], radius: [1.6, 3.2], driftPxS: 10, twinkleMs: 2200 },
-    vignette: { alpha: 0.38 },
+    vignette: { alpha: 0.28 },
     leaves: { perSecond: 7, colors: [0x8fae48, 0xb1a944, 0xc9a04e], flightMs: [1300, 1900] },
   },
 
