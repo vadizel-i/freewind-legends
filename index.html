@@ -14,7 +14,8 @@
     }
     #game { width: 100%; height: 100%; touch-action: none; }
     #debug-panel {
-      position: fixed; top: 6px; left: 6px; z-index: 10; max-width: 46vw; max-height: 40vh;
+      /* ниже плашек HUD (они до ~24% ширины игры сверху) */
+      position: fixed; top: calc(env(safe-area-inset-top) + min(25vw, 13vh)); left: 6px; z-index: 10; max-width: 46vw; max-height: 32vh;
       overflow: hidden; pointer-events: none;
       font: 11px/1.35 monospace; color: #f3e6c4; background: rgba(40, 34, 26, 0.72);
       border-radius: 6px; padding: 6px 8px; white-space: pre;
