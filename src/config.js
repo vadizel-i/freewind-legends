@@ -106,9 +106,16 @@ export const CONFIG = {
       sprite: { footX: 116 / 234, footY: 519 / 417, bodyTexture: 'haldor_body2', weapon: { grip: { x: 197, y: 319 }, scale: 1 } },
       parts: [
         { role: 'cape',     texture: 'haldor_cape', pivot: { x: 116, y: 13 }, attach: { x: 71, y: 227 },  depth: 0, angle: 16, scale: 0.95 },
-        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 57, y: 23 },  attach: { x: 59, y: 248 },  depth: 1, angle: 0, scale: 1 },
+        // Задняя рука: ось в центре её наплечника, он целиком прячется под нарисованным наплечником торса;
+        // angle — рука висит вертикально (картинка нарисована с отводом назад)
+        { role: 'armBack',  texture: 'haldor_arm',  pivot: { x: 72, y: 52 },  attach: { x: 48, y: 266 },  depth: 1, angle: -11, scale: 1 },
         { role: 'legA',     texture: 'haldor_lega', pivot: { x: 44, y: 17 },  attach: { x: 90, y: 380 },  depth: 2, angle: 0, scale: 1 },
         { role: 'legB',     texture: 'haldor_legb', pivot: { x: 48, y: 17 },  attach: { x: 141, y: 380 }, depth: 3, angle: 0, scale: 1 },
+        // Передняя рука со щитом: hold — центр рукояти в кулаке (щит встаёт хватом сюда); на пике удара
+        // щитом подменяется на прямую (alt.straight, anim.shieldBash.straightArm)
+        { role: 'armFront', texture: 'haldor_armf', pivot: { x: 150, y: 115 }, attach: { x: 160, y: 250 }, depth: 12, angle: 15, scale: 0.33,
+          hold: { x: 415, y: 338 },
+          alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 20 } } },
       ],
     },
   },
@@ -472,11 +479,11 @@ export const CONFIG = {
         armFront: { stiffness: 340, damping: 0.4, maxDeg: 35 },
       },
       drag: { cape: 0.014 }, dragMaxSpeed: 500,
-      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400 },
+      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400, armFrontDeg: 1.2 },
       walk: {
         legDeg: 22, legLenPx: 60, lift: 7, bob: 2.5, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
-        skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
+        armFrontDeg: 6, skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
       },
     },
     melee: {
@@ -503,13 +510,13 @@ export const CONFIG = {
     // (их пружины дают запаздывание и перелёт на возврате).
     hit: {
       hitStopMs: 50, whiteMs: 70, whiteAlpha: 0.55, knockback: 14, critMul: 1.5, squash: 0.1, outMs: 90, backMs: 240,
-      rig: { tr: -8, tx: -2, armBack: 20, cape: 24 },
+      rig: { tr: -8, tx: -2, armBack: 20, armFront: -12, cape: 24 },
     },
     // rig — падение назад у героя из частей: pose — поза частей (корпус откидывается вокруг бедра, ноги
     // подгибаются, рука и плащ обвисают), sy/sx/leanDeg — общее сжатие и наклон вместо цельного.
     knockout: {
       ms: 520, sy: 0.84, sx: 1.06, leanDeg: -9, tint: 0x9a9285, alpha: 0.6, shadow: 0.5,
-      rig: { sy: 0.95, sx: 1, leanDeg: -4, pose: { tr: -34, tx: -10, ty: 12, legA: 14, legB: -10, armBack: 38, cape: 34 } },
+      rig: { sy: 0.95, sx: 1, leanDeg: -4, pose: { tr: -34, tx: -10, ty: 12, legA: 14, legB: -10, armBack: 38, armFront: -20, cape: 34 } },
     },
     slimeJump: {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
@@ -577,21 +584,23 @@ export const CONFIG = {
       thrustMs: 70, thrustX: 15, thrustDeg: 10, thrustScale: 1.1,
       flashMs: 90, flashAlpha: 0.85, ringSize: 130, ringMs: 320, stars: 4, dust: 5,
       knockMul: 1.7, squashMul: 1.6, overshoot: 7, returnMs: 320, settleMs: 170,
+      // Рука-держатель (armFront с alt.straight): на пике выпада подменяется на прямую, на возврате — обратно
+      straightArm: 'straight',
       // Части рига по фазам: pull — присед, dash — выпад (нога B вперёд, A назад), thrust — щит вперёд,
       // back — перелёт на возврате. tr — корпус вперёд (°), armBack — рука (вперёд +), cape — плащ (назад −;
       // к рывку добавляется отлёт от скорости, anim.rig.drag).
       rig: {
-        pull:   { tr: -5, legA: -10, legB: 12, armBack: -10, cape: 8 },
-        dash:   { tr: 7, legA: -28, legB: 30, armBack: -26, cape: -30 },
-        thrust: { tr: 12, legA: -30, legB: 32, armBack: 8, cape: -40 },
-        back:   { tr: -3, legA: -6, legB: 6, armBack: 4, cape: 14 },
+        pull:   { tr: -5, legA: -10, legB: 12, armBack: -10, armFront: -22, cape: 8 },
+        dash:   { tr: 7, legA: -28, legB: 30, armBack: -26, armFront: -8, cape: -30 },
+        thrust: { tr: 12, legA: -30, legB: 32, armBack: 8, armFront: 4, cape: -40 },
+        back:   { tr: -3, legA: -6, legB: 6, armBack: 4, armFront: -6, cape: 14 },
       },
     },
     // Победа: оружие вверх (weaponLift px, наклон weaponDeg), корпус распрямляется, свободная рука вскидывается,
     // hops мягких подскоков высотой hop. rig — поза частей (свободная рука вверх-назад: вперёд она прячется за торсом).
     victory: {
       raiseMs: 360, weaponLift: 64, weaponX: 4, weaponDeg: 10, weaponScale: 1.12, hop: 7, hops: 2,
-      rig: { tr: -4, armBack: -140, cape: 10 },
+      rig: { tr: -4, armBack: -140, armFront: 95, cape: 10 },
     },
     // Лечение (Aren): посох вертикально, навершие светится, светлячки к цели, кольцо на земле, искорки и листья.
     heal: {

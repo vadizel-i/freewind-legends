@@ -6,6 +6,8 @@ import { CONFIG } from '../config.js';
 // градусы; «вперёд» = в сторону взгляда арта), приходит из anim.js (idle/ходьба + act + react).
 //   tx, ty, tr — сдвиг и наклон торса вперёд (вокруг бедра torso.hip), его точки крепления едут вместе с ним;
 //   <role>     — качание части вперёд (+) вокруг её pivot;  <role>Y — подъём/опускание части в px.
+// Часть с hold (px текстуры части, кулак) держит оружие юнита: Unit.syncWeapon ставит его хват в holdPoint().
+// alt — запасные картинки части ({ имя: { texture, pivot, hold, angle } }), swap(role, имя) подменяет (рука на выпаде).
 // Части с пружиной (config.anim.rig.spring[role]) догоняют цель с запаздыванием и затуханием; подшаги не длиннее
 // anim.springMaxStep, поэтому на телефоне при 20 fps ничего не болтается.
 
@@ -35,8 +37,9 @@ export class Rig {
       const haze = scene.add.image(0, 0, p.texture).setTintFill(CONFIG.colors.haze);
       const white = scene.add.image(0, 0, p.texture).setTintFill(0xffffff).setAlpha(0);
       // Точка вращения (pivot — px части; при отражении по X зеркалим и её)
-      const part = { cfg: p, main, haze, white, imgs: [main, haze, white], spring: null };
+      const part = { cfg: p, main, haze, white, imgs: [main, haze, white], spring: null, alt: null };
       this.setPivot(part);
+      if (p.hold) this.holder = part;
       this.parts.push(part);
       entries.push({ role: p.role, depth: p.depth ?? 0, imgs: part.imgs });
     }
@@ -47,11 +50,37 @@ export class Rig {
 
   // Точка вращения (pivot — px части; при отражении по X зеркалим и её). Вызывается и из ?lab после правки pivot.
   setPivot(part) {
-    const p = part.cfg, w = part.main.width, h = part.main.height;
-    const ox = (p.mirror ? w - p.pivot.x : p.pivot.x) / w, oy = p.pivot.y / h;
+    const p = part.cfg, a = part.alt, w = part.main.width, h = part.main.height;
+    const pv = a?.pivot ?? p.pivot;
+    const ox = (p.mirror ? w - pv.x : pv.x) / w, oy = pv.y / h;
     for (const im of part.imgs) im.setOrigin(ox, oy).setFlipX(!!p.mirror);
   }
   refreshPivots() { this.parts.forEach((p) => this.setPivot(p)); }
+
+  // Подменить картинку части на запасную из cfg.alt (name = null — вернуть основную)
+  swap(role, name) {
+    const part = this.parts.find((p) => p.cfg.role === role);
+    if (!part) return;
+    const alt = name ? part.cfg.alt?.[name] : null;
+    if (alt === part.alt) return;
+    part.alt = alt;
+    const key = alt?.texture ?? part.cfg.texture;
+    for (const im of part.imgs) im.setTexture(key);
+    this.setPivot(part);
+  }
+
+  // Точка кулака части-держателя в координатах контейнера и её поворот относительно покоя (радианы, · facing)
+  holdPoint(out = {}) {
+    const part = this.holder, c = part.cfg, a = part.alt, im = part.main;
+    const hold = a?.hold ?? c.hold, pv = a?.pivot ?? c.pivot;
+    const sc = im.scaleX, m = c.mirror ? -1 : 1;
+    const lx = (hold.x - pv.x) * m * sc, ly = (hold.y - pv.y) * sc;
+    const cs = Math.cos(im.rotation), sn = Math.sin(im.rotation);
+    out.x = im.x + lx * cs - ly * sn;
+    out.y = im.y + lx * sn + ly * cs;
+    out.r = im.rotation - ((a?.angle ?? c.angle ?? 0) * DEG) * this.facing;
+    return out;
+  }
 
   // Точка опоры в px текстуры торса: из sprites.*.footX/footY (их же двигают ползунки ?lab)
   get foot() {
@@ -86,6 +115,7 @@ export class Rig {
   apply(P, g, dt, bodyScale, facing, vf) {
     const u = this.unit, F = this.foot;
     const k = 1 / bodyScale;
+    this.facing = facing;
     this.c.setPosition(0, g.oy).setScale(bodyScale * g.sx, bodyScale * g.sy).setRotation(g.rot);
     // Поза торса
     const tr = P.tr * DEG * facing;
@@ -104,7 +134,7 @@ export class Rig {
       const sign = c.sign ?? -1;
       const inherit = c.inherit ?? !LEG_ROLES.has(role);
       const pos = this.torsoPoint(c.attach.x, c.attach.y, this.scratch2 ??= {});
-      let ang = (c.angle ?? 0) * DEG + sign * (P[role] ?? 0) * DEG + (inherit ? P.tr * DEG : 0);
+      let ang = (part.alt?.angle ?? c.angle ?? 0) * DEG + sign * (P[role] ?? 0) * DEG + (inherit ? P.tr * DEG : 0);
       const sp = R.spring[role];
       if (sp) {
         // Сопротивление при движении вперёд (плащ отлетает назад): цель сдвигается против скорости

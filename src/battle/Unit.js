@@ -267,7 +267,11 @@ export class Unit {
     // Хват в локальных координатах тела (до поворота)
     // У рига хват едет вместе с торсом (наклон, подскок), а щит дополнительно поворачивается вместе с ним
     let lx, ly, lean = 0;
-    if (this.rig) {
+    if (this.rig?.holder) {
+      // Оружие в кулаке части-держателя (armFront): хват едет и поворачивается вместе с рукой
+      const q = this.rig.holdPoint(this.holdQ ??= {});
+      lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = q.r;
+    } else if (this.rig) {
       const q = this.rig.torsoPoint(w.grip.x, w.grip.y);
       lx = q.x * this.bodyScale * sx; ly = q.y * this.bodyScale * sy; lean = this.rig.t.r;
     } else {
@@ -300,9 +304,11 @@ export class Unit {
     // rigid: кулак нарисован в теле, а оружие отдельно — ось оружия всегда точно в руке,
     // оружие может только поворачиваться (запаздывание по углу остаётся)
     if (w.rigid) { st.x = tx; st.y = ty; st.vx = 0; st.vy = 0; }
+    // В кулаке части рига оружие не отрывается от руки: сдвиги действий (wpn.x/y) двигает сама рука
+    const free = !w.rigid && !this.rig?.holder;
     const rs = this.rowScale;
-    const px = st.x + (w.rigid ? 0 : (this.wpn.x * sp.facing) / rs);
-    const py = st.y + (w.rigid ? 0 : this.wpn.y / rs);
+    const px = st.x + (free ? (this.wpn.x * sp.facing) / rs : 0);
+    const py = st.y + (free ? this.wpn.y / rs : 0);
     const scl = w.scale * this.bodyScale * this.wpn.s;
     for (const im of this.weaponLayers) {
       im.setOrigin(w.pivot.x, w.pivot.y).setPosition(px, py).setScale(scl).setRotation(st.r);
@@ -377,6 +383,11 @@ export class Unit {
   }
   get gripWorld() {
     const w = this.wcfg;
+    if (this.weapon && this.rig?.holder) {
+      const q = this.rig.holdPoint();
+      const p = this.rig.c.getWorldTransformMatrix().transformPoint(q.x, q.y);
+      return { x: p.x, y: p.y };
+    }
     return this.weapon ? this.worldOf(this.body, w.grip.x, w.grip.y) : null;
   }
 

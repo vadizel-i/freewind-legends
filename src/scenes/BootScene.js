@@ -22,7 +22,7 @@ export class BootScene extends Phaser.Scene {
     const queued = new Set(base);
     for (const rig of Object.values(CONFIG.rig)) {
       if (!rig) continue;
-      for (const key of [rig.torso.texture, ...rig.parts.map((p) => p.texture)]) {
+      for (const key of [rig.torso.texture, ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)])]) {
         if (queued.has(key)) continue;
         queued.add(key);
         this.load.image(key, `assets/${key}.png`);

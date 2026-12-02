@@ -295,11 +295,13 @@ function rigIdleInto(u, mode, out) {
     out.ty = W.legLenPx * (1 - Math.cos(W.legDeg * Math.abs(s) * DEG)) - W.bob * (1 - Math.abs(sb));
     out.tr = W.leanDeg + W.wobbleDeg * Math.sin(ph - W.wobbleLag * TAU);
     out.armBack = W.armDeg * Math.sin(ph - W.armLag * TAU);   // в противофазе ноге B, с запаздыванием
+    out.armFront = -W.armFrontDeg * Math.sin(ph - W.armLag * TAU); // рука со щитом — слабее, в противофазе задней
     out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * TAU);
   } else if (mode === 'breath') {
     const I = R.idle, t = u.idleClock / u.tempo;
     out.armBack = I.armDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase);
     out.cape = I.capeDeg * Math.sin((t / I.capeMs) * Math.PI * 2 + u.phase + 1.3);
+    out.armFront = I.armFrontDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase + 2.1);
   }
 }
 
@@ -973,7 +975,9 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
     rg(R?.dash, c.dashMs, 'Sine.In'),
   ]);
   if (token !== u.actToken) { resetWeapon(u); return impact(); }
-  // 3. Щит выбрасывается вперёд
+  // 3. Щит выбрасывается вперёд (рука-держатель распрямляется: подмена картинки)
+  const straight = (on) => u.rig?.holder && u.rig.swap(u.rig.holder.cfg.role, on ? c.straightArm : null);
+  straight(true);
   await Promise.all([
     tw(u, { targets: w, x: c.thrustX * power, rot: c.thrustDeg * DEG, s: c.thrustScale, duration: c.thrustMs, ease: 'Quad.Out' }),
     rg(R?.thrust, c.thrustMs, 'Quad.Out'),
@@ -990,8 +994,9 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   u.heavyHit = { knockMul: c.knockMul * power, squashMul: c.squashMul };
   impact();
   u.heavyHit = null;
-  if (token !== u.actToken) { resetWeapon(u); return; }
+  if (token !== u.actToken) { straight(false); resetWeapon(u); return; }
   // 5. Возврат с перелётом
+  straight(false);
   await Promise.all([
     tw(u, { targets: w, x: -c.overshoot * 0.5, rot: -3 * DEG, s: 1, duration: c.returnMs, ease: 'Back.Out' }),
     tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
