@@ -201,9 +201,14 @@ export class Unit {
     const h = Math.min(0.05, (dt * this.scene.tweens.timeScale) / 1000);
     if (this.freezeMs <= 0 && h > 0) {
       const k = f.stiffness, d = 2 * f.damping * Math.sqrt(k);
-      st.vx += (k * (tx - st.x) - d * st.vx) * h; st.x += st.vx * h;
-      st.vy += (k * (ty - st.y) - d * st.vy) * h; st.y += st.vy * h;
-      st.vr += (k * (trot - st.r) - d * st.vr) * h; st.r += st.vr * h;
+      // Подшаги: при длинном кадре (телефон, просадка fps) один шаг жёсткой пружины неустойчив
+      // и оружие «разносит». Делим кадр на шаги не длиннее anim.springMaxStep.
+      const n = Math.ceil(h / CONFIG.anim.springMaxStep), hs = h / n;
+      for (let i = 0; i < n; i++) {
+        st.vx += (k * (tx - st.x) - d * st.vx) * hs; st.x += st.vx * hs;
+        st.vy += (k * (ty - st.y) - d * st.vy) * hs; st.y += st.vy * hs;
+        st.vr += (k * (trot - st.r) - d * st.vr) * hs; st.r += st.vr * hs;
+      }
       // Сдвиг отстаёт не больше maxLagPx, чтобы оружие не уходило из руки
       const m = f.maxLagPx / Math.max(0.01, this.bodyScale);
       st.x = Phaser.Math.Clamp(st.x, tx - m, tx + m);

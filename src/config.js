@@ -313,6 +313,9 @@ export const CONFIG = {
   // jitter — разброс периода у каждого персонажа (±), чтобы ничего не было синхронно.
   anim: {
     defaults: { hero: 'breath', slime: 'jelly' },
+    // Пружина оружия (sprites.*.weapon.follow) считается подшагами не длиннее этого (с):
+    // иначе на телефоне при длинном кадре она раскачивается. 1/120 устойчиво до stiffness ~2000.
+    springMaxStep: 1 / 120,
     idle: {
       breath: { periodMs: 1800, sy: 0.026, sx: -0.01, leanDeg: 1.2, jitter: 0.15 },
       jelly:  { periodMs: 950, amp: 0.045, jitter: 0.15 },
