@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { css } from '../battle/textures.js';
+import { preloadMusic } from '../audio/music.js';
 
 // Загрузка картинок и подготовка круглых портретов для карточек.
 export class BootScene extends Phaser.Scene {
@@ -20,6 +21,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('aren_body', 'assets/aren_body.webp');
     this.load.image('aren_hand', 'assets/aren_hand.webp');
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
+    preloadMusic(this);
   }
 
   create() {

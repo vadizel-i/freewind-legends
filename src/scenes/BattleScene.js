@@ -8,6 +8,7 @@ import { Stage } from '../battle/Stage.js';
 import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
+import { playMusic } from '../audio/music.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -15,6 +16,7 @@ export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
 
   create() {
+    playMusic(this, 'battle');
     this.state = 'fight';
     this.score = 0;
     this.streak = 0;
@@ -276,6 +278,7 @@ export class BattleScene extends Phaser.Scene {
     this.bossActive = true;
     this.spawning = true;
     this.sparks.paused = true;
+    playMusic(this, 'boss');
     await this.stage.changeBackground(seg.bg);
     await new Promise((r) => this.time.delayedCall(CONFIG.run.bossPauseMs, r));
     if (this.state !== 'fight') return;
@@ -593,6 +596,7 @@ export class BattleScene extends Phaser.Scene {
     this.state = 'end';
     this.endedAt = this.time.now;
     this.sparks.clear();
+    playMusic(this, 'camp');
     track('run_end', {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,
       seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1),

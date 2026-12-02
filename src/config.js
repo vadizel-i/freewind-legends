@@ -94,6 +94,19 @@ export const CONFIG = {
     fogBand: { alpha: 0.75, widthFrac: 0.55 },  // полоса тумана при смене фона
   },
 
+  // Музыка (src/audio/music.js): треки зациклены, смена — кроссфейд fadeMs. files — ogg первым
+  // (бесшовный цикл), mp3 — для браузеров без ogg (старый iOS Safari). volume трека — множитель к общему.
+  // [ПРЕДЛОЖЕНИЕ] camp играет и на экране победы/поражения, пока нет сцены лагеря.
+  music: {
+    volume: 0.5,
+    fadeMs: 1200,
+    tracks: {
+      camp:   { key: 'music_camp',   files: ['assets/music/music_camp.ogg', 'assets/music/music_camp.mp3'] },
+      battle: { key: 'music_battle', files: ['assets/music/music_battle.ogg', 'assets/music/music_battle.mp3'] },
+      boss:   { key: 'music_boss',   files: ['assets/music/music_boss.ogg', 'assets/music/music_boss.mp3'] },
+    },
+  },
+
   // Ход похода: какой фон на каких волнах, марш между волнами, босс.
   // Сегмент босса играется, только если в config.enemies есть запись enemy (сейчас нет арта).
   run: {
