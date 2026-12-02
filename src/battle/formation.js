@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 
-// Расстановка: у каждого персонажа своя глубина t на полосе тропы (0 — дальний край, 1 — ближний).
+// Расстановка: у каждого персонажа своя глубина t на полосе пола (0 — дальний край, 1 — ближний).
 // Масштаб и дымка плавно зависят от t. Все числа — config.formation.
 
 const L = (a, b, t) => a + (b - a) * t;
@@ -61,7 +61,7 @@ export function halfWidth(scene, layout, def, t) {
   return (box.w * bodyScaleFor(scene, layout, def) * depthOf({ top: 0, bottom: 1 }, t).scale) / 2;
 }
 
-// Отряд «лесенкой»: первый (воин) на frontX, каждый следующий — левее на
+// Отряд: первый (воин) на frontX, каждый следующий — левее на
 // (полуширина предыдущего + полуширина следующего) × overlap; средний выдвинут на arc; плюс jitter.
 export function squadPlaces(scene, layout, ground) {
   const F = CONFIG.formation;
