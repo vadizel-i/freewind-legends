@@ -63,9 +63,60 @@ export class LabScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '30px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
     }).setOrigin(0.5).setDepth(9500);
 
+    // Режим «Расстановка»: перетаскивание героев и врага
+    this.arrange = false;
+    this.dragging = null;
+    this.input.on('pointerdown', (p) => this.dragStart(p));
+    this.input.on('pointermove', (p) => this.dragMove(p));
+    this.input.on('pointerup', () => this.dragEnd());
+
     this.panel = new LabPanel(this);
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => { this.scale.off('resize', this.onResize, this); this.panel.destroy(); });
+  }
+
+  // --- Расстановка ---
+  dragStart(p) {
+    if (!this.arrange) return;
+    // Из тех, в чью рамку попали, — тот, чей центр ближе к пальцу (рамки соседей перекрываются)
+    let best = null;
+    for (const [id, u] of Object.entries(this.units)) {
+      const b = u.body.getBounds();
+      if (!u.root.active || !b.contains(p.worldX, p.worldY)) continue;
+      const d = Phaser.Math.Distance.Between(p.worldX, p.worldY, b.centerX, b.centerY);
+      if (!best || d < best.d) best = { id, u, d };
+    }
+    if (!best) return;
+    this.dragging = { id: best.id, dx: best.u.x - p.worldX, dy: best.u.y - p.worldY };
+    this.selected = best.id;
+  }
+
+  dragMove(p) {
+    if (!this.dragging || !p.isDown) return;
+    const { id, dx, dy } = this.dragging;
+    const x = p.worldX + dx, y = p.worldY + dy;
+    const F = CONFIG.formation, g = this.stage.ground, W = this.layout.W;
+    const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+    if (CONFIG.heroes[id]) {
+      const h = F.heroes[id];
+      h.depth = r2(Phaser.Math.Clamp((y - g.top) / (g.bottom - g.top), 0, 1));
+      if (id === CONFIG.party[0]) F.frontX = r3(Phaser.Math.Clamp(x / W, 0.1, 0.9));
+      else {
+        const base = formation.squadPlaces(this, this.layout, g)[id].x - (h.jitter ?? 0);
+        h.jitter = Math.round(Phaser.Math.Clamp(x - base, -60, 60));
+      }
+    } else {
+      F.enemyFrontX = r3(Phaser.Math.Clamp(x / W, 0.3, 0.95));
+      const u = this.units[id];
+      if (u) u.x = this.placeFor(id).x;
+    }
+    this.panel.changed.add('formation');
+  }
+
+  dragEnd() {
+    if (!this.dragging) return;
+    this.dragging = null;
+    this.panel.render();
   }
 
   get unitIds() { return Object.keys(this.units); }

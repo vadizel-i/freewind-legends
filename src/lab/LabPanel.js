@@ -109,10 +109,22 @@ export class LabPanel {
         this.slider('footY', sp, 'footY', 0.8, 1.0, 0.001, `sprites.${tex}`),
         this.slider('scale', sp, 'scale', 0.1, 0.6, 0.005, `sprites.${tex}`),
         this.slider('facing', sp, 'facing', -1, 1, 2, `sprites.${tex}`)),
-      ...this.group(`Место: ${sel}`,
-        ...(isHero
-          ? [this.slider('depth', place, 'depth', 0, 1, 0.01, placeBranch), this.slider('jitter', place, 'jitter', -20, 20, 1, placeBranch)]
-          : [this.slider('enemyFrontX', place, 'enemyFrontX', 0, 1, 0.005, placeBranch)])),
+      ...this.group('Расстановка',
+        this.buttons([opt('Перетаскивание', 'drag')], () => lab.arrange, () => { lab.arrange = !lab.arrange; this.render(); }),
+        this.h('div', { className: 'note', textContent: lab.arrange
+          ? 'Тяни героя: вверх-вниз — глубина, вбок — frontX (передний) или jitter. Слайм вбок — enemyFrontX.'
+          : 'Включи «Перетаскивание», чтобы двигать персонажей пальцем или мышью.' }),
+        this.slider('overlap', CONFIG.formation, 'overlap', 0.3, 1.3, 0.01, 'formation'),
+        this.slider('arc', CONFIG.formation, 'arc', -40, 40, 1, 'formation'),
+        this.slider('frontX', CONFIG.formation, 'frontX', 0.2, 0.7, 0.005, 'formation'),
+        this.slider('enemyFrontX', CONFIG.formation, 'enemyFrontX', 0.4, 0.9, 0.005, 'formation'),
+        this.slider('heroHeight', CONFIG.formation, 'heroHeight', 0.1, 0.4, 0.005, 'formation'),
+        ...(isHero ? [
+          this.slider(`${sel}.depth`, place, 'depth', 0, 1, 0.01, placeBranch),
+          this.slider(`${sel}.jitter`, place, 'jitter', -60, 60, 1, placeBranch),
+          this.slider(`${sel}.height`, sp, 'height', 0.6, 1.3, 0.01, `sprites.${tex}`),
+        ] : []),
+        this.buttons([opt('Copy formation', 'copyF')], () => false, () => this.copyFormation())),
       ...this.group('Глубина',
         ...['min', 'max', 'farScale', 'nearScale', 'farHaze', 'nearHaze'].map((k) =>
           this.slider(k, CONFIG.formation.depth, k, 0, k.endsWith('Scale') ? 1.5 : 1, 0.01, 'formation.depth'))),
@@ -124,6 +136,19 @@ export class LabPanel {
         this.buttons([opt('Copy config', 'copy')], () => false, () => this.copy()),
         this.out = this.h('textarea', { readOnly: true, placeholder: 'Изменённые ветки появятся здесь' })),
     );
+  }
+
+  // JSON ветки config.formation (+ рост героев из sprites) в буфер и в поле.
+  async copyFormation() {
+    const heights = {};
+    for (const id of CONFIG.party) {
+      const tex = CONFIG.heroes[id].texture;
+      heights[tex] = { height: CONFIG.sprites[tex].height };
+    }
+    const text = JSON.stringify({ formation: CONFIG.formation, sprites: heights }, null, 2);
+    this.out.value = text;
+    try { await navigator.clipboard.writeText(text); this.flashNote('Formation скопирован'); }
+    catch { this.out.select(); this.flashNote('Буфер недоступен — скопируй из поля'); }
   }
 
   // Ползунки для всех чисел ветки config (один уровень вложенности), цвета пропускаются.
