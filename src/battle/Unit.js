@@ -3,6 +3,7 @@ import * as anim from './anim.js';
 import * as fx from './fx.js';
 import { opaqueBox } from './formation.js';
 import { Rig, rigZero } from './rig.js';
+import { Jelly, jellyEnabled } from './jelly.js';
 
 // Персонаж = Container (тень, тело, дымка дальнего ряда, белый тон, слой fx).
 // Контейнер стоит в точке опоры (ноги), масштаб = ряд, зеркало по facing.
@@ -95,7 +96,9 @@ export class Unit {
     const hb = this.handBack ? [this.handBack] : [];
     const hf = this.handFront ? [this.handFront] : [];
     this.rig = this.rigCfg ? new Rig(scene, this, this.rigCfg) : null;
-    const bodyLayers = this.rig ? [this.rig.c] : [this.body, this.haze, this.white];
+    // Слайм: сетка поверх картинки (jelly.js); картинки тела остаются невидимыми для рамок и твинов
+    this.jelly = !this.rig && jellyEnabled(scene, this) ? new Jelly(scene, this) : null;
+    const bodyLayers = this.rig ? [this.rig.c] : [this.body, this.haze, this.white, ...(this.jelly?.meshes ?? [])];
     this.root.add([this.shadow, ...(back ? wl : []), ...bodyLayers, ...hb, ...(back ? [] : wl), ...hf, this.fx]);
     this.wPhase = Math.random() * Math.PI * 2;
     this.hpBar = scene.add.graphics();
@@ -245,6 +248,7 @@ export class Unit {
         im.setScale(this.bodyScale * sx, this.bodyScale * sy);
         im.rotation = rot * this.sp.facing;
       }
+      if (this.jelly) this.jelly.sync(dt);
     }
     if (this.weapon) this.syncWeapon(dt, oy / rs, sx, sy, rot);
     if (this.core) this.syncCore();

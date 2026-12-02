@@ -56,6 +56,7 @@ export function resetAct(u, ms = 160) {
   return Promise.all([
     tw(u, { targets: u.act, x: 0, oy: 0, sx: 1, sy: 1, rot: 0, duration: ms, ease: 'Quad.Out' }),
     u.rig ? rigTo(u, RIG_REST, ms, 'Quad.Out') : null,
+    u.jelly ? tw(u, { targets: u.jelly.s, spread: 0, duration: ms, ease: 'Quad.Out' }) : null,
   ]);
 }
 
@@ -149,6 +150,7 @@ function modeOffsets(u, mode) {
       break;
     }
     case 'jelly':
+      if (u.jelly) break;   // колыхание делает сетка (jelly.js)
       o.sx = 1 + c.amp * s;
       o.sy = 1 - c.amp * s;
       break;
@@ -461,6 +463,14 @@ export async function hit(u, { from = null, crit = false } = {}) {
   if (token !== u.hitToken) return;
   // Корпус отклоняется назад, рука и плащ запаздывают (их пружины в rig.js), потом возврат с перелётом
   const rg = u.rig ? c.rig : null;
+  // Слайм-сетка: вмятина со стороны удара, возврат с перелётом
+  const J = u.jelly ? A().jelly.dent : null;
+  if (J) {
+    u.jelly.side(dir);
+    u.scene.tweens.killTweensOf(u.jelly.s);
+    tw(u, { targets: u.jelly.s, dent: Math.min(1.6, k), duration: J.inMs, ease: 'Quad.Out' })
+      .then(() => token === u.hitToken && tw(u, { targets: u.jelly.s, dent: 0, duration: J.outMs, ease: 'Back.Out' }));
+  }
   await Promise.all([
     tw(u, { targets: r, x: dir * c.knockback * k, sx: 1 + c.squash * q * (crit ? c.critMul : 1), sy: 1 - c.squash * q * (crit ? c.critMul : 1), duration: c.outMs, ease: 'Quad.Out' }),
     rg ? rigTo(u, scalePose(rg, k), c.outMs, 'Quad.Out', u.rigReact) : null,
@@ -518,8 +528,15 @@ export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurat
   const tc = durationMs * c.crouchFrac;
   const ta = durationMs * c.airFrac;
   const tw0 = Math.max(80, durationMs - tc - ta - c.landMs);
-  await tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.8, duration: tc, ease: 'Quad.Out' });
+  // Сетка (jelly.js): низ растекается в приседе, на взлёте собирается; верх и хвост запаздывают сами (пружина lag)
+  const J = u.jelly?.s;
+  const spread = (v, ms, ease) => (J ? tw(u, { targets: J, spread: v, duration: ms, ease }) : null);
+  await Promise.all([
+    tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.8, duration: tc, ease: 'Quad.Out' }),
+    spread(c.crouchSpread, tc, 'Sine.Out'),
+  ]);
   if (token !== u.actToken) return;
+  spread(-c.crouchSpread * 0.3, ta * 0.3, 'Quad.Out')?.then(() => spread(0, ta * 0.4, 'Sine.InOut'));
   // Полёт: x движется плавно, высота — вверх Quad.Out, вниз Quad.In, форма — вытянута на взлёте
   const fly = tw(u, { targets: u, x: u.x + dx, duration: ta, ease: 'Sine.InOut' });
   await tw(u, { targets: a, oy: -c.height, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.7, duration: ta / 2, ease: 'Quad.Out' });
@@ -527,7 +544,10 @@ export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurat
   await tw(u, { targets: a, oy: 0, sy: 1 + c.stretch * 0.4, sx: 1 - c.stretch * 0.3, duration: ta / 2, ease: 'Quad.In' });
   await fly;
   if (token !== u.actToken) return;
-  await tw(u, { targets: a, sy: 1 - c.land, sx: 1 + c.land * 0.8, duration: c.landMs, ease: 'Quad.Out' });
+  await Promise.all([
+    tw(u, { targets: a, sy: 1 - c.land, sx: 1 + c.land * 0.8, duration: c.landMs, ease: 'Quad.Out' }),
+    spread(c.landSpread, c.landMs, 'Quad.Out'),
+  ]);
   if (token !== u.actToken) return;
   dust(u, 3);
   // Затухающее колебание 2–3 цикла
@@ -538,9 +558,11 @@ export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurat
       const e = Math.exp(-c.wobbleDecay * st.t) * Math.cos(Math.PI * 2 * c.wobbleCycles * st.t);
       a.sy = 1 - c.land * e;
       a.sx = 1 + c.land * 0.8 * e;
+      if (J) J.spread = c.landSpread * e;
     },
   });
   a.sx = 1; a.sy = 1;
+  if (J) J.spread = 0;
 }
 
 // ---------- Общий набор врагов: выпад ----------

@@ -506,7 +506,27 @@ export const CONFIG = {
     },
     slimeJump: {
       hopDist: 70, crouchFrac: 0.16, airFrac: 0.5, crouch: 0.18, stretch: 0.2, height: 46,
-      land: 0.22, landMs: 60, wobbleCycles: 2.5, wobbleDecay: 4, labDurationMs: 1100,
+      land: 0.22, landMs: 60, wobbleCycles: 2, wobbleDecay: 3.2, labDurationMs: 1100,
+      // Только для сетки (anim.jelly): насколько растекается низ в приседе и при приземлении
+      crouchSpread: 0.16, landSpread: 0.2,
+    },
+    // [ПРЕДЛОЖЕНИЕ] Слайм — деформация сетки (src/battle/jelly.js, docs/TASK_rig.md §3).
+    //   mesh: false — откат на цельный спрайт и твины (если на телефоне просядет FPS).
+    //   grid — клеток по ширине/высоте. idle — волна по высоте: amp (доля размера), waveLag — на сколько радиан верх
+    //   отстаёт от низа, heightMul — доля сжатия по высоте, swayPx — качание верха вбок, хвост: tailPx, tailRate
+    //   (× частота волны), tailLag (рад). tail — кончик завитка в долях текстуры и радиус его зоны.
+    //   lag — пружина «верх догоняет основание» (inertia — доля скорости основания, которую верх «не успел»,
+    //   pow — как быстро вес растёт к верху, tailMul — хвост запаздывает сильнее, maxPx — предел, px мира).
+    //   dent — вмятина: px глубина, bulgePx выпуклость с другой стороны, y/edge/radius — где (доли текстуры),
+    //   inMs/outMs — вдавливание и возврат. spreadFlatten — растекание заодно приплющивает верх.
+    jelly: {
+      mesh: true,
+      grid: { cols: 8, rows: 6 },
+      idle: { periodMs: 1100, amp: 0.035, waveLag: 1.3, heightMul: 0.8, swayPx: 7, tailPx: 16, tailRate: 1, tailLag: 1.1 },
+      tail: { x: 0.76, y: 0.14, radius: 0.34 },
+      lag: { stiffness: 140, damping: 0.32, inertia: 0.09, pow: 1.6, tailMul: 1.2, maxPx: 22, maxImpulse: 900 },
+      dent: { px: 46, bulgePx: 12, y: 0.62, edge: 0.06, radius: 0.24, inMs: 70, outMs: 420 },
+      spreadFlatten: 0.35,
     },
     lunge: { windupMs: 150, back: 10, squash: 0.08, dashMs: 100, bite: 10, maxDash: 70, hop: 8, returnMs: 240 },
     // Тяжёлый выпад (враг с heavy, кабан): долгий замах с наклоном назад, удар с наклоном вперёд,

@@ -7,6 +7,7 @@ import { Chest } from '../ui/Chest.js';
 import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
+import { debugFrame } from '../analytics.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -50,6 +51,9 @@ export class LabScene extends Phaser.Scene {
       { id: 'knockout', label: 'выбывание', branch: () => 'anim.knockout', run: (u) => this.knockout(u) },
       { id: 'gait', label: 'походка', branch: (u) => (u.def.move ? `anim.${u.def.move}` : 'anim.slimeJump'), run: () => this.gait(), title: 'Походка врага туда-обратно (def.move)' },
       { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
+      { id: 'jelly', label: 'желе (сетка)', branch: () => 'anim.jelly', run: () => this.jellyIdle(), title: 'Колыхание слайма сеткой; ползунки anim.jelly' },
+      { id: 'dent', label: 'вмятина', branch: () => 'anim.jelly.dent', run: () => this.jellyDent(), title: 'Удар по слайму попеременно слева и справа' },
+      { id: 'jellyMesh', label: 'сетка вкл/выкл', branch: () => 'anim.jelly', run: () => this.jellyToggle(), title: 'anim.jelly.mesh: сетка ↔ цельный спрайт с твинами (сравнить, проверить FPS в ?debug)' },
       { id: 'lunge', label: 'выпад', branch: () => 'anim.lunge', run: (u, t) => anim.lunge(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'bossAttack', label: 'атака босса', branch: () => 'anim.boss', run: (u, t) => anim.bossAttack(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'volley', label: 'залп листьев', branch: () => 'anim.volley', run: () => this.leaderSkill('volley'), title: 'Скилл деревянного посоха (наденет staff_wood)' },
@@ -343,6 +347,28 @@ export class LabScene extends Phaser.Scene {
     await anim.slimeJump(s, { dx: s.jumpDir * CONFIG.anim.slimeJump.hopDist });
   }
 
+  // --- Слайм-сетка (anim.jelly) ---
+  jellyIdle() {
+    const s = this.units.slime ?? this.enemy;
+    return s ? anim.idle(s) : null;
+  }
+
+  async jellyDent() {
+    const s = this.units.slime ?? this.enemy;
+    if (!s?.alive || !s.root.active) return;
+    s.dentDir = -(s.dentDir ?? 1);
+    // Фиктивный атакующий слева или справа от слайма
+    await anim.hit(s, { from: { x: s.x - s.dentDir * 100, root: { active: false } } });
+  }
+
+  jellyToggle() {
+    CONFIG.anim.jelly.mesh = !CONFIG.anim.jelly.mesh;
+    const type = this.enemyType, old = this.units[type];
+    if (old) old.destroy();
+    this.units[type] = this.makeEnemy(type);
+    this.floatText(CONFIG.view.width / 2, this.layout.hud.top + this.layout.hud.h + 40, CONFIG.anim.jelly.mesh ? 'сетка' : 'твины', CONFIG.colors.text);
+  }
+
   async enemyDeath() {
     const s = this.enemy, type = this.enemyType;
     if (!s?.alive) return;
@@ -406,6 +432,7 @@ export class LabScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    debugFrame(delta);
     const ts = this.tweens.timeScale;
     if (this.autoScroll) this.stage.scrollX += delta * ts * 0.18;
     this.stage.update(delta * ts);
