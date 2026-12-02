@@ -140,10 +140,10 @@ export const CONFIG = {
       // weapon.armFollow — посох повторяет только долю поворота руки (кисть держит его почти прямо в замахе)
       sprite: { footX: 158 / 306, footY: 663 / 569, bodyTexture: 'aren_torso', weapon: { hand: null, scale: 0.81, angle: 10, armFollow: 0.3 } },
       parts: [
-        { role: 'armBack',  texture: 'aren_armb', pivot: { x: 150, y: 80 }, attach: { x: 62, y: 300 },  depth: 1, angle: 14, scale: 0.38 },
+        { role: 'armBack',  texture: 'aren_armb', pivot: { x: 150, y: 80 }, attach: { x: 62, y: 300 },  depth: 11, angle: 14, scale: 0.38 },
         { role: 'legA',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 198, y: 470 }, depth: 2, angle: 0, scale: 0.43, shade: 0.14 },
         { role: 'legB',     texture: 'aren_leg',  pivot: { x: 115, y: 60 }, attach: { x: 118, y: 470 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 11, angle: -14, scale: 0.38,
+        { role: 'armFront', texture: 'aren_armf', pivot: { x: 120, y: 80 }, attach: { x: 248, y: 300 }, depth: 9, angle: -14, scale: 0.38,
           hold: { x: 145, y: 397 }, grip: { top: 352, bottom: 463 } },
       ],
       gear: {
@@ -167,12 +167,12 @@ export const CONFIG = {
         weapon: { texture: 'naia_staff2', pivot: { x: 0.35, y: 0.486 }, tip: { x: 75, y: 90 }, scale: 0.94, angle: 0, rigid: true, armFollow: 0.3 } },
       walk: { legDeg: 11, lift: 4, legLenPx: 30, bob: 2, armDeg: 10 },
       parts: [
-        { role: 'armBack',  texture: 'naia_armb', pivot: { x: 115, y: 60 }, attach: { x: 168, y: 300 }, depth: 1, angle: 10, scale: 0.3 },
+        { role: 'armBack',  texture: 'naia_armb', pivot: { x: 115, y: 60 }, attach: { x: 150, y: 305 }, depth: 11, angle: 12, scale: 0.3 },
         { role: 'legA',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 268, y: 530 }, depth: 2, angle: 0, scale: 0.25, shade: 0.14 },
         { role: 'legB',     texture: 'naia_foot', pivot: { x: 120, y: -250 }, attach: { x: 152, y: 530 }, depth: 3, angle: 0, scale: 0.25 },
         { role: 'hem',      texture: 'naia_torso', pivot: { x: 225, y: 480 }, attach: { x: 225, y: 480 }, depth: 9.5, angle: 0, scale: 1,
           crop: { top: 480 } },
-        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 11, angle: -10, scale: 0.28,
+        { role: 'armFront', texture: 'naia_armf', pivot: { x: 120, y: 70 }, attach: { x: 318, y: 300 }, depth: 9, angle: -10, scale: 0.28,
           hold: { x: 163, y: 420 }, grip: { top: 395, bottom: 500 } },
       ],
     },
@@ -182,10 +182,10 @@ export const CONFIG = {
       ref: { texture: 'mira', foot: { x: 0.5, y: 0.992 } },
       sprite: { footX: 168 / 318, footY: 668 / 573, bodyTexture: 'mira_torso' },
       parts: [
-        { role: 'armBack',  texture: 'mira_armb', pivot: { x: 140, y: 75 }, attach: { x: 66, y: 300 },  depth: 1, angle: 14, scale: 0.4 },
+        { role: 'armBack',  texture: 'mira_armb', pivot: { x: 140, y: 75 }, attach: { x: 66, y: 300 },  depth: 11, angle: 14, scale: 0.4 },
         { role: 'legA',     texture: 'mira_legb', pivot: { x: 115, y: 60 }, attach: { x: 208, y: 475 }, depth: 2, angle: 0, scale: 0.43, shade: 0.12 },
         { role: 'legB',     texture: 'mira_legf', pivot: { x: 115, y: 60 }, attach: { x: 128, y: 475 }, depth: 3, angle: 0, scale: 0.43 },
-        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 11, angle: -14, scale: 0.37,
+        { role: 'armFront', texture: 'mira_armf', pivot: { x: 130, y: 80 }, attach: { x: 262, y: 300 }, depth: 9, angle: -14, scale: 0.37,
           hold: { x: 150, y: 400 }, grip: { top: 355, bottom: 470 } },
       ],
       gear: {
