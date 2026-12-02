@@ -65,7 +65,7 @@ export class LabPanel {
     input.oninput = () => {
       obj[key] = parseFloat(input.value);
       v.textContent = input.value;
-      this.changed.add(branch);
+      if (branch) this.changed.add(branch);
       this.lab.refresh();
     };
     return this.h('label', { className: 'sl' }, this.h('span', { textContent: label }), input, v);
@@ -126,7 +126,7 @@ export class LabPanel {
           (o) => { if (o.value === 'repeat') lab.repeat = !lab.repeat; else lab.showDebug = !lab.showDebug; this.render(); })),
       ...this.group(`Спрайт: ${tex}`,
         this.slider('footX', sp, 'footX', 0.3, 0.7, 0.001, `sprites.${tex}`),
-        this.slider('footY', sp, 'footY', 0.8, 1.0, 0.001, `sprites.${tex}`),
+        this.slider('footY', sp, 'footY', 0.8, lab.unit(sel).rig ? 1.5 : 1.0, 0.001, `sprites.${tex}`),
         // С height масштаб считается из роста (относительно Haldor), scale не используется
         sp.height != null
           ? this.slider('height', sp, 'height', 0.3, 2.5, 0.01, `sprites.${tex}`)
@@ -137,6 +137,7 @@ export class LabPanel {
           this.slider(`${k}.x`, sp[k], 'x', 0, 1, 0.005, `sprites.${tex}`),
           this.slider(`${k}.y`, sp[k], 'y', 0, 1, 0.005, `sprites.${tex}`),
         ])),
+      ...(lab.unit(sel).rig ? this.rigGroup(lab.unit(sel), tex) : []),
       ...this.group('Расстановка',
         this.buttons([opt('Перетаскивание', 'drag')], () => lab.arrange, () => { lab.arrange = !lab.arrange; this.render(); }),
         this.h('div', { className: 'note', textContent: lab.arrange
@@ -163,6 +164,37 @@ export class LabPanel {
         this.buttons([opt('Copy config', 'copy')], () => false, () => this.copy()),
         this.out = this.h('textarea', { readOnly: true, placeholder: 'Изменённые ветки появятся здесь' })),
     );
+  }
+
+  // Режим «Риг»: точки крепления и вращения каждой части, центр наклона корпуса, ручная поза, Copy rig.
+  // Пока ползунок двигается, юнит стоит в позе покоя: жёлтые точки на стенде — pivot частей, зелёная — hip.
+  rigGroup(u, tex) {
+    const cfg = CONFIG.rig[tex], br = `rig.${tex}`;
+    const T = u.body, out = [];
+    out.push(this.slider('hip.x', cfg.torso.hip, 'x', 0, T.width, 1, br), this.slider('hip.y', cfg.torso.hip, 'y', 0, T.height, 1, br));
+    for (const part of u.rig.parts) {
+      const c = part.cfg, w = part.main.width, h = part.main.height, n = c.role;
+      out.push(this.h('div', { className: 'note', textContent: `${n} · ${c.texture}` }),
+        this.slider(`${n} attach.x`, c.attach, 'x', 0, T.width, 1, br), this.slider(`${n} attach.y`, c.attach, 'y', 0, T.height * 1.3, 1, br),
+        this.slider(`${n} pivot.x`, c.pivot, 'x', 0, w, 1, br), this.slider(`${n} pivot.y`, c.pivot, 'y', 0, h, 1, br),
+        this.slider(`${n} angle`, c, 'angle', -90, 90, 0.5, br), this.slider(`${n} scale`, c, 'scale', 0.5, 1.5, 0.01, br),
+        this.slider(`${n} depth`, c, 'depth', -5, 15, 0.5, br));
+    }
+    // Ручная поза (слой действия): те же ключи, что в config.anim.*.rig; хвост «Y» — подъём части в px
+    const keys = ['tr', 'tx', 'ty', ...u.rig.parts.flatMap((p) => [p.cfg.role, `${p.cfg.role}Y`])];
+    out.push(this.h('div', { className: 'note', textContent: 'Поза вручную (rigAct): вперёд +, ° / px' }),
+      ...keys.map((k) => { const px = /^t[xy]$|Y$/.test(k), m = px ? 40 : 150; return this.slider(`поза ${k}`, u.rigAct, k, -m, m, 0.5, null); }));
+    const reset = () => { Object.keys(u.rigAct).forEach((k) => { u.rigAct[k] = 0; }); this.render(); };
+    out.push(this.buttons([{ label: 'Сбросить позу' }, { label: 'Copy rig' }], () => false, (o) => (o.label === 'Copy rig' ? this.copyRig(tex) : reset())));
+    return this.group(`Риг: ${tex}`, ...out);
+  }
+
+  // JSON config.rig.<персонаж> в буфер и в поле (вставить в config.js)
+  async copyRig(tex) {
+    const text = JSON.stringify({ rig: { [tex]: CONFIG.rig[tex] } }, null, 2);
+    this.out.value = text;
+    try { await navigator.clipboard.writeText(text); this.flashNote('Rig скопирован'); }
+    catch { this.out.select(); this.flashNote('Буфер недоступен — скопируй из поля'); }
   }
 
   // JSON ветки config.formation (+ рост героев из sprites) в буфер и в поле.

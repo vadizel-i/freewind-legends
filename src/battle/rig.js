@@ -35,15 +35,28 @@ export class Rig {
       const haze = scene.add.image(0, 0, p.texture).setTintFill(CONFIG.colors.haze);
       const white = scene.add.image(0, 0, p.texture).setTintFill(0xffffff).setAlpha(0);
       // Точка вращения (pivot — px части; при отражении по X зеркалим и её)
-      const ox = (p.mirror ? main.width - p.pivot.x : p.pivot.x) / main.width, oy = p.pivot.y / main.height;
-      for (const im of [main, haze, white]) { im.setOrigin(ox, oy); if (p.mirror) im.setFlipX(true); }
       const part = { cfg: p, main, haze, white, imgs: [main, haze, white], spring: null };
+      this.setPivot(part);
       this.parts.push(part);
       entries.push({ role: p.role, depth: p.depth ?? 0, imgs: part.imgs });
     }
     this.restoreTints();
     entries.sort((a, b) => a.depth - b.depth);
     this.c.add(entries.flatMap((e) => e.imgs));
+  }
+
+  // Точка вращения (pivot — px части; при отражении по X зеркалим и её). Вызывается и из ?lab после правки pivot.
+  setPivot(part) {
+    const p = part.cfg, w = part.main.width, h = part.main.height;
+    const ox = (p.mirror ? w - p.pivot.x : p.pivot.x) / w, oy = p.pivot.y / h;
+    for (const im of part.imgs) im.setOrigin(ox, oy).setFlipX(!!p.mirror);
+  }
+  refreshPivots() { this.parts.forEach((p) => this.setPivot(p)); }
+
+  // Точка опоры в px текстуры торса: из sprites.*.footX/footY (их же двигают ползунки ?lab)
+  get foot() {
+    const b = this.unit.body, sp = this.unit.sp;
+    return { x: sp.footX * b.width, y: sp.footY * b.height };
   }
 
   // Картинки частей (без торса): тон нокаута, прозрачность, дымка, белая вспышка
@@ -62,7 +75,7 @@ export class Rig {
 
   // Точка текстуры торса (px) → координаты контейнера (art px от точки опоры) с учётом позы торса
   torsoPoint(px, py, out = {}) {
-    const T = this.cfg.torso, F = T.foot, H = T.hip;
+    const F = this.foot, H = this.cfg.torso.hip;
     const qx = px - F.x - (H.x - F.x), qy = py - F.y - (H.y - F.y);
     out.x = (H.x - F.x) + this.cos * qx - this.sin * qy + this.t.x;
     out.y = (H.y - F.y) + this.sin * qx + this.cos * qy + this.t.y;
@@ -71,7 +84,7 @@ export class Rig {
 
   // Расставить части по позе P (px мира) для общей позы юнита g = { oy, sx, sy, rot } и кадра dt (мс)
   apply(P, g, dt, bodyScale, facing, vf) {
-    const u = this.unit, T = this.cfg.torso, F = T.foot;
+    const u = this.unit, F = this.foot;
     const k = 1 / bodyScale;
     this.c.setPosition(0, g.oy).setScale(bodyScale * g.sx, bodyScale * g.sy).setRotation(g.rot);
     // Поза торса

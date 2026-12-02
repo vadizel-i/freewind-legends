@@ -37,7 +37,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'sway', label: 'покачивание', branch: () => 'anim.idle.sway', run: (u) => anim.setIdle(u, 'sway') },
       { id: 'hover', label: 'парение (дух)', branch: () => 'anim.idle.hover', run: (u) => anim.setIdle(u, 'hover') },
       { id: 'own', label: 'своя атака', branch: (u) => this.attackBranch(u), run: (u, t) => this.ownAttack(u, t), title: 'Атака из def.attackAnim выбранного персонажа' },
-      { id: 'step', label: 'шаг', branch: () => 'anim.step', run: (u) => anim.step(u) },
+      { id: 'step', label: 'шаг', branch: (u) => (u.rig ? 'anim.rig.walk' : 'anim.step'), run: (u) => anim.step(u), title: 'Ходьба на месте (у рига — цикл ног, подскоки, плащ); «idle» останавливает' },
       { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
       { id: 'shieldBash', label: 'удар щитом', branch: () => 'anim.shieldBash', run: (u, t) => this.runAs('haldor', (h, f) => anim.shieldBash(h, { target: f, onImpact: impactOn(f, h) })) },
@@ -46,6 +46,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'healAren', label: 'лечение Aren', branch: () => 'anim.heal', run: () => this.healAren() },
       { id: 'water', label: 'снаряды', branch: () => 'anim.projectiles', run: async () => {}, title: 'Ползунки снарядов (вода, лист, искра)' },
       { id: 'hit', label: 'удар', branch: () => 'anim.hit', run: (u, t) => anim.hit(u, { from: t }) },
+      { id: 'victory', label: 'победа', branch: () => 'anim.victory', run: (u) => anim.victory(u, { holdMs: 1400 }), title: 'Оружие вверх, поза держится 1.4 с' },
       { id: 'knockout', label: 'выбывание', branch: () => 'anim.knockout', run: (u) => this.knockout(u) },
       { id: 'gait', label: 'походка', branch: (u) => (u.def.move ? `anim.${u.def.move}` : 'anim.slimeJump'), run: () => this.gait(), title: 'Походка врага туда-обратно (def.move)' },
       { id: 'slimeJump', label: 'прыжок слайма', branch: () => 'anim.slimeJump', run: () => this.slimeJump() },
@@ -91,7 +92,7 @@ export class LabScene extends Phaser.Scene {
     // Из тех, в чью рамку попали, — тот, чей центр ближе к пальцу (рамки соседей перекрываются)
     let best = null;
     for (const [id, u] of Object.entries(this.units)) {
-      const b = u.body.getBounds();
+      const b = u.bodyBounds();
       if (!u.root.active || !b.contains(p.worldX, p.worldY)) continue;
       const d = Phaser.Math.Distance.Between(p.worldX, p.worldY, b.centerX, b.centerY);
       if (!best || d < best.d) best = { id, u, d };
@@ -144,6 +145,7 @@ export class LabScene extends Phaser.Scene {
     this.stage.relayout(this.layout);
     for (const [id, u] of Object.entries(this.units)) {
       u.applySprite();
+      u.rig?.refreshPivots();
       u.setPlace(this.placeFor(id));
     }
   }
@@ -437,7 +439,7 @@ export class LabScene extends Phaser.Scene {
     g.lineStyle(2, 0xe4c16b, 0.35).strokeRect(z.xMin, zy, z.xMax - z.xMin, s.bottom - z.yMaxPad - zy);
     for (const u of Object.values(this.units)) {
       if (!u.root.active) continue;
-      const b = u.body.getBounds();
+      const b = u.bodyBounds();
       g.lineStyle(1, 0xffffff, 0.7).strokeRect(b.x, b.y, b.width, b.height);
       // Зона касания героя 1.5× (под щит-угрозу)
       if (u.side === 'hero') g.lineStyle(1, 0xd8f3a0, 0.5).strokeRect(b.centerX - b.width * 0.75, b.centerY - b.height * 0.75, b.width * 1.5, b.height * 1.5);
@@ -450,6 +452,17 @@ export class LabScene extends Phaser.Scene {
       if (u.sp.hand) { const h = anim.handPoint(u); g.fillStyle(0x6fd3ff, 1).fillCircle(h.x, h.y, 5); }
       const cw = u.coreWorld;
       if (cw) g.fillStyle(0xe4c16b, 1).fillCircle(cw.x, cw.y, 5);
+      // Риг из частей: pivot каждой части (жёлтый) и центр наклона корпуса hip (зелёный)
+      if (u.rig) {
+        const m = u.rig.c.getWorldTransformMatrix();
+        for (const p of u.rig.parts) {
+          const q = m.transformPoint(p.main.x, p.main.y);
+          g.fillStyle(0xffd23c, 1).fillCircle(q.x, q.y, 4);
+        }
+        const F = u.rig.foot, H = u.rig.cfg.torso.hip;
+        const hq = m.transformPoint(H.x - F.x, H.y - F.y);
+        g.fillStyle(0x7dff7d, 1).fillCircle(hq.x, hq.y, 4);
+      }
     }
   }
 }

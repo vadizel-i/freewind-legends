@@ -332,6 +332,13 @@ export class Unit {
       .setCrop(0, h.frontCrop.top, tex.width, h.frontCrop.bottom - h.frontCrop.top);
   }
 
+  // Рамка тела в мире для ?lab (перетаскивание, отладка): у рига — торс вместе с частями
+  bodyBounds() {
+    const r = this.body.getBounds();
+    if (this.rig) for (const p of this.rig.parts) Phaser.Geom.Rectangle.Union(r, p.main.getBounds(), r);
+    return r;
+  }
+
   // Непрозрачная рамка тела (+ оружие) в мире, px; pad — отступ со всех сторон.
   frameRect(pad = 0) {
     const box = opaqueBox(this.scene, this.body.texture.key);
