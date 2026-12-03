@@ -62,7 +62,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'enemyDeath', label: 'смерть врага', branch: () => 'anim.enemyDeath', run: () => this.enemyDeath() },
       { id: 'chest', label: 'сундук', branch: () => 'anim.chestOpen', run: () => this.openChest(), title: 'Открыть сундук выбранной редкости (группа «Сундуки»)' },
       { id: 'march', label: 'марш', branch: () => 'run', run: () => this.march() },
-      { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, туман, пауза, приземление стража' },
+      { id: 'boss', label: 'вход босса', branch: () => 'anim.bossEntry', run: () => this.bossEntrance(), title: 'Фон босса, пауза, приземление стража' },
       { id: 'weapon', label: 'оружие', branch: (u) => this.weaponBranch(u), run: async () => {}, title: 'Ползунки рига оружия выбранного героя (у Aren с посохом ветра — поправки weapons.staff_wind.rig)' },
       { id: 'hand', label: 'кулак', branch: (u) => (CONFIG.sprites[u.tex]?.weapon?.hand ? `sprites.${u.tex}.weapon.hand` : null), run: async () => {}, title: 'Ползунки кулака (выбери Aren)' },
       { id: 'atmo', label: 'атмосфера', branch: () => 'parallax', run: async () => {}, title: 'Ползунки слоёв параллакса и атмосферы' },
@@ -159,7 +159,7 @@ export class LabScene extends Phaser.Scene {
     this.refresh();
   }
 
-  // Смена фона с туманом и плавным сдвигом рядов (как в бою)
+  // Смена фона (кроссфейд) и плавным сдвигом рядов (как в бою)
   setBackground(id) {
     return this.stage.changeBackground(id);
   }
@@ -179,7 +179,7 @@ export class LabScene extends Phaser.Scene {
     heroes.forEach((h) => anim.idle(h));
   }
 
-  // Вход босса (как в бою): фон босса, туман, пауза, приземление стража на слот сетки.
+  // Вход босса (как в бою): фон босса, пауза, приземление стража на слот сетки.
   async bossEntrance() {
     const seg = CONFIG.run.segments.find((x) => x.boss);
     const type = seg?.enemy, bg = seg?.bg ?? 'forest_3';

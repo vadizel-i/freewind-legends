@@ -127,14 +127,6 @@ export function ensureTextures(scene) {
     gy.addColorStop(0, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = gy; ctx.fillRect(0, 0, w, h);
   });
-  // Полоса тумана для смены фона (по горизонтали мягкая)
-  canvasTex(scene, 'fx_fogband', 256, 64, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, 'rgba(255,248,232,0)');
-    g.addColorStop(0.5, 'rgba(255,248,232,1)');
-    g.addColorStop(1, 'rgba(255,248,232,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  });
   // Виньетка
   canvasTex(scene, 'fx_vignette', 256, 256, (ctx, w, h) => {
     const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);

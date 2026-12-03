@@ -202,7 +202,7 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  // Вход босса: фон босса, туман, пауза, тяжёлое приземление.
+  // Вход босса: фон босса, пауза, тяжёлое приземление.
   async startBoss() {
     const seg = this.bossSegment;
     this.waveIndex = CONFIG.waves.length;

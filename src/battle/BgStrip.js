@@ -38,6 +38,12 @@ export class BgStrip {
     this.step = this.w - this.seamTexW * this.scale;
   }
 
+  setDepth(depth) {
+    this.depth = depth;
+    this.imgs.forEach((im, k) => im.setDepth(depth + k * 0.01));
+    this.seams.forEach((im, k) => im.setDepth(depth + k * 0.01 + 0.005));
+  }
+
   setAlpha(a) {
     this.alpha = a;
     for (const im of [...this.imgs, ...this.seams]) im.setAlpha(a);

@@ -10,7 +10,7 @@ import { particleShape } from './anim.js';
 //   2) передний ×1.6 — тёмные размытые кусты по низу сцены (кодом).
 // Атмосфера: пыльца/светлячки, виньетка, затемнение низа, листья на марше.
 // Глубины: фон −20000…−19000, персонажи ≈ y, передний слой 3400–3600, искры 5000, HUD/панель 8000+.
-const D = { bg: -20000, far: -19500, darken: -19000, pollen: 3400, front: 3500, vignette: 3600, fog: 3700 };
+const D = { bg: -20000, far: -19500, darken: -19000, pollen: 3400, front: 3500, vignette: 3600 };
 
 export class Stage {
   constructor(scene, layout, bgId = CONFIG.stage.background) {
@@ -90,7 +90,7 @@ export class Stage {
     }));
   }
 
-  // ---------- Смена фона: новый поверх старого + полоса тумана через середину ----------
+  // ---------- Смена фона: новый проявляется поверх старого (кроссфейд) ----------
   changeBackground(bgId, ms = CONFIG.stage.changeMs) {
     if (bgId === this.bgId || this.transition) return Promise.resolve();
     const s = this.scene, L = this.layout, band = L.scene;
@@ -100,18 +100,13 @@ export class Stage {
     this.next.update(this.scrollX);
     this.transition = { from: this.bgId, to: bgId, t: 0 };
 
-    const F = CONFIG.stage.fogBand;
-    const fog = s.add.image(L.W * 1.3, band.top + band.h * 0.5, 'fx_fogband')
-      .setDisplaySize(L.W * F.widthFrac, band.h).setDepth(D.fog).setAlpha(0);
-    s.tweens.add({ targets: fog, x: -L.W * 0.3, duration: ms * 1.3, ease: 'Sine.InOut', onComplete: () => fog.destroy() });
-    s.tweens.add({ targets: fog, alpha: F.alpha, duration: ms * 0.65, yoyo: true, ease: 'Sine.InOut' });
-
     return new Promise((res) => s.tweens.add({
       targets: this.transition, t: 1, duration: ms, ease: 'Sine.InOut',
       onUpdate: () => this.next.setAlpha(this.transition.t),
       onComplete: () => {
         this.main.destroy();
         this.main = this.next;
+        this.main.setDepth(D.bg); // иначе следующий next окажется на той же глубине и копии main перекроют его
         this.next = null;
         this.bgId = bgId;
         this.transition = null;
