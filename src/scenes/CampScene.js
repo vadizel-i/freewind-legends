@@ -84,11 +84,10 @@ export class CampScene extends Phaser.Scene {
     const s = Math.max(this.W / 1024, this.H / 1536);
     const fy = this.H * C.fireY;
     this.fire = { x: this.W / 2, y: fy };
-    this.add.image(this.W / 2, fy - 0.57 * 1536 * s, 'bg_camp').setOrigin(0.5, 0).setScale(s).setDepth(-10);
-    // Свет костра дышит (ADD, мёд)
-    const glow = this.add.image(this.fire.x, fy + 10, 'fx_glow').setTint(fam.honey.m).setBlendMode(Phaser.BlendModes.ADD).setScale(C.glow.size).setDepth(-5);
-    glow.setAlpha(C.glow.alpha[0]);
-    this.tweens.add({ targets: glow, alpha: C.glow.alpha[1], scale: C.glow.size * 1.06, duration: C.glow.ms, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.bgTop = fy - 0.57 * 1536 * s;
+    this.bgScale = s;
+    this.add.image(this.W / 2, this.bgTop, 'bg_camp').setOrigin(0.5, 0).setScale(s).setDepth(-10);
+    this.buildFire();
     // Светлячки: медленно дрейфуют, мерцают
     const F = C.fireflies;
     for (let i = 0; i < F.n; i++) {
@@ -102,6 +101,67 @@ export class CampScene extends Phaser.Scene {
       this.tweens.add({ targets: f, alpha: F.alpha, duration: Phaser.Math.Between(900, 2200), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 2000), ease: 'Sine.InOut' });
     }
     this.add.image(0, 0, 'fx_hudtop').setOrigin(0).setDisplaySize(this.W, CONFIG.hud.topShade.height).setAlpha(CONFIG.hud.topShade.alpha).setDepth(UI - 4);
+  }
+
+  // Точка текстуры фона (доли) → экран
+  bgPoint(u, v) { return { x: this.W / 2 + (u - 0.5) * 1024 * this.bgScale, y: this.bgTop + v * 1536 * this.bgScale }; }
+
+  // Гладкий нерегулярный шум 0..1 из двух синусов разной частоты
+  static noise(t, f, ph = 0) { return 0.5 + 0.25 * Math.sin(t * f[0] + ph) + 0.25 * Math.sin(t * f[1] + ph * 1.7 + 1.3); }
+
+  // ---------- живой огонь (config.camp.fire): без нового арта ----------
+  buildFire() {
+    const F = CONFIG.camp.fire, fam = CONFIG.colors.fam, ADD = Phaser.BlendModes.ADD, s = this.bgScale;
+    // Кроп пламени из самого фона, края растушёваны эллиптической маской (запекается один раз)
+    const src = this.textures.get('bg_camp').getSourceImage();
+    const cx0 = F.crop.x[0] * src.width, cy0 = F.crop.y[0] * src.height;
+    const cw = (F.crop.x[1] - F.crop.x[0]) * src.width, ch = (F.crop.y[1] - F.crop.y[0]) * src.height;
+    if (!this.textures.exists('camp_flame')) {
+      const t = this.textures.createCanvas('camp_flame', Math.round(cw), Math.round(ch));
+      const ctx = t.getContext();
+      ctx.drawImage(src, cx0, cy0, cw, ch, 0, 0, cw, ch);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.save(); ctx.translate(cw / 2, ch / 2); ctx.scale(1, ch / cw);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, cw / 2);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.62, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(-cw / 2, -cw / 2, cw, cw);
+      ctx.restore();
+      t.refresh();
+    }
+    const base = this.bgPoint(F.center[0], F.base);
+    const oy = (F.base - F.crop.y[0]) / (F.crop.y[1] - F.crop.y[0]);
+    this.flame = this.add.image(base.x, base.y, 'camp_flame').setOrigin(0.5, oy).setScale(s).setDepth(-7);
+    const mid = this.bgPoint(F.center[0], F.center[1]), ground = this.bgPoint(F.center[0], F.ground);
+    // Свет: тёплое пятно над костром (золото → оранжевый) и плоский эллипс на земле
+    this.fireGlow = this.add.image(mid.x, mid.y, 'fx_glow').setTint(fam.honey.m).setBlendMode(ADD).setScale(F.glow.size).setDepth(-6);
+    this.fireGlowIn = this.add.image(mid.x, mid.y + 6, 'fx_glow').setTint(fam.copper.m).setBlendMode(ADD).setScale(F.glow.size * 0.55).setDepth(-6);
+    this.fireFloor = this.add.image(ground.x, ground.y, 'fx_glow').setTint(fam.copper.m).setBlendMode(ADD).setScale(F.floor.w, F.floor.h).setDepth(-8);
+    // Искры: один эмиттер из основания пламени
+    const P = F.sparks;
+    this.add.particles(base.x, base.y - 18 * s, 'fx_glow', {
+      x: { min: -P.spread * 1024 * s, max: P.spread * 1024 * s }, lifespan: { min: P.life[0], max: P.life[1] },
+      speedY: { min: -P.rise[1], max: -P.rise[0] }, speedX: { min: -P.drift, max: P.drift },
+      scale: { start: P.size, end: 0 }, alpha: { start: 1, end: 0 }, tint: [fam.honey.l, fam.honey.m, fam.copper.l],
+      blendMode: 'ADD', frequency: P.gapMs, quantity: 1,
+    }).setDepth(-3);
+    // Фонари
+    const L = F.lanterns;
+    this.lanterns = L.points.map(([u, v], i) => {
+      const p = this.bgPoint(u, v);
+      return { ph: i * 1.9 + 0.7, img: this.add.image(p.x, p.y, 'fx_glow').setTint(fam.honey.l).setBlendMode(ADD).setScale(L.size).setDepth(-6) };
+    });
+  }
+
+  // Каждый кадр: дыхание пламени, мерцание света и фонарей (шум без рывков)
+  updateFire(time) {
+    const F = CONFIG.camp.fire, B = F.breath, n = CampScene.noise(time, B.freq), m = CampScene.noise(time, B.freq, 2.1);
+    const k = Phaser.Math.Linear;
+    this.flame.setScale(this.bgScale * k(B.scaleX[0], B.scaleX[1], m), this.bgScale * k(B.scaleY[0], B.scaleY[1], n));
+    this.flame.setRotation((m - 0.5) * 2 * B.skew);   // в 3.90 у Image нет skew: лёгкий наклон от основания
+    this.fireGlow.setAlpha(k(F.glow.alpha[0], F.glow.alpha[1], n));
+    this.fireGlowIn.setAlpha(k(F.glow.alpha[0], F.glow.alpha[1], n) * 0.8);
+    this.fireFloor.setAlpha(k(F.floor.alpha[0], F.floor.alpha[1], n));
+    for (const l of this.lanterns) l.img.setAlpha(k(F.lanterns.alpha[0], F.lanterns.alpha[1], CampScene.noise(time, F.lanterns.freq, l.ph)));
   }
 
   // ---------- герои у костра ----------
@@ -325,6 +385,7 @@ export class CampScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    this.updateFire(time);
     for (const u of this.heroes) u.sync(delta);
   }
 }
