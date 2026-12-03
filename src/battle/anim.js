@@ -1713,23 +1713,8 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   // Кат-ин: полоса с портретом и «Starfall!» поверх паузы боя (сцена CutIn)
   const pk = s.textures.exists(`portrait_${u.tex}`) ? `portrait_${u.tex}` : `portrait_${u.def?.texture}`;
   await cutIn(s, { y: band.top + band.h * c.cutin.y, portrait: pk, mantle });
-  // Лучи из sky (мантия): мягкие диагональные полосы до пола
   const slant = c.slantDeg * DEG;
   const groundY = targets.length ? targets.reduce((m, t) => m + t.y, 0) / targets.length : u.y;
-  const rays = [];
-  if (mantle) {
-    for (let i = 0; i < M.rays; i++) {
-      const tx = L.W * (0.6 + (0.34 * i) / Math.max(1, M.rays - 1));
-      const top = sky.top + (sky.bottom - sky.top) * 0.05;
-      const len = (groundY - top) / Math.cos(slant);
-      const r = s.add.image(tx - Math.tan(slant) * (groundY - top), top, 'fx_beam').setOrigin(0, 0.5)
-        .setTint(i % 2 ? rose.l : honey.l).setBlendMode(ADD).setDepth(5001).setAlpha(0)
-        .setRotation(Math.PI / 2 - slant).setScale(len / 128, (46 + i * 6) / 64);
-      rays.push(r);
-      s.tweens.add({ targets: r, alpha: M.rayAlpha, duration: 420, delay: i * 70, ease: 'Sine.Out' });
-      s.tweens.add({ targets: r, rotation: r.rotation + 0.05, duration: 1600, yoyo: true, ease: 'Sine.InOut' });
-    }
-  }
   await wait(u, c.holdMs);
   // 2. Портал в sky над группой врагов (по наклону slant, чтобы звёзды падали из него на группу)
   const list = targets.filter((t) => t.alive);
@@ -1738,6 +1723,20 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   const P = c.portal, py = sky.top + (sky.bottom - sky.top) * P.y;
   const px = Phaser.Math.Clamp(cx - Math.tan(slant) * (groundY - py), L.W * 0.18, L.W * 0.82);
   const portal = openPortal(s, px, py, P, mantle);
+  // Лучи (мантия): мягкий веер из портала на группу врагов
+  const rays = [];
+  if (mantle) {
+    for (let i = 0; i < M.rays; i++) {
+      const tx = cx + (i / Math.max(1, M.rays - 1) - 0.5) * L.W * 0.5;
+      const ang = Math.atan2(groundY - py, tx - px), len = Math.hypot(tx - px, groundY - py);
+      const r = s.add.image(px, py, 'fx_beam').setOrigin(0, 0.5)
+        .setTint(i % 2 ? rose.l : honey.l).setBlendMode(ADD).setDepth(5001).setAlpha(0)
+        .setRotation(ang).setScale(len / 128, (40 + (i % 3) * 10) / 64);
+      rays.push(r);
+      s.tweens.add({ targets: r, alpha: M.rayAlpha, duration: 380, delay: i * 50, ease: 'Sine.Out' });
+      s.tweens.add({ targets: r, rotation: r.rotation + (i % 2 ? 0.04 : -0.04), duration: 1400, yoyo: true, ease: 'Sine.InOut' });
+    }
+  }
   await wait(u, P.leadMs);
   // 3. Звёзды волной с ускорением: интервал от gapMs[0] к gapMs[1]; урон — на большой звезде
   const n = Math.round(c.stars * (mantle ? M.starsMul : 1));
