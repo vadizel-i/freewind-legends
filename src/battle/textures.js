@@ -8,6 +8,23 @@ function canvasTex(scene, key, w, h, draw) {
   const t = scene.textures.createCanvas(key, w, h);
   draw(t.getContext(), w, h);
   t.refresh();
+  clampEdges(scene, key);
+}
+
+// WebGL: текстуре со сторонами-степенями двойки (4×256 и т.п.) Phaser ставит wrap REPEAT. Тогда при растяжении
+// линейная фильтрация на краю подмешивает противоположный край: у градиентов (fx_hudtop/cardShade, fx_darken)
+// прозрачная кромка получает тёмную полоску в 1–2 px. Наши текстуры не тайлятся — всем CLAMP_TO_EDGE.
+// Вызывать после refresh(): CanvasTexture.refresh() снова выставляет REPEAT.
+export function clampEdges(scene, key) {
+  const r = scene.sys.renderer, gl = r?.gl;
+  const w = gl && scene.textures.get(key).source[0]?.glTexture;
+  if (!w?.webGLTexture) return;
+  w.wrapS = w.wrapT = gl.CLAMP_TO_EDGE;
+  const cur = gl.getParameter(gl.TEXTURE_BINDING_2D);
+  gl.bindTexture(gl.TEXTURE_2D, w.webGLTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, cur);
 }
 
 // Мягкие белые текстуры эффектов (красятся tint, рисуются в ADD): свечение, искра, кольцо, капля, листик.
