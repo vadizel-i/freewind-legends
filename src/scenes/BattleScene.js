@@ -57,9 +57,36 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // Герой с учётом уровня (meta.levelMul): HP и урон автоатаки
+  // и надетых шмоток (items.*.partyHpMul — дорожный плащ)
   heroDef(id) {
     const d = CONFIG.heroes[id], k = levelMul(id);
-    return { ...d, hp: Math.round(d.hp * k), atk: d.atk * k };
+    const hpMul = this.gearItems().reduce((m, it) => m * (it.partyHpMul ?? 1), 1);
+    return { ...d, hp: Math.round(d.hp * k * hpMul), atk: d.atk * k };
+  }
+
+  // Надетые шмотки лидера (config.items); без лидера в отряде пассивки не действуют
+  gearItems() {
+    if (!this.party.some((id) => CONFIG.heroes[id].leader)) return [];
+    return ['weapon', 'necklace', 'costume'].map((s) => CONFIG.items[this.loadout[s]]).filter(Boolean);
+  }
+
+  // Пассивки шмоток в бою: реген отряда (items.*.regen), тихо, раз в tickMs
+  updateGear(delta) {
+    for (const it of this.gearItems()) {
+      if (!it.regen) continue;
+      this.regenAcc = (this.regenAcc ?? 0) + delta;
+      if (this.regenAcc < it.regen.tickMs) continue;
+      this.regenAcc -= it.regen.tickMs;
+      for (const h of this.aliveHeroes()) h.heal(h.maxHp * it.regen.frac, { quiet: true });
+    }
+  }
+
+  // Perfect: лечение всему отряду от шмоток (items.*.perfectHeal — ожерелье восстановления)
+  gearPerfectHeal() {
+    for (const it of this.gearItems()) {
+      if (!it.perfectHeal) continue;
+      for (const h of this.aliveHeroes()) if (h.hp < h.maxHp) h.heal(h.maxHp * it.perfectHeal);
+    }
   }
 
   // ---------- Ход похода (config.run) ----------
@@ -293,6 +320,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.state === 'fight') {
       this.updateEnemies(time, delta);
       this.updateHeroes(time, delta);
+      this.updateGear(delta);
       this.sparks.update(time);
       this.enemies = this.enemies.filter((e) => e.alive || e.sprite.active);
       if (!this.spawning && !this.waveCleared && this.waveIndex >= 0 && this.aliveEnemies().length === 0) this.onWaveCleared();
@@ -598,7 +626,7 @@ export class BattleScene extends Phaser.Scene {
       const gained = Math.round(r.score * this.comboMult());
       this.score += gained;
       const isP = result === 'perfect';
-      if (isP) this.ultCard?.addCharge();
+      if (isP) { this.ultCard?.addCharge(); this.gearPerfectHeal(); }
       this.floatText(x, y - 56, isP ? CONFIG.text.perfect : CONFIG.text.good, isP ? '#ffe9a6' : '#fff6dc', isP ? 40 : 32);
       const t = this.frontEnemy();
       if (t) {

@@ -278,12 +278,13 @@ export class Unit {
     anim.hit(this, { from, crit });
   }
 
-  heal(amount) {
+  // quiet — без всплывающей цифры (реген ожерелья)
+  heal(amount, { quiet = false } = {}) {
     if (!this.alive) return 0;
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + amount);
     const got = this.hp - before;
-    if (got > 0) fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `+${Math.round(got)}`, 'heal');
+    if (got > 0 && !quiet) fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `+${Math.round(got)}`, 'heal');
     return got;
   }
 

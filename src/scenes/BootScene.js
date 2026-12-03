@@ -34,7 +34,12 @@ export class BootScene extends Phaser.Scene {
     this.load.image('aren_body', 'assets/aren_body.webp');
     this.load.image('aren_hand', 'assets/aren_hand.webp');
     // Пока только загрузка: костюмы (иконки шмоток), фон лагеря. Сундуки — все кадры из config.chests.
-    for (const key of ['costume_cloak', 'costume_mantle']) this.load.image(key, `assets/${key}.png`);
+    // Значки шмоток (config.items.*.icon) — то, чего ещё нет в очереди
+    for (const key of Object.values(CONFIG.items).map((it) => it.icon)) {
+      if (queued.has(key)) continue;
+      queued.add(key);
+      this.load.image(key, `assets/${key}.png`);
+    }
     for (const ch of Object.values(CONFIG.chests)) {
       for (const key of [ch.closed, ch.open]) if (key) this.load.image(key, `assets/${key}.png`);
     }

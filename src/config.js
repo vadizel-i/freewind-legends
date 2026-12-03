@@ -602,6 +602,26 @@ export const CONFIG = {
     gold: [40, 60],
   },
 
+  // Шмотки лидера (SPEC §5). Ключ = значение слота в state.equipped / config.leader (weapon — ключ
+  // config.weapons, costume — 'cloak' | 'mantle', necklace — 'restore'). icon — текстура значка в карточке,
+  // desc — что даёт (одна строка в карточке сундука). Эффекты в бою [ПРЕДЛОЖЕНИЕ] числа:
+  // partyHpMul — HP всего отряда; regen — доля maxHp каждому живому герою раз в tickMs (тихо, без цифр);
+  // perfectHeal — доля maxHp всему отряду за каждый Perfect. Скилл оружия — config.weapons, ульта мантии — ult.mantleMul.
+  items: {
+    staff_wood: { slot: 'weapon',   rarity: 'common',    name: 'Wooden Staff',            icon: 'staff_wood',     desc: 'Skill: Leaf Volley' },
+    cloak:      { slot: 'costume',  rarity: 'common',    name: 'Travel Cloak',            icon: 'costume_cloak',  desc: 'Party +10% HP', partyHpMul: 1.1 },
+    restore:    { slot: 'necklace', rarity: 'rare',      name: 'Necklace of Restoration', icon: 'necklace',       desc: 'Party regen · heal on Perfect',
+      regen: { frac: 0.01, tickMs: 1000 }, perfectHeal: 0.04 },
+    staff_wind: { slot: 'weapon',   rarity: 'rare',      name: 'Wind Staff',              icon: 'staff_wind',     desc: 'Skill: Tornado' },
+    mantle:     { slot: 'costume',  rarity: 'legendary', name: 'Mantle of the Free Wind', icon: 'costume_mantle', desc: 'Ult becomes Wind of Stars ×1.4' },
+  },
+  // Цвет редкости — семья палитры (рамки, лучи, свет сундука) и подпись в карточке
+  rarities: {
+    common:    { fam: 'honey',     label: 'Common' },
+    rare:      { fam: 'pistachio', label: 'Rare' },
+    legendary: { fam: 'rosewood',  label: 'Legendary' },
+  },
+
   // Волны по походам (SPEC §14): 1 — только слаймы, 2 — слаймы + кабан, 3 — слаймы + кабан + дух.
   // spawnGapMs — пауза между появлением врагов внутри волны; порядок в spawns = порядок появления.
   // Пока сценария походов нет (config.script, docs/TASK_meta.md), бой играет waves = waveSets[3]:
