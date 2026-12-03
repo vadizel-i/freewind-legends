@@ -404,7 +404,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.aliveHeroes().length === 0) this.endRun('lose');
     }
     for (const c of this.cards) c.update();
-    this.ultCard?.update();
+    if (this.state !== 'end') this.ultCard?.update();   // после run_end карточка гаснет (endRun), update вернул бы ей альфу
     if (this.state !== 'end') {   // после run_end подсказки не предлагаем: под итогами они висели над карточкой
       if (this.cards.some((c) => c.ready)) this.hints.offer('card', () => this.state !== 'end' && this.cards.some((c) => c.ready));
       if (this.ultCard?.ready) this.hints.offer('ult', () => this.state !== 'end' && !!this.ultCard?.ready);
@@ -820,6 +820,7 @@ export class BattleScene extends Phaser.Scene {
     this.state = 'end';
     this.endedAt = this.time.now;
     this.sparks.clear();
+    this.tweens.add({ targets: [...this.cards, this.ultCard].filter(Boolean).map((c) => c.root), alpha: 0, duration: 350 });   // карточки не висят под итогами
     if (result === 'win') this.aliveHeroes().forEach((h) => anim.victory(h));
     sfx.play(result === 'win' ? 'victory' : 'defeat');
     playMusic(this, 'camp');
