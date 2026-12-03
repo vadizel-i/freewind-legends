@@ -19,6 +19,9 @@ const FONT = '"Trebuchet MS", Verdana, sans-serif';
 export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
 
+  // data.type — тип похода из лагеря (config.expedition.types): задаёт бонус удачи и минимум редкости сундука
+  init(data) { this.runType = data?.type ?? 'normal'; }
+
   create() {
     playMusic(this, 'battle');
     this.state = 'fight';

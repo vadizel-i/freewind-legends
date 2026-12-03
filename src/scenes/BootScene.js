@@ -55,7 +55,9 @@ export class BootScene extends Phaser.Scene {
     // Портреты обликов лидера (Aren / Mira): та же рамка, что у героя-лидера
     const leader = Object.values(CONFIG.heroes).find((h) => h.leader);
     for (const look of CONFIG.leader.looks ?? []) if (leader) this.makePortrait({ ...leader, texture: look });
-    this.scene.start(this.registry.get('lab') ? 'Lab' : 'Battle');
+    // ?go=battle — сразу в бой (отладка); по умолчанию — лагерь
+    const go = new URLSearchParams(location.search).get('go');
+    this.scene.start(this.registry.get('lab') ? 'Lab' : go === 'battle' ? 'Battle' : 'Camp');
   }
 
   makePortrait(hero) {

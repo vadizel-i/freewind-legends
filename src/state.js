@@ -71,6 +71,19 @@ export function equip(itemId) {
 
 export function addGold(n) { STATE.gold += n; save(); }
 
+// Потратить золото; false, если не хватает
+export function spendGold(n) {
+  if (STATE.gold < n) return false;
+  STATE.gold -= n; save();
+  return true;
+}
+
+// Снять вещь (ожерелье и костюм; оружие у лидера всегда в руке)
+export function unequip(slot) { STATE.equipped[slot] = null; save(); }
+
+// Сила отряда — сумма уровней героев отряда (минимум для карточек похода, config.expedition.minPower)
+export const partyPower = () => STATE.party.reduce((s, id) => s + (STATE.levels[id] ?? 1), 0);
+
 // Кнопка «сброс» в ?debug: стирает сохранение и перезапускает страницу
 if (DEBUG) {
   const b = document.createElement('button');

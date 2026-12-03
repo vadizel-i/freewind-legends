@@ -481,6 +481,15 @@ export const CONFIG = {
     equipped: 'Equipped',
     owned: 'Already owned',
     next: 'Continue',
+    camp: 'Camp',
+    adventure: 'Adventure',
+    chooseRun: 'Choose expedition',
+    luckBonus: 'Luck',
+    needPower: 'Party power',
+    slots: { weapon: 'Weapon', necklace: 'Necklace', costume: 'Costume' },
+    emptySlot: 'Nothing here yet — find it in chests',
+    none: 'None',
+    max: 'MAX',
     tryAgain: 'Try again',
     noReward: 'No rewards this time',
     perfect: 'Perfect',
@@ -638,6 +647,44 @@ export const CONFIG = {
       tapGlow: [0.9, 1.4, 2.0], chargeMs: 1300, tremble: 0.35, inFeathers: 16,
       rays: 14, rayLen: 420, rayAlpha: 0.4, feathers: 14, starEveryMs: 260,
     },
+  },
+
+  // Лагерь (src/scenes/CampScene.js, TASK_meta п.4). [ПРЕДЛОЖЕНИЕ] все числа.
+  // Фон bg_camp.jpg (1024×1536) заполняет экран, костёр стоит на fireY × высоты. Низ — деревянная панель
+  // (шмотки, ряд героев, Adventure), стек считается от нижнего края. Герои: масштаб = рост по config.formation
+  // относительно высоты heroH × H, ряд: x — доля ширины, y — от верха панели вверх (px), k — множитель роста.
+  // Апгрейд героя: +meta.levelMul HP и урона за уровень, цена по уровню costs[lv - 1], максимум maxLevel.
+  camp: {
+    fireY: 0.30, heroH: 0.165, panelPad: 46,
+    glow: { alpha: [0.28, 0.46], ms: 1100, size: 7 },
+    fireflies: { n: 16, alpha: 0.9, size: [0.12, 0.28], driftMs: [3600, 7000] },
+    stand: {
+      aren:   { x: 0.5,  up: 30,  k: 1.18 },
+      haldor: { x: 0.21, up: 92,  k: 1.0 },
+      naia:   { x: 0.79, up: 92,  k: 1.0 },
+    },
+    gear: { size: 116, gap: 34, labelSize: 20 },
+    cards: { h: 176, gap: 12, margin: 14, portrait: 38 },
+    upgrade: { costs: [30, 50, 80, 120], maxLevel: 5 },
+    button: { w: 440, h: 88, bottom: 56 },
+    sheet: { rowH: 104, topPad: 28 },
+  },
+
+  // Выбор похода (src/scenes/ExpeditionScene.js, TASK_meta п.5). [ПРЕДЛОЖЕНИЕ]
+  // fixed — какие карточки в походах до сценария (потом уйдёт в config.script): 1–3 одна карточка, дальше all.
+  // minPower — минимум «силы отряда» (сумма уровней героев отряда) для карточки; недоступная — с замком.
+  // Иллюстрация — кроп фона (bg: ключ config.backgrounds, cropY — доли высоты картинки сверху/снизу).
+  expedition: {
+    fixed: { 1: ['normal'], 2: ['normal'], 3: ['rare'] },
+    all: ['normal', 'rare'],
+    minPower: { normal: 0, rare: 4, legendary: 6 },
+    types: {
+      normal:    { label: 'Normal',    bg: 'forest_1', cropY: [0.3, 0.86] },
+      rare:      { label: 'Rare',      bg: 'forest_3', cropY: [0.3, 0.86] },
+      legendary: { label: 'Legendary', bg: 'forest_3', cropY: [0.3, 0.86] },
+    },
+    teaser: { name: 'Mountains', note: 'Coming soon' },
+    card: { w: 620, h: 210, teaserH: 120, gap: 16, titleH: 84 },
   },
 
   // Шмотки лидера (SPEC §5). Ключ = значение слота в state.equipped / config.leader (weapon — ключ

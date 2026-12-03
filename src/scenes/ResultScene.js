@@ -74,11 +74,11 @@ export class ResultScene extends Phaser.Scene {
     return t;
   }
 
-  // Переход: затемнение до конца, затем бой заново (следующий поход или повтор)
+  // Переход: затемнение до конца, затем лагерь
   async leave() {
     this.input.removeAllListeners();
     await this.tween({ targets: this.shade, fillAlpha: 1, duration: 380, ease: 'Sine.In' });
-    this.scene.start('Battle');
+    this.scene.start('Camp');
   }
 
   // ---------- поражение ----------
