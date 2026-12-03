@@ -6,19 +6,20 @@ import { scriptFor, partyFor } from './script.js';
 // номер похода, счётчик сундуков. Хранится в localStorage (config.meta.saveKey); любая ошибка хранилища
 // (приватное окно, запрет) — играем без сохранения. Значения нового игрока — из config: отряд — из config.script
 // (partyFor(run), считается от номера похода), надето config.leader (weapon / costume / necklace).
-// Стартовый посох надет, но в инвентаре его нет: деревянный посох — награда сундука похода 1 (SPEC §14).
+// Новый игрок (SPEC §14): без оружия (бьёт кулаками), ульта закрыта, лидер не выбран (look = null → экран LeaderSelect).
+// Деревянный посох — награда сундука похода 1, ульта открывается за стража в походе 3.
 const KEY = () => CONFIG.meta.saveKey;
 
 function fresh() {
-  const L = CONFIG.leader;
-  const equipped = { weapon: L.weapon ?? null, necklace: L.necklace ?? null, costume: L.costume ?? null };
+  const equipped = { weapon: null, necklace: null, costume: null };
   return {
-    v: 1,
+    v: 2,
     gold: CONFIG.meta.startGold,
     levels: Object.fromEntries(Object.keys(CONFIG.heroes).map((id) => [id, 1])),
     party: partyFor(1),
     pendingJoin: [],   // кто присоединился после последнего похода (сценка в лагере ещё не показана)
-    look: L.look,
+    look: null,          // 'aren' | 'mira'; null — лидер не выбран
+    ultUnlocked: false,  // ульта «Звездопад» открывается победой над стражем (поход 3)
     inventory: [],
     equipped,
     run: 1,        // номер следующего похода (1-based)
@@ -35,11 +36,31 @@ function load() {
     if (s?.v !== base.v) return base;
     const st = { ...base, ...s, levels: { ...base.levels, ...s.levels }, equipped: { ...base.equipped, ...s.equipped } };
     st.party = partyFor(st.run);   // отряд — всегда по номеру похода
+    applyLook(st.look);
     return st;
   } catch { return base; }
 }
 
+// Облик лидера читают Unit, риг и портреты через config.leader.look — держим его равным STATE.look
+function applyLook(look) {
+  if (look && CONFIG.leader.looks.includes(look)) CONFIG.leader.look = look;
+}
+
 export const STATE = load();
+
+export function setLook(look) {
+  STATE.look = look;
+  applyLook(look);
+  save();
+  track('leader_pick', { look });
+}
+
+export function unlockUlt() {
+  if (STATE.ultUnlocked) return false;
+  STATE.ultUnlocked = true;
+  save();
+  return true;
+}
 
 export function save() {
   try { localStorage.setItem(KEY(), JSON.stringify(STATE)); } catch { /* без сохранения */ }
@@ -105,6 +126,10 @@ export function takeJoins() {
 
 // ?debug: «как будто пройдены походы до n» — вещи гарантированных сундуков получены и надеты, отряд по сценарию
 export function debugSetRun(n) {
+  STATE.inventory = [];
+  STATE.equipped = { weapon: null, necklace: null, costume: null };
+  STATE.ultUnlocked = n >= 4;   // ульта — за стража в походе 3
+  if (!STATE.look) setLook(CONFIG.leader.look);   // лидер не выбран — берём облик по умолчанию
   for (let k = 1; k < n; k++) {
     const id = scriptFor(k).chest?.item;
     if (id) equip(id);
