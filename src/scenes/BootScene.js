@@ -16,8 +16,11 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(160, height / 2 - 10, width - 320, 20, 10);
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
-    const base = ['aren', 'mira', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
-      'brute2', 'spirit', 'seed', 'guardian'];
+    const lab = !!this.registry.get('lab');
+    // Только ?lab: цельные спрайты до рига (на них опирался бой, пока героев и мобов не нарезали на части)
+    const legacy = ['haldor_body', 'naia_body', 'brute2', 'guardian'];
+    const base = ['aren', 'mira', 'haldor', 'naia', 'slime', 'naia_staff', 'shield', 'staff_wood', 'staff_wind', 'spirit', 'seed',
+      ...(lab ? legacy : [])];
     for (const key of base) this.load.image(key, `assets/${key}.png`);
     // Части рига (config.rig): торс и все части, которых ещё нет в очереди
     const queued = new Set(base);
@@ -25,14 +28,16 @@ export class BootScene extends Phaser.Scene {
       if (!rig) continue;
       const gear = [...Object.values(rig.gear?.costume ?? {}), ...(rig.gear?.necklace ? [rig.gear.necklace] : [])].map((g) => g.texture);
       const weapon = rig.sprite?.weapon?.texture ? [rig.sprite.weapon.texture] : [];
-      for (const key of [rig.torso.texture, ...(rig.ref ? [rig.ref.texture] : []), ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)]), ...gear, ...weapon]) {
+      for (const key of [rig.torso.texture, ...(lab && rig.ref ? [rig.ref.texture] : []), ...rig.parts.flatMap((p) => [p.texture, ...Object.values(p.alt ?? {}).map((a) => a.texture)]), ...gear, ...weapon]) {
         if (queued.has(key)) continue;
         queued.add(key);
         this.load.image(key, `assets/${key}.png`);
       }
     }
-    this.load.image('aren_body', 'assets/aren_body.webp');
-    this.load.image('aren_hand', 'assets/aren_hand.webp');
+    if (lab) {
+      this.load.image('aren_body', 'assets/aren_body.webp');
+      this.load.image('aren_hand', 'assets/aren_hand.webp');
+    }
     // Пока только загрузка: костюмы (иконки шмоток), фон лагеря. Сундуки — все кадры из config.chests.
     // Значки шмоток (config.items.*.icon) — то, чего ещё нет в очереди
     for (const key of Object.values(CONFIG.items).map((it) => it.icon)) {
