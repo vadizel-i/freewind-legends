@@ -513,6 +513,7 @@ export const CONFIG = {
     defeat: 'Defeat',
     retry: 'Tap to play again',
     tapChest: 'Tap!',
+    ultUnlocked: 'Starfall unlocked!',   // [ПРЕДЛОЖЕНИЕ] плашка сценки ульты
     equip: 'Equip',
     later: 'Later',
     equipped: 'Equipped',
@@ -571,7 +572,8 @@ export const CONFIG = {
 
   // Ульта лидера «Звездопад» (4-я карточка, hud.showUlt). Заряд — Perfect-тапы: chargePerfects[номер похода],
   // последний — для всех следующих. Один раз за поход. damage — всем врагам; мантия — × mantleMul. [ПРЕДЛОЖЕНИЕ]
-  ult: { chargePerfects: [3, 5], damage: 40, mantleMul: 1.4 },
+  ult: { chargeBy: { 4: 5, after: 5 }, damage: 40, mantleMul: 1.4,   // сколько Perfect нужно по номеру похода (SPEC §3) [ПРЕДЛОЖЕНИЕ: 5 с первого раза]
+    unlock: { size: 200, flyMs: 800, spins: 2, spinMs: 1300, rays: 9, rayLen: 300, rayAlpha: 0.34, y: 0.4 } },   // сценка «ульта открыта» в итогах (ResultScene)
 
   // Общие правила способностей. sparkBonus [ПРЕДЛОЖЕНИЕ]: нажатая, пока на экране есть искра, — сильнее
   // в sparkBonusMul и с золотой окантовкой эффекта. Выключается одной строкой: sparkBonus: false.
@@ -840,7 +842,7 @@ export const CONFIG = {
       cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
       clutch: { enemy: 'brute', leaveHp: 0.2, heal: 0.6, score: 5, retries: 2 },
     },
-    3: { cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, chest: { rarity: 'rare', item: 'restore' } },
+    3: { cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, unlockUlt: true, chest: { rarity: 'rare', item: 'restore' } },   // unlockUlt: победа над стражем открывает ульту
     4: {
       cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
       chest: { rarity: 'legendary', item: 'mantle' },

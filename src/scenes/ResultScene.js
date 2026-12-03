@@ -112,6 +112,7 @@ export class ResultScene extends Phaser.Scene {
     await this.wait(380);
     await this.gold(luck.fill);
     await this.luckBar(luck);
+    if (this.res.ultUnlock) await this.ultScene();
     await this.chestSequence();
   }
 
@@ -183,6 +184,39 @@ export class ResultScene extends Phaser.Scene {
     track('luck_total', { luck: Math.round(luck.total), meter: Math.round(luck.meter), rarity: this.rarity });
     this.luck = luck.total;
     await this.wait(250);
+  }
+
+  // ---------- ульта за стража (SPEC §14): значок вылетает из центра, крутится в лучах rosewood, плашка, тап — дальше ----------
+  async ultScene() {
+    const U = CONFIG.ult.unlock, fam = CONFIG.colors.fam.rosewood;
+    const cx = this.W / 2, cy = this.H * U.y;
+    const rays = this.rayCrown(cx, cy, U.rays, U.rayLen, U.rayAlpha, fam.l, 1);
+    const glow = fx.glow(this, cx, cy, { size: U.size * 2, tint: fam.l, alpha: 0, depth: 74 });
+    this.tweens.add({ targets: glow, alpha: 0.5, duration: U.flyMs });
+    const img = this.add.image(cx, this.H * 0.5, 'badge_ult').setDepth(80);
+    const k = U.size / img.width;
+    img.setScale(k * 0.2);
+    const spin = { t: 0, s: 0.2 };
+    const upd = () => img.setScale(k * spin.s * Math.cos(spin.t * Math.PI * 2 * U.spins), k * spin.s);
+    this.tweens.add({ targets: img, y: cy, duration: U.flyMs, ease: 'Back.Out' });
+    this.tweens.add({ targets: spin, s: 1, duration: U.flyMs, ease: 'Back.Out', onUpdate: upd });
+    await this.tween({ targets: spin, t: 1, duration: U.spinMs, ease: 'Cubic.Out', onUpdate: upd });
+    upd();
+    sfx.play('ult_charge');
+    fx.ring(this, cx, cy, { size: U.size * 2.2, tint: fam.l, alpha: 0.7, ms: 600, depth: 76 });
+    fx.stars(this, cx, cy, 8, { tint: fam.l, size: 28, dist: [U.size * 0.5, U.size * 0.95], depth: 82 });
+    this.tweens.add({ targets: img, y: cy - 8, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    const plate = this.add.container(cx, cy + U.size * 0.85).setDepth(110);
+    const bg = this.add.image(0, 0, ensurePlaque(this, 520, 96));
+    const t = this.add.text(0, 0, CONFIG.text.ultUnlocked, { fontFamily: FONT, fontSize: '40px', fontStyle: 'bold', color: css(fam.l), stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2 }).setOrigin(0.5);
+    plate.add([bg, t]);
+    popIn(this, plate, 150);
+    track('ult_unlock', { run: STATE.run });
+    await this.wait(900);
+    await this.nextTap();
+    this.tweens.add({ targets: [img, plate, rays, glow], alpha: 0, duration: 300 });
+    await this.wait(320);
+    [img, plate, rays, glow].forEach((o) => o.destroy());
   }
 
   // ---------- сундук ----------

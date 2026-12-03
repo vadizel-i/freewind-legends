@@ -11,7 +11,7 @@ import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
 import { playMusic } from '../audio/music.js';
-import { STATE, loadout, levelMul } from '../state.js';
+import { STATE, loadout, levelMul, unlockUlt } from '../state.js';
 import { scriptFor, routeFor } from '../script.js';
 import { computeLuck } from './ResultScene.js';
 
@@ -773,7 +773,8 @@ export class BattleScene extends Phaser.Scene {
     });
     // Итоги поверх боя (src/scenes/ResultScene.js): герои празднуют на фоне
     const chest = this.jump === 'result' ? { rarity: this.jumpChest } : this.script.chest ?? null;   // гарантированная награда по сценарию
-    const data = { result, score: this.score, type: this.runType ?? 'normal', from: this.hud.luckTarget(), chest, debug: this.jump === 'result' };
+    const ultUnlock = result === 'win' && !!this.script.unlockUlt && this.jump !== 'result' && unlockUlt();   // страж побеждён → ульта открыта
+    const data = { ultUnlock, result, score: this.score, type: this.runType ?? 'normal', from: this.hud.luckTarget(), chest, debug: this.jump === 'result' };
     this.time.delayedCall(CONFIG.result.delayMs, () => this.scene.launch('Result', data));
   }
 }

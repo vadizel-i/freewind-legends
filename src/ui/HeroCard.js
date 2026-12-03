@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import * as sfx from '../audio/sfx.js';
 import { css } from '../battle/textures.js';
+import { STATE } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 let cardUid = 0;
@@ -205,8 +206,8 @@ export class UltCard extends CardBase {
     this.readySfx = 'ult_charge';
     this.leader = leader;
     this.onTap = onTap;
-    const need = CONFIG.ult.chargePerfects;
-    this.need = need[Math.min(scene.registry.get('runIndex') ?? 0, need.length - 1)];
+    const by = CONFIG.ult.chargeBy;
+    this.need = by[STATE.run] ?? by.after;
     this.charge = 0;
     this.used = false;
   }
