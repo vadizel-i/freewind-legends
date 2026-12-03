@@ -246,6 +246,8 @@ export class Unit {
 
   // place: { x, y, row, bodyScale? } — row = formation.depthOf(): { t, y, scale, haze }
   setPlace(place) {
+    // Уничтоженный враг может ещё лежать в scene.enemies (после конца боя список не чистится) — ресайз его пропускает
+    if (!this.root.active) return;
     this.x = place.x;
     this.y = place.y;
     this.row = place.row;
