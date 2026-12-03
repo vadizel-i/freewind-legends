@@ -17,6 +17,8 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.woodDark, 1).fillRoundedRect(160, height / 2 - 10, width - 320, 20, 10);
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
+    this.failed = [];
+    this.load.on('loaderror', (f) => this.failed.push(f.key));
     const lab = !!this.registry.get('lab');
     // Только ?lab: цельные спрайты до рига (на них опирался бой, пока героев и мобов не нарезали на части)
     const legacy = ['haldor_body', 'naia_body', 'brute2', 'guardian'];
@@ -56,7 +58,19 @@ export class BootScene extends Phaser.Scene {
     preloadSfx(this);
   }
 
+  // Загрузка прошла с ошибками (обрыв сети при перезагрузке страницы): игру с дырами в ассетах не запускаем —
+  // в редком походе не хватало фона/музыки, и бой зависал. Показываем «тап — повторить» (перезагрузка страницы).
+  showOffline() {
+    const { width } = CONFIG.view, h = this.scale.gameSize.height;
+    console.warn('[boot] не загрузилось:', this.failed.join(', '));
+    this.add.text(width / 2, h / 2 - 40, 'Connection lost.\nTap to retry', {
+      fontFamily: '"Trebuchet MS", Verdana, sans-serif', fontSize: '40px', color: '#f3e6c4', align: 'center',
+    }).setOrigin(0.5);
+    this.input.once('pointerdown', () => location.reload());
+  }
+
   create() {
+    if (this.failed.length) { this.showOffline(); return; }
     initSfx(this.game);
     for (const id of CONFIG.party) this.makePortrait(CONFIG.heroes[id]);
     // Портреты обликов лидера (Aren / Mira): та же рамка, что у героя-лидера

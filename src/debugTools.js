@@ -8,6 +8,7 @@ import { copyStats, summary } from './playtest.js';
 // give legendary: Мантия надета; run N: «как будто пройдены походы до N» (state.debugSetRun), бой с первой волны.
 export function initDebugTools(game) {
   window.STATE = STATE;   // для консоли: STATE.run, STATE.gold ...
+  window.GAME = game;     // для консоли: GAME.scene.start('Battle', { type: 'rare' })
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:6px;bottom:calc(env(safe-area-inset-bottom) + 38px);z-index:11;display:flex;flex-direction:column;'
     + 'gap:4px;align-items:flex-start;font:11px monospace;';

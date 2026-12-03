@@ -1689,7 +1689,7 @@ export function tornado(s, { x0, x1, y, rowScale = 1, durationMs = 2000, tickMs 
         { x: x + side * (rb + 34 * rowScale), y: y - Phaser.Math.Between(6, 16), scale: (36 * rowScale) / 64, alpha: 0, duration: 440 });
     }
     // Урон: раз в tickMs, пока едет
-    while (el >= nextTick && nextTick <= durationMs) { nextTick += tickMs; onTick?.(x, hitHalfW * rowScale); }
+    while (el >= nextTick && nextTick <= durationMs) { nextTick += tickMs; try { onTick?.(x, hitHalfW * rowScale); } catch (err) { console.error('[tornado] onTick', err); } }   // исключение в тике (смерть врага) не должно ронять твин и весь кадр
   };
   return new Promise((res) => s.tweens.add({
     targets: st, t: 1, duration: total, ease: 'Linear', onUpdate: draw,
