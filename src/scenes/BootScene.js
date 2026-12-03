@@ -2,6 +2,7 @@ import { CONFIG } from '../config.js';
 import { css } from '../battle/textures.js';
 import { preloadMusic } from '../audio/music.js';
 import { preloadSfx, initSfx } from '../audio/sfx.js';
+import { STATE } from '../state.js';
 
 // Загрузка картинок и подготовка круглых портретов для карточек.
 export class BootScene extends Phaser.Scene {
@@ -62,7 +63,9 @@ export class BootScene extends Phaser.Scene {
     for (const look of CONFIG.leader.looks ?? []) if (leader) this.makePortrait({ ...leader, texture: look });
     // ?go=battle — сразу в бой (отладка); по умолчанию — лагерь
     const go = new URLSearchParams(location.search).get('go');
-    this.scene.start(this.registry.get('lab') ? 'Lab' : go === 'battle' ? 'Battle' : 'Camp');
+    // Лидер не выбран (новый игрок) — выбор лидера, затем сразу поход 1 (SPEC §14)
+    const first = !STATE.look ? 'LeaderSelect' : 'Camp';
+    this.scene.start(this.registry.get('lab') ? 'Lab' : go === 'battle' ? 'Battle' : first);
   }
 
   makePortrait(hero) {

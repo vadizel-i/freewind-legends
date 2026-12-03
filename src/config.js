@@ -688,6 +688,10 @@ export const CONFIG = {
   // (шмотки, ряд героев, Adventure), стек считается от нижнего края. Герои: масштаб = рост по config.formation
   // относительно высоты heroH × H, ряд: x — доля ширины, y — от верха панели вверх (px), k — множитель роста.
   // Апгрейд героя: +meta.levelMul HP и урона за уровень, цена по уровню costs[lv - 1], максимум maxLevel.
+  // Экран выбора лидера (src/scenes/LeaderSelectScene.js): карточка cardW×cardH, портрет portrait px, y — центр (доля
+  // высоты), gap — между карточками, btnGap — от низа карточки до центра кнопки Start, dim — затемнение фона лагеря. [ПРЕДЛОЖЕНИЕ]
+  leaderSelect: { cardW: 300, cardH: 400, portrait: 236, gap: 24, y: 0.42, btnW: 240, btnGap: 74, dim: 0.62 },
+
   camp: {
     fireY: 0.30, heroH: 0.165, panelPad: 46,
     // Живой огонь (CampScene.buildFire), координаты — доли текстуры bg_camp. Пламя — кроп фона с мягким краем,
