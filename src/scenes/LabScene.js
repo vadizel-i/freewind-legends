@@ -357,7 +357,11 @@ export class LabScene extends Phaser.Scene {
     if (!a?.alive) return Promise.resolve();
     return anim.starfall(a, {
       targets: this.foes(a), mantle: CONFIG.leader.costume === 'mantle', gold: this.goldPreview,
-      onStar: (t) => t.root.active && t.alive && anim.hit(t, { from: a, crit: true }),
+      onStar: (t) => {
+        if (!t.root.active || !t.alive) return;
+        anim.hit(t, { from: a, crit: true });
+        fx.floatNumber(this, t.x, t.y - t.height - 10, `${CONFIG.ult.damage}`, 'big');
+      },
     });
   }
 

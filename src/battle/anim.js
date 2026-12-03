@@ -1769,13 +1769,16 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   const big = new Promise((res) => s.time.delayedCall(last + B.delayMs, () =>
     fallingStar(s, { x: px, y: py }, bigTo, { ...c, size: B.size, fallMs: B.fallMs, trail: B.trail, tail: B.tail }, { mantle, gold, big: true }, res)));
   await big;
-  // Удар большой звезды: урон всем целям сразу
-  fx.puff(s, 'fx_glow', bigTo.x, bigTo.y, { size: c.flashSize * 0.5, tint: honey.l, alpha: c.flashAlpha, depth: 6500 },
-    { scale: (c.flashSize * 2) / 64, alpha: 0, duration: 560, ease: 'Sine.Out' });
-  fx.stars(s, bigTo.x, bigTo.y, c.sparkles * 2, { tint: honey.l, size: 30, dist: [40, 110] });
-  hit.forEach((h) => h());
+  // Удар большой звезды: урон всем целям сразу (крупные числа), затем пауза кадра, зум и тряска
   sfx.play('starfall_chord');
+  starImpact(s, bigTo, groundY, c, mantle);
+  hit.forEach((h) => h());
   portal.close(P.closeMs);
+  const I = c.impact, cam = s.cameras.main;
+  cam.zoom = I.zoom;
+  await freezeScene(s, I.hitStopMs);
+  s.tweens.add({ targets: cam, zoom: 1, duration: I.zoomMs, ease: 'Sine.Out' });
+  cam.shake(I.shakeMs, I.shake);
   await Promise.all(falls);
   // 3. Мантия: розово-золотая волна по земле и перья с неё
   if (mantle) {
@@ -1831,6 +1834,25 @@ function freezeScene(s, ms) {
     };
     game.events.on('step', step);
   });
+}
+
+// Удар большой звезды: тёплая вспышка honey (ADD, низкая альфа), лёгкий тёплый тон всего экрана (не белый),
+// две плоские волны по земле, звёздочки. Свои картинки, а не fx.* — не зависят от потолка частиц.
+function starImpact(s, at, groundY, c, mantle) {
+  const I = c.impact, L = s.layout, ADD = Phaser.BlendModes.ADD, flat = CONFIG.layout.zones.areaFlat;
+  const honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
+  const fade = (o, cfg) => s.tweens.add({ targets: o, ease: 'Sine.Out', ...cfg, onComplete: () => o.destroy() });
+  const flash = s.add.image(at.x, at.y, 'fx_glow').setTint(honey.m).setBlendMode(ADD).setDepth(6500).setAlpha(I.flashAlpha).setScale((I.flashSize * 0.4) / 64);
+  fade(flash, { scale: I.flashSize / 64, alpha: 0, duration: 560 });
+  const tone = s.add.rectangle(L.W / 2, L.scene.top + L.scene.h / 2, L.W, L.scene.h, honey.m, 1).setBlendMode(ADD).setDepth(6490).setAlpha(I.screenAlpha);
+  fade(tone, { alpha: 0, duration: I.screenMs, ease: 'Sine.In' });
+  [[mantle ? rose.l : honey.m, 1, 0], [honey.l, 0.78, 110]].forEach(([tint, k, delay]) => {
+    const r = s.add.image(at.x, groundY, 'fx_ring').setTint(tint).setBlendMode(ADD).setDepth(5000 + groundY).setAlpha(I.waveAlpha);
+    const sc = (L.W * I.wave * k) / r.width;
+    r.setScale(sc * 0.15, sc * 0.15 * flat);
+    fade(r, { scaleX: sc, scaleY: sc * flat, alpha: 0, duration: I.waveMs, delay, ease: 'Cubic.Out' });
+  });
+  fx.stars(s, at.x, at.y, c.sparkles * 2, { tint: honey.l, size: 30, dist: [40, 110] });
 }
 
 // Портал в sky: мягкое золотое свечение, кольцо и большая руна-звезда, которая медленно крутится.

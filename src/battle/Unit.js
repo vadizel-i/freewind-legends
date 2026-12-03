@@ -275,13 +275,13 @@ export class Unit {
   get sprite() { return this.root; }
   isBusy(now) { return now < this.busyUntil; }
 
-  damage(amount, { crit = false, from = null } = {}) {
+  damage(amount, { crit = false, from = null, big = false } = {}) {
     if (!this.alive) return;
     // Первые походы проиграть нельзя (config.meta.noLoseRuns): герой не падает ниже 1 HP
     const floor = this.side === 'hero' && this.scene.noLose ? 1 : 0;
     this.hp = Math.max(floor, this.hp - amount);
     this.hpShownAt = this.scene.time.now;
-    fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `${Math.round(amount)}`, crit ? 'crit' : 'dmg');
+    fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `${Math.round(amount)}`, big ? 'big' : crit ? 'crit' : 'dmg');
     if (this.hp <= 0) { anim.hitStop([this, from], CONFIG.anim.hit.hitStopMs); this.die(); return; }
     anim.hit(this, { from, crit });
   }

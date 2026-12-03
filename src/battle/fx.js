@@ -113,7 +113,7 @@ export function leafBurst(scene, x, y, n, { tints = [0x8fae48], size = 14, speed
 // Цифры урона: крупные, белые с тёмной обводкой, поп; лечение — зелёные.
 export function floatNumber(scene, x, y, text, kind = 'dmg') {
   const N = CONFIG.fx.numbers;
-  const size = kind === 'crit' ? N.critSize : kind === 'heal' ? N.healSize : N.dmgSize;
+  const size = kind === 'big' ? N.bigSize : kind === 'crit' ? N.critSize : kind === 'heal' ? N.healSize : N.dmgSize;
   const color = kind === 'heal' ? N.healColor : N.dmgColor;
   const t = scene.add.text(x + Phaser.Math.Between(-8, 8), y, text, {
     fontFamily: '"Trebuchet MS", Verdana, sans-serif', fontStyle: 'bold', fontSize: `${size}px`, color,

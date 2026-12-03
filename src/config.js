@@ -905,7 +905,8 @@ export const CONFIG = {
     maxParticles: 90,        // потолок частиц (пыль, шлейфы, всплески) на всю сцену
     // Цифры урона и лечения: поп, потом подъём и затухание
     numbers: {
-      dmgSize: 36, critSize: 48, healSize: 34, dmgColor: '#ffffff', healColor: '#c6f28a',
+      dmgSize: 36, critSize: 48, healSize: 34, bigSize: 66,   // bigSize — удар большой звезды ульты [ПРЕДЛОЖЕНИЕ]
+      dmgColor: '#ffffff', healColor: '#c6f28a',
       stroke: '#3b3428', strokeW: 7, popMs: 150, riseMs: 700, rise: 54,
     },
   },
@@ -1205,6 +1206,10 @@ export const CONFIG = {
       portal: { y: 0.24, size: 200, openMs: 260, alpha: 0.85, spinMs: 2400, leadMs: 80, closeMs: 460 },
       stars: 7, gapMs: [110, 40], fallMs: 340, slantDeg: 28, size: [70, 90], trail: 8, tail: 2.6, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
       big: { size: 170, fallMs: 420, delayMs: 60, trail: 12, tail: 3.2 },
+      // Удар большой звезды: hit-stop всей сцены hitStopMs, зум камеры zoom → 1 за zoomMs, мягкая тряска shakeMs/shake,
+      // волна по земле wave × ширины (waveMs), тёплая вспышка honey (ADD, flashAlpha) и лёгкий тёплый тон экрана
+      // screenAlpha — не белый. Числа урона — fx.numbers.bigSize.
+      impact: { hitStopMs: 80, zoom: 1.04, zoomMs: 460, shakeMs: 140, shake: 0.003, flashSize: 330, flashAlpha: 0.42, screenAlpha: 0.14, screenMs: 360, wave: 1.25, waveMs: 760, waveAlpha: 0.8 },
       mantle: {
         starsMul: 1.45, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
         waveMs: 900, waveWidth: 1.2, glowStrength: 4, glowColor: 0xffe39a,
