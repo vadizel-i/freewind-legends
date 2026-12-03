@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as sfx from '../audio/sfx.js';
 import * as anim from './anim.js';
 import * as fx from './fx.js';
 import { opaqueBox, texOf } from './formation.js';
@@ -153,7 +154,11 @@ export class Unit {
     if (!this.alive) return;
     this.wetUntil = this.scene.time.now + ms;
     this.wetSlow = slow;
-    if (!this.wet) { this.wet = true; this.wetClock = 0; this.bubbleClock = 0; this.applyTint(); }
+    if (!this.wet) {
+      this.wet = true; this.wetClock = 0; this.bubbleClock = 0; this.applyTint();
+      // Намок: тихий высокий всплеск чуть после удара сгустка (не сливается с его splash)
+      sfx.play('splash', { volume: CONFIG.sfx.wetVolume, rate: 1.35, delay: 140 });
+    }
   }
   isWet(now = this.scene.time.now) { return !!this.wet && now < this.wetUntil; }
   // Множитель скорости (1 — обычная)

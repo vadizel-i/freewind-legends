@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as sfx from '../audio/sfx.js';
 import { css } from '../battle/textures.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
@@ -119,6 +120,7 @@ class CardBase {
   }
 
   wiggle() {
+    sfx.play('ui_deny');
     this.scene.tweens.killTweensOf(this.root);
     this.pulse = null;
     this.readyShown = null;
@@ -128,6 +130,8 @@ class CardBase {
 
   showReady(r) {
     if (r === this.readyShown) return;
+    // Зарядилась (не при первом показе): card_ready, у ульты — ult_charge
+    if (r && this.readyShown === false) sfx.play(this.readySfx ?? 'card_ready');
     this.readyShown = r;
     this.pulse?.remove();
     this.pulse = null;
@@ -176,6 +180,7 @@ export class HeroCard extends CardBase {
   press() {
     if (!this.ready || this.scene.state !== 'fight') { this.wiggle(); return; }
     if (!this.onTap(this.unit)) return;
+    sfx.play('card_tap');
     this.cdStart = this.scene.time.now;
     this.showReady(false);
     this.scene.tweens.add({ targets: this.root, scale: 0.93, duration: 70, yoyo: true, ease: 'Quad.Out' });
@@ -197,6 +202,7 @@ export class UltCard extends CardBase {
   constructor(scene, leader, onTap) {
     super(scene);
     this.famName = 'rosewood';
+    this.readySfx = 'ult_charge';
     this.leader = leader;
     this.onTap = onTap;
     const need = CONFIG.ult.chargePerfects;

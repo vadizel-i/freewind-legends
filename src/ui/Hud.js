@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { isMuted, setMuted, play as sfx } from '../audio/sfx.js';
 import { ensurePlaque, ensureLuckFill, ensureComboChip, PLAQUE_PAD, css } from '../battle/textures.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
@@ -63,6 +64,43 @@ export class Hud {
     }).setOrigin(0.5);
     this.combo.add([this.comboChip, this.comboText]);
     this.comboOn = false;
+
+    // --- Кнопка звука (справа, под плашкой удачи): глушит музыку и SFX, состояние в localStorage ---
+    const Mu = CONFIG.hud.mute;
+    this.mute = scene.add.container(0, 0).setDepth(D + 6);
+    this.muteBg = scene.add.graphics();
+    this.muteIcon = scene.add.graphics();
+    this.mute.add([this.muteBg, this.muteIcon]);
+    const hit = Mu.size * 0.75;   // зона нажатия 1.5× от видимого размера
+    this.mute.setInteractive(new Phaser.Geom.Circle(0, 0, hit), Phaser.Geom.Circle.Contains);
+    this.mute.on('pointerdown', (p, lx, ly, e) => {
+      e?.stopPropagation();
+      setMuted(!isMuted());
+      if (!isMuted()) sfx('ui_click');
+      this.drawMute();
+      scene.tweens.add({ targets: this.mute, scale: { from: 0.88, to: 1 }, duration: 180, ease: 'Back.Out' });
+    });
+    this.drawMute();
+  }
+
+  // Круглая деревянная кнопка с динамиком: волны — звук включён, крест — выключен
+  drawMute() {
+    const Mu = CONFIG.hud.mute, col = CONFIG.colors, r = Mu.size / 2, off = isMuted();
+    this.muteBg.clear()
+      .fillStyle(col.ink, 0.35).fillCircle(0, 3, r + 2)
+      .fillStyle(col.woodDark, 1).fillCircle(0, 0, r + 2)
+      .fillStyle(col.wood, 1).fillCircle(0, 0, r - 1);
+    const g = this.muteIcon.clear(), c = off ? col.cream : col.gold, k = r / 22;
+    g.fillStyle(c, off ? 0.6 : 1)
+      .fillRect(-11 * k, -4.5 * k, 6 * k, 9 * k)
+      .fillTriangle(-6 * k, -4.5 * k, 2 * k, -11 * k, 2 * k, 11 * k)
+      .fillTriangle(-6 * k, -4.5 * k, 2 * k, 11 * k, -6 * k, 4.5 * k);
+    if (off) {
+      g.lineStyle(2.6 * k, c, 0.8).lineBetween(6 * k, -5 * k, 14 * k, 5 * k).lineBetween(6 * k, 5 * k, 14 * k, -5 * k);
+    } else {
+      g.lineStyle(2.4 * k, c, 1).beginPath().arc(2 * k, 0, 7 * k, -0.8, 0.8).strokePath()
+        .beginPath().arc(2 * k, 0, 12 * k, -0.85, 0.85).strokePath();
+    }
   }
 
   // Раскладка от верхнего края (safe-area + topPad)
@@ -95,6 +133,8 @@ export class Hud {
       this.ticks.fillStyle(col.fam.honey.l, 0.35).fillRect(b.x + b.w * v - 1, b.y + 5, 2, b.h - 10);
     }
     this.combo.setPosition(lx + L.w, top + L.h + L.combo.gap);
+    const Mu = CONFIG.hud.mute;
+    this.mute.setPosition(lx + L.w - Mu.size / 2, top + L.h + L.combo.gap + L.combo.h + Mu.gap + Mu.size / 2);
     this.dirty = true;
   }
 

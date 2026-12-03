@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import { css } from '../battle/textures.js';
 import { preloadMusic } from '../audio/music.js';
+import { preloadSfx, initSfx } from '../audio/sfx.js';
 
 // Загрузка картинок и подготовка круглых портретов для карточек.
 export class BootScene extends Phaser.Scene {
@@ -40,9 +41,11 @@ export class BootScene extends Phaser.Scene {
     this.load.image('bg_camp', 'assets/bg_camp.jpg');
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
     preloadMusic(this);
+    preloadSfx(this);
   }
 
   create() {
+    initSfx(this.game);
     for (const id of CONFIG.party) this.makePortrait(CONFIG.heroes[id]);
     // Портреты обликов лидера (Aren / Mira): та же рамка, что у героя-лидера
     const leader = Object.values(CONFIG.heroes).find((h) => h.leader);

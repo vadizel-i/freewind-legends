@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as sfx from '../audio/sfx.js';
 
 // DOM-панель лаборатории: кнопки, ползунки, «Copy config». Меняет CONFIG вживую.
 const CSS = `
@@ -124,6 +125,13 @@ export class LabPanel {
         this.buttons(actions, (o) => o.value === lab.currentAction, (o) => lab.play(o.value)),
         this.h('div', { className: 'note', textContent: 'Действие: выбранный персонаж → цель. «Своя атака» — из def.attackAnim (страж — энергия из ядра).' })),
       ...(branch ? this.group(`Числа: ${branch}`, ...this.autoSliders(branch)) : []),
+      ...this.group('Звуки',
+        this.buttons(sfx.ids().map((id) => opt(id, id)), () => false, (o) => {
+          const snd = sfx.play(o.value, o.value === 'tornado' ? { loop: true } : {});
+          if (o.value === 'tornado') setTimeout(() => sfx.fadeOut(snd, lab, 400), 2000);
+        }),
+        this.slider('volume', CONFIG.sfx, 'volume', 0, 1, 0.01, 'sfx'),
+        this.h('div', { className: 'note', textContent: 'Кнопка — сыграть id (случайный вариант, разброс высоты). Действия на стенде сами играют свои звуки. До первого касания звук заблокирован браузером.' })),
       ...this.group('Просмотр',
         this.buttons([0.25, 0.5, 1].map((s) => opt(`${s}×`, s)), (o) => o.value === lab.speed, (o) => { lab.setSpeed(o.value); this.render(); }),
         this.buttons([opt('Повтор', 'repeat'), opt('Опоры и хитбоксы', 'debug')],

@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import * as sfx from '../audio/sfx.js';
 import { track, debugFrame } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
 import { SparkSystem } from '../battle/Sparks.js';
@@ -136,6 +137,7 @@ export class BattleScene extends Phaser.Scene {
       (formation.halfWidth(this, this.layout, CONFIG.enemies[b], 1) > formation.halfWidth(this, this.layout, CONFIG.enemies[a], 1) ? b : a));
     this.setLadder(widest, queue.length);
     this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
+    sfx.play('wave_start');
     this.hud.waveStart(i);
     queue.forEach((type, k) => {
       this.time.delayedCall(k * w.spawnGapMs, () => {
@@ -572,11 +574,14 @@ export class BattleScene extends Phaser.Scene {
   onSparkResult(result, x, y, dtMs, timeout) {
     this.stats[result]++;
     const s = CONFIG.sparks;
+    if (!(result === 'miss' && timeout)) sfx.play(`spark_${result}`);
     if (result === 'miss') {
       this.streak = 0;
       if (!timeout) this.floatText(x, y - 50, CONFIG.text.miss, '#e8dcc0', 26);
     } else {
+      const m0 = this.comboMult();
       this.streak++;
+      if (this.comboMult() > m0) sfx.play('combo_up', { delay: 90 });
       const r = s[result];
       const gained = Math.round(r.score * this.comboMult());
       this.score += gained;
@@ -621,6 +626,7 @@ export class BattleScene extends Phaser.Scene {
     this.endedAt = this.time.now;
     this.sparks.clear();
     if (result === 'win') this.aliveHeroes().forEach((h) => anim.victory(h));
+    sfx.play(result === 'win' ? 'victory' : 'defeat');
     playMusic(this, 'camp');
     track('run_end', {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,

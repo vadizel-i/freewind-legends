@@ -259,6 +259,44 @@ export const CONFIG = {
     },
   },
 
+  // Звуки (src/audio/sfx.js, docs/TASK_sfx.md): assets/sfx/<id>[_N].ogg|mp3. volume — общая (≈0.7 от музыки),
+  // у id: n — число вариантов (_1.._n, случайный без повтора подряд), v — множитель громкости, noPitch — без
+  // разброса высоты (pitch ±pitch), duck — приглушить музыку на duck.amount на время звука.
+  // maxSame — сколько одинаковых id звучат одновременно, minGapMs — минимальный интервал одного id.
+  // [ПРЕДЛОЖЕНИЕ] cast_magic — только скиллы посохом (сгусток Naia, залп и смерч Aren), на выбросе; обычный каст — staff_swing.
+  // low — фоновые звуки: не играют, если всего звучит maxTotal и больше (каша в волне).
+  sfx: {
+    volume: 0.35,
+    pitch: 0.04,
+    maxSame: 3,
+    maxTotal: 10,
+    minGapMs: 40,
+    stepGapMs: 250,              // step_heavy — не чаще раза в stepGapMs на юнита
+    duck: { amount: 0.3, fadeMs: 200 },
+    ids: {
+      ui_click: { n: 3, noPitch: true }, ui_confirm: { noPitch: true }, ui_back: { noPitch: true }, ui_deny: { noPitch: true },
+      card_tap: { n: 3 }, card_ready: { noPitch: true },
+      spark_perfect: {}, spark_good: {}, spark_miss: { v: 0.8 },
+      luck_twinkle: { n: 3, v: 0.7, low: true }, combo_up: { noPitch: true },
+      hit_light: { n: 3, v: 0.8, low: true }, hit_heavy: { n: 2 }, brute_grunt: { v: 0.9 },
+      shield_bash: { n: 2 }, shield_wave: {},
+      step_heavy: { n: 2, v: 0.5, low: true },
+      staff_swing: { n: 3, v: 0.8 }, cast_magic: { v: 0.7 },
+      leaf: { n: 3, v: 0.6, low: true }, tornado: { v: 0.9 }, heal: {},
+      spirit_cast: {}, seed_hit: { v: 0.8 },
+      water_orb: { n: 2 }, splash: { n: 2 },
+      slime_jump: { n: 3, v: 0.4, low: true }, slime_hit: { n: 2, v: 0.8, low: true }, slime_die: {}, enemy_poof: { n: 2 },
+      boss_entry: { noPitch: true }, boss_charge: {}, boss_beam: {},
+      ult_charge: { noPitch: true }, star: { n: 3, v: 0.7 }, starfall_chord: { noPitch: true, duck: true },
+      wave_start: { noPitch: true }, hero_join: { noPitch: true }, hero_ko: {},
+      victory: { noPitch: true, duck: true }, defeat: { noPitch: true, duck: true },
+      chest_drop: {}, chest_shake: { n: 3 }, chest_open: { noPitch: true, duck: true }, item_reveal: { noPitch: true },
+      coins: {}, level_up: { noPitch: true }, equip: {},
+    },
+    // Мокрый враг (скилл Naia): тихий всплеск в момент, когда враг намок
+    wetVolume: 0.45,
+  },
+
   // Ход похода: какой фон на каких волнах, марш между волнами, босс.
   // Сегмент босса играется, только если в config.enemies есть запись enemy (guardian — древесный страж).
   run: {
@@ -352,6 +390,8 @@ export const CONFIG = {
       barX: 92, barY: 50, barW: 240, barH: 30, tick: 0.25, sparkles: 3,
       combo: { w: 128, h: 34, gap: 8, font: 18, popMs: 260 },
     },
+    // Кнопка звука: круг size px справа под чипом комбо (gap — отступ от чипа), глушит музыку и SFX
+    mute: { size: 44, gap: 10 },
   },
 
   colors: {

@@ -16,6 +16,7 @@ export function playMusic(scene, id) {
   const M = CONFIG.music;
   const t = M.tracks[id];
   if (!t || !scene.cache.audio.exists(t.key)) return;
+  musicScene = scene;
   // Тот же трек: только довести громкость (твин мог оборваться вместе с прошлой сценой)
   if (current?.id === id) { fadeTo(scene, current.sound, M.volume * (t.volume ?? 1)); return; }
   // До первого касания браузер не даёт звук — стартуем после разблокировки
@@ -39,6 +40,26 @@ export function playMusic(scene, id) {
 // Треки, которые затухают. Твины живут на сцене, поэтому при её перезапуске затухание
 // может оборваться — следующий playMusic подхватывает их отсюда.
 const fading = new Set();
+
+// Мягкое приглушение музыки (аккорд ульты, сундук, победа): вниз на config.sfx.duck.amount за fadeMs,
+// держится holdMs, обратно. Во время кроссфейда трека не трогает громкость.
+let musicScene = null;
+const duck = { k: 1 };
+let duckTween = null;
+export function duckMusic(holdMs) {
+  const s = musicScene, snd = current?.sound;
+  if (!snd || !s?.sys?.isActive()) return;
+  const D = CONFIG.sfx.duck, t = CONFIG.music.tracks[current.id];
+  const base = CONFIG.music.volume * (t.volume ?? 1);
+  const apply = () => { if (current?.sound === snd && !s.tweens.isTweening(snd)) snd.volume = base * duck.k; };
+  duckTween?.stop();
+  duckTween = s.tweens.add({
+    targets: duck, k: 1 - D.amount, duration: D.fadeMs, ease: 'Sine.InOut', onUpdate: apply,
+    onComplete: () => {
+      duckTween = s.tweens.add({ targets: duck, k: 1, delay: Math.max(0, holdMs - D.fadeMs), duration: D.fadeMs * 2, ease: 'Sine.InOut', onUpdate: apply });
+    },
+  });
+}
 
 function fadeTo(scene, snd, volume, onComplete) {
   scene.tweens.killTweensOf(snd);

@@ -2,6 +2,7 @@ import { CONFIG } from '../config.js';
 import * as fx from './fx.js';
 import { zoneBand } from './layout.js';
 import { rigZero, rigAdd, RIG_KEYS } from './rig.js';
+import * as sfx from '../audio/sfx.js';
 
 // Анимации персонажей. Каждое действие: подготовка → действие → доводка, без Linear.
 // Функции принимают юнита (его Container и слои позы) и параметры, возвращают Promise.
@@ -410,6 +411,7 @@ export async function cast(u, { target, point, kind = 'water', onImpact, scale =
   const token = ++u.actToken;
   const impact = once(onImpact);
   const pr = A().projectiles[kind];
+  sfx.play(kind === 'seed' ? 'spirit_cast' : 'staff_swing');
   const hp = handPoint(u);
   const glow = fx.glow(s, hp.x, hp.y - c.rise, { size: c.glowRadius * 3 * scale, tint: pr.color, alpha: 0, depth: u.y + 3 });
   const gBase = glow.scaleX;
@@ -524,6 +526,7 @@ export function waterOrb(s, from, to, { floorY = to.y, radius = 120, gold = fals
   const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - c.arcHeight };
   const st = { t: 0 };
   let frame = 0;
+  sfx.play('water_orb');
   const T = c.flightMs / 1000;
   return new Promise((res) => s.tweens.add({
     targets: st, t: 1, duration: c.flightMs, ease: 'Sine.InOut',
@@ -557,6 +560,7 @@ export function waterOrb(s, from, to, { floorY = to.y, radius = 120, gold = fals
       fx.splash(s, to.x, to.y, c.splashUp, { tint: p.color, size: R * 0.55, speed: c.splashSpeed, gravity: c.gravity, ms: 720, spread: 0.55 });
       fx.splash(s, to.x, to.y, Math.round(c.splashUp / 3), { tint: p.core, size: R * 0.4, speed: c.splashSpeed, gravity: c.gravity, ms: 640, spread: 0.7, add: true });
       puddle(s, to.x, floorY, radius * c.puddle);
+      sfx.play('splash');
       onImpact?.();
       res();
     },
@@ -594,6 +598,8 @@ export async function hit(u, { from = null, crit = false } = {}) {
   const dir = from ? (Math.sign(u.x - from.x) || -u.facingDir) : -u.facingDir;
   // Тяжёлый удар (щит): отброс и сплющивание сильнее
   const heavy = from?.heavyHit;
+  // Тяжёлый удар озвучивает атакующий (hit_heavy / shield_bash), тут — обычный
+  if (!heavy) sfx.play(u.jelly ? 'slime_hit' : 'hit_light');
   const k = (crit ? c.critMul : 1) * (heavy?.knockMul ?? 1);
   const q = heavy?.squashMul ?? 1;
   await wait(u, c.hitStopMs);
@@ -623,6 +629,7 @@ export async function hit(u, { from = null, crit = false } = {}) {
 
 export async function knockout(u) {
   const c = A().knockout;
+  sfx.play('hero_ko');
   u.actToken++; u.hitToken++;
   stopLayer(u, u.act); stopLayer(u, u.react); stopLayer(u, u.rigAct); stopLayer(u, u.rigReact);
   u.depthBias = 0;
@@ -667,6 +674,7 @@ export async function slimeJump(u, { dx = 0, durationMs = A().slimeJump.labDurat
   const tw0 = Math.max(80, durationMs - tc - ta - c.landMs);
   // Сетка (jelly.js): низ растекается в приседе, на взлёте собирается; верх и хвост запаздывают сами (пружина lag)
   const J = u.jelly?.s;
+  if (u.scene.cameras.main.worldView.contains(u.x, u.y - 10)) sfx.play('slime_jump');
   const spread = (v, ms, ease) => (J ? tw(u, { targets: J, spread: v, duration: ms, ease }) : null);
   await Promise.all([
     tw(u, { targets: a, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.8, duration: tc, ease: 'Quad.Out' }),
@@ -718,6 +726,7 @@ export async function lunge(u, { target, onImpact } = {}) {
     u.heavyHit = { knockMul: c.knockMul, squashMul: c.squashMul };
     dust(u, c.dust);
     u.scene.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+    sfx.play('hit_heavy');
   }
   impact();
   u.heavyHit = null;
@@ -731,7 +740,8 @@ export async function bruteSmash(u, { target, onImpact } = {}) {
   const c = A().bruteSmash, a = u.act, d = u.facingDir, s = u.scene;
   const token = ++u.actToken;
   const impact = once(onImpact);
-  // Замах: корпус назад, присед, чуть вверх
+  // Замах: корпус назад, присед, чуть вверх; рык на замахе
+  sfx.play('brute_grunt');
   await tw(u, { targets: a, x: -d * c.back, oy: -c.rise, rot: -c.backDeg * DEG, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Sine.InOut' });
   if (token !== u.actToken) return impact();
   if (c.holdMs > 0) await new Promise((res) => s.time.delayedCall(c.holdMs, res));
@@ -749,6 +759,7 @@ export async function bruteSmash(u, { target, onImpact } = {}) {
   }
   dust(u, c.dustFeet);
   s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  sfx.play('hit_heavy');
   u.heavyHit = { knockMul: c.knockMul, squashMul: c.squashMul };
   impact();
   u.heavyHit = null;
@@ -767,6 +778,7 @@ export async function bossAttack(u, { target, onImpact } = {}) {
   if (token !== u.actToken) return;
   await tw(u, { targets: a, oy: 0, x: d * c.dist, rot: -c.leanDeg * DEG * 0.8, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.strikeMs, ease: 'Quad.In' });
   u.scene.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  sfx.play('hit_heavy');
   dust(u, 5);
   onImpact?.();
   if (token !== u.actToken) return;
@@ -793,6 +805,7 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
         { x: q.x, y: q.y, scale: 0.01, alpha: 0.2, duration: c.windupMs * 0.4, ease: 'Quad.In' });
     });
   }
+  sfx.play('boss_charge');
   fx.ring(s, u.x, u.y, { size: c.groundRing * u.rowScale, tint: fam.honey.m, alpha: 0.6, ms: c.windupMs, depth: u.y - 1, flat: CONFIG.layout.zones.areaFlat });
   await Promise.all([
     tw(u, { targets: a, x: -d * c.back, rot: -c.leanDeg * DEG, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, duration: c.windupMs, ease: 'Sine.InOut' }),
@@ -820,6 +833,7 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   const hitGlow = fx.glow(s, to.x, to.y, { size: c.flashSize, tint: fam.honey.l, alpha: 0, depth: 6004 });
   const hk = hitGlow.scaleX;
   // Выброс: тело подаётся вперёд, потом луч отжимает его назад
+  sfx.play('boss_beam');
   tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.4 * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.beamGrowMs, ease: 'Quad.Out' });
   await new Promise((res) => s.tweens.add({ targets: layers, scaleX: lenScale, duration: c.beamGrowMs, ease: 'Quad.Out', onComplete: res }));
   // Касание: урон, свечение и кольцо на цели, долгая слабая тряска
@@ -888,7 +902,7 @@ export async function stomp(u, { dx = 0, durationMs = 600 } = {}) {
       a.sy = 1 - c.squash * (1 - up);
       a.sx = 1 + c.squash * 0.6 * (1 - up);
       const n = Math.floor(ph / Math.PI + 0.001);
-      if (n !== last) { last = n; dust(u, c.dust); }
+      if (n !== last) { last = n; dust(u, c.dust); sfx.step(u); }
     },
   });
   if (token === u.actToken) await tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' });
@@ -931,6 +945,7 @@ export async function glide(u, { dx = 0, durationMs = 600 } = {}) {
 // Сплющивание, исчезновение, всплеск частиц. Искры удачи — luckSparks (летят в HUD).
 export async function enemyDeath(u) {
   const c = A().enemyDeath, s = u.scene;
+  sfx.play(u.jelly ? 'slime_die' : 'enemy_poof');
   u.actToken++; u.hitToken++;
   stopLayer(u, u.act);
   setIdle(u, 'none', 100);
@@ -968,7 +983,7 @@ export function luckSparks(scene, from, to, onArrive) {
           dot.setPosition(x, y); glow.setPosition(x, y);
           dot.setScale((26 / 64) * (1 - t * 0.4)).setRotation(t * 4);
         },
-        onComplete: () => { dot.destroy(); glow.destroy(); onArrive?.(); },
+        onComplete: () => { dot.destroy(); glow.destroy(); sfx.play('luck_twinkle'); onArrive?.(); },
       });
     });
   }
@@ -980,6 +995,7 @@ export function luckSparks(scene, from, to, onArrive) {
 export async function bossEntry(u) {
   const c = A().bossEntry, a = u.act, s = u.scene, cam = s.cameras.main;
   u.actToken++;
+  sfx.play('boss_entry');
   a.oy = -c.dropHeight; a.sy = 1 + c.stretch; a.sx = 1 - c.stretch * 0.6;
   u.root.setAlpha(1);
   await tw(u, { targets: a, oy: 0, duration: c.fallMs, ease: 'Quad.In' });
@@ -1031,6 +1047,7 @@ export async function staffCast(u, { target, point, kind = 'water', onImpact, sc
   const impact = once(onImpact);
   const pr = A().projectiles[kind];
   const tip0 = u.tipWorld;
+  sfx.play('staff_swing');
   const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * scale, tint: pr.color, alpha: 0, depth: 6000 });
   const gBase = glowImg.scaleX;
   glowImg.setScale(gBase * 0.3);
@@ -1070,6 +1087,7 @@ export async function staffCast(u, { target, point, kind = 'water', onImpact, sc
     ? waterOrb(s, from, to, { ...orb, gold, onImpact: impact })
     : projectile(s, from, to, kind, { onImpact: impact, scale, gold });
   tipFlash(u, pr.color, pr.core);
+  if (orb) sfx.play('cast_magic');
   s.tweens.add({ targets: glowImg, scale: gBase * 1.6, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glowImg.destroy() });
   s.tweens.add({ targets: core, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => core.destroy() });
   // 4. Отдача корпуса
@@ -1127,6 +1145,7 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   s.tweens.killTweensOf(ww);
   ww.setBlendMode(Phaser.BlendModes.ADD).setAlpha(c.flashAlpha);
   s.tweens.add({ targets: ww, alpha: 0, duration: c.flashMs, ease: 'Quad.Out', onComplete: () => ww.setBlendMode(Phaser.BlendModes.NORMAL) });
+  sfx.play('shield_bash');
   fx.ring(s, p.x + d * 14, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });
   fx.stars(s, p.x + d * 18, p.y, c.stars, { tint: CONFIG.colors.goldLight, size: 30 });
   dust(u, c.dust);
@@ -1211,6 +1230,7 @@ export function shieldWave(s, { x, y, rx, ry, dir = 1, gold = false, targets = [
   cg.setScale(c.crackGlow / 64, (c.crackGlow * flat) / 64);
   s.tweens.add({ targets: [cr, cg], alpha: 0, duration: c.cracksMs, ease: 'Quad.Out', onComplete: () => { cr.destroy(); cg.destroy(); } });
   s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  sfx.play('shield_wave');
   // Пыль и камешки по краю, когда волна проходит доли dustAt
   const marks = [...c.dustAt];
   const pebblesEach = Math.ceil(c.pebbles / Math.max(1, marks.length));
@@ -1280,6 +1300,7 @@ export async function heal(u, { target, onImpact } = {}) {
   const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize, tint: c.color, alpha: 0, depth: 6000 });
   const core = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 0.45, tint: c.color2, alpha: 0, depth: 6001 });
   if (u.weapon) { stickToTip(u, glowImg); stickToTip(u, core); }
+  sfx.play('heal');
   // 1. Посох поднимается вертикально
   await Promise.all([
     u.weapon ? tw(u, { targets: w, rot: -(wcfg.angle * DEG), y: -c.lift, duration: c.raiseMs, ease: 'Back.Out' }) : null,
@@ -1373,6 +1394,8 @@ async function staffSwing(u, tint, core) {
   const glowImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 1.2, tint, alpha: 0, depth: 6000 });
   const coreImg = fx.glow(s, tip0.x, tip0.y, { size: c.glowSize * 0.5, tint: core, alpha: 0, depth: 6001 });
   if (u.weapon) { stickToTip(u, glowImg); stickToTip(u, coreImg); }
+  sfx.play('staff_swing');
+  sfx.play('cast_magic', { delay: c.windupMs });
   for (let i = 0; i < c.gather; i++) {
     const ang = Math.random() * Math.PI * 2, rr = c.gatherRadius * Phaser.Math.FloatBetween(0.7, 1.2);
     fx.puff(s, 'fx_glow', tip0.x + Math.cos(ang) * rr, tip0.y + Math.sin(ang) * rr, { size: 14, tint: core, alpha: 0.9, depth: 6001 },
@@ -1426,6 +1449,7 @@ export async function leafVolley(u, { points = [], onLeaf, radius = 110, stagger
   const flat = CONFIG.layout.zones.areaFlat;
   const flights = points.map((pt, i) => new Promise((res) => s.time.delayedCall(i * staggerMs, () => {
     const from = u.tipWorld ?? handPoint(u);
+    sfx.play('leaf');
     projectile(s, from, pt, 'leaf', {
       scale: c.leafScale, arcHeight: c.arcs[i % c.arcs.length], flightMs: c.flightMs + i * 25, gold,
       onImpact: () => {
@@ -1466,6 +1490,9 @@ export function tornado(s, { x0, x1, y, rowScale = 1, durationMs = 2000, tickMs 
   const leaves = Array.from({ length: c.leaves }, (_, i) => s.add.image(x0, y, 'fx_leaf').setTint(tints[i % 3]).setScale((15 * rowScale) / 48).setAlpha(0));
   const total = durationMs + c.fadeMs;
   const st = { t: 0 };
+  // Звук на всю жизнь смерча, гаснет вместе с ним
+  const snd = sfx.play('tornado', { loop: true });
+  s.time.delayedCall(durationMs, () => sfx.fadeOut(snd, s, c.fadeMs));
   let nextTick = tickMs * 0.5, nextDust = 0;
   const draw = () => {
     const el = st.t * total, tm = el / 1000;
@@ -1529,7 +1556,7 @@ export function tornado(s, { x0, x1, y, rowScale = 1, durationMs = 2000, tickMs 
   };
   return new Promise((res) => s.tweens.add({
     targets: st, t: 1, duration: total, ease: 'Linear', onUpdate: draw,
-    onComplete: () => { g.destroy(); shadow.destroy(); glow.destroy(); leaves.forEach((l) => l.destroy()); res(); },
+    onComplete: () => { g.destroy(); shadow.destroy(); glow.destroy(); leaves.forEach((l) => l.destroy()); if (snd?.manager) snd.stop(); res(); },
   }));
 }
 
@@ -1601,6 +1628,7 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
         fx.puff(s, 'fx_glow', to.x, to.y, { size: c.flashSize * 0.3, tint: honey.l, alpha: c.flashAlpha, depth: 6500 },
           { scale: c.flashSize / 64, alpha: 0, duration: 440, ease: 'Sine.Out' });
         fx.stars(s, to.x, to.y, c.sparkles, { tint: honey.l, size: 24 });
+        sfx.play('star');
         fx.ring(s, to.x, fy - 2, { size: 130 * (t?.rowScale ?? 1), tint: mantle ? rose.l : honey.m, alpha: 0.75, ms: 480, flat, depth: fy - 1 });
         if (gold) fx.ring(s, to.x, to.y, { size: c.flashSize * 0.9, tint: honey.m, alpha: 0.7, ms: 460 });
         if (t) hit.get(t)?.();
@@ -1610,6 +1638,7 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   }
   await Promise.all(falls);
   hit.forEach((h) => h());
+  sfx.play('starfall_chord');
   // 3. Мантия: розово-золотая волна по земле и перья с неё
   if (mantle) {
     const xs = list.length ? list.map((t) => t.x) : [L.W * 0.7];
