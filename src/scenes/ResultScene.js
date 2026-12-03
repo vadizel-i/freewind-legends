@@ -87,6 +87,7 @@ export class ResultScene extends Phaser.Scene {
   async leave() {
     this.input.removeAllListeners();
     await this.tween({ targets: this.shade, fillAlpha: 1, duration: 380, ease: 'Sine.In' });
+    this.scene.stop('Battle');   // бой остаётся под итогами: без этого он рисуется поверх лагеря
     this.scene.start('Camp');
   }
 
