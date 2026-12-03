@@ -11,34 +11,10 @@ import { makeButton, popIn } from '../ui/Button.js';
 import { Hints } from '../ui/Hint.js';
 import * as anim from '../battle/anim.js';
 import { scriptFor } from '../script.js';
-import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins, hasNewGear, markGearSeen } from '../state.js';
+import { STATE, save, loadout, owns, spendGold, takeJoins, hasNewGear } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 const UI = 9000;          // слои интерфейса выше героев (глубина героя = его y)
-const SHEET = 9500;
-const SLOTS = ['weapon', 'necklace', 'costume'];
-
-// Рамка слота снаряжения: обычная — светлое дерево, редкая — pistachio, легендарная — rosewood (config.rarities)
-function slotTexture(scene, rarity, size) {
-  const key = `camp_slot_${rarity ?? 'empty'}_${size}`;
-  if (scene.textures.exists(key)) return key;
-  const P = PLAQUE_PAD, col = CONFIG.colors, r = 22;
-  const t = scene.textures.createCanvas(key, size + P * 2, size + P * 2);
-  const ctx = t.getContext();
-  const rr = (x, y, w, h, rad) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, rad); };
-  ctx.fillStyle = 'rgba(59,42,46,0.45)'; rr(P + 2, P + 5, size, size, r); ctx.fill();
-  const g = ctx.createLinearGradient(0, P, 0, P + size);
-  g.addColorStop(0, '#5a4338'); g.addColorStop(1, '#3f2f2f');
-  ctx.fillStyle = g; rr(P, P, size, size, r); ctx.fill();
-  const edge = rarity === 'legendary' ? css(col.fam.rosewood.m) : rarity === 'rare' ? css(col.fam.pistachio.m) : rarity === 'common' ? '#b08d68' : 'rgba(255,243,214,0.22)';
-  ctx.lineWidth = rarity ? 6 : 3; ctx.strokeStyle = edge;
-  if (!rarity) ctx.setLineDash([10, 8]);
-  rr(P + 3, P + 3, size - 6, size - 6, r - 3); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.lineWidth = 3; ctx.strokeStyle = css(col.ink); rr(P, P, size, size, r); ctx.stroke();
-  t.refresh();
-  return key;
-}
 
 // Лагерь: герои у костра, снаряжение лидера, апгрейды, кнопка Adventure (docs/TASK_meta.md п.4).
 export class CampScene extends Phaser.Scene {
@@ -56,7 +32,7 @@ export class CampScene extends Phaser.Scene {
     this.enemies = [];
     this.noLose = false;
     this.ui = [];          // пересобираемые объекты (слоты, ряд героев)
-    this.sheet = null;
+    this.gearOpen = false;
     this.camp = scriptFor(STATE.run).camp ?? {};   // что открыто по сценарию: gear (кнопка снаряжения), upgrade (плашки)
     this.joining = takeJoins().filter((id) => CONFIG.heroes[id]);   // новички после похода: выходят сценкой, пока их нет в сцене и в ряду
 
@@ -71,11 +47,13 @@ export class CampScene extends Phaser.Scene {
     this.buildGearButton();
     this.adventure = makeButton(this, B.x, this.btnY, { w: B.w, h: B.h, label: CONFIG.text.adventure, size: B.size, depth: UI, onTap: () => this.openExpedition() });
     this.adventure.label.y = B.labelY;
+    // Зона нажатия: по высоте 1.5×, по ширине +24 px — иначе заходит на кнопку снаряжения слева
+    this.adventure.setSize(B.w + 24, B.h * 1.5); this.adventure.input.hitArea.setSize(B.w + 24, B.h * 1.5);
     this.adventure.add(this.add.text(0, B.subY, `${B.sub} ${STATE.run}`, { fontFamily: FONT, fontStyle: 'bold', fontSize: `${B.subSize}px`, color: css(col.fam.honey.d), resolution: 2 }).setOrigin(0.5));
     popIn(this, this.adventure, 120);
     this.tweens.add({ targets: this.adventure, scale: 1.035, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 900 });
     // Ресайз (поворот, смена высоты игры): раскладка считается от H и safe-area — пересобираем сцену.
-    // Пока открыта шторка, выбор похода или идёт сценка героя — не трогаем (раскладка обновится при следующем входе)
+    // Пока открыт экран снаряжения, выбор похода или идёт сценка героя — не трогаем (раскладка обновится при следующем входе)
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => { this.scale.off('resize', this.onResize, this); this.heroes.forEach((u) => u.destroy()); });
     this.hints = new Hints(this, this.hintTargets());
@@ -85,7 +63,7 @@ export class CampScene extends Phaser.Scene {
   }
 
   onResize() {
-    if (this.sheet || this.joining.length || this.scene.isActive('Expedition')) return;
+    if (this.gearOpen || this.joining.length || this.scene.isActive('Expedition')) return;
     if (this.scale.height === this.H && this.scale.width === this.W) return;
     this.scene.restart();
   }
@@ -98,7 +76,6 @@ export class CampScene extends Phaser.Scene {
     const at = (id, x, y) => ({ x, y, r: H[id].r, side: H[id].side, edge: H[id].edge });   // side/edge — где стоит плашка (config.hints)
     return {
       gear: () => (this.gearBtn ? at('gear', this.gearBtn.x, this.gearBtn.y) : null),               // кнопка снаряжения с рюкзаком
-      equip: () => (this.sheet && this.equipBtn ? at('equip', this.equipBtn.x, this.sheetBody.body.y + this.equipBtn.y) : null),   // кнопка Equip в шторке
       go: () => at('go', this.adventure.x, this.adventure.y),                                        // кнопка Adventure
       upgrade: () => (this.upBtn ? at('upgrade', this.upBtn.x, this.upBtn.y) : null),             // кнопка апгрейда лидера
     };
@@ -106,10 +83,9 @@ export class CampScene extends Phaser.Scene {
 
   // Какие подсказки сейчас уместны (условия переоцениваются каждый кадр; offer идемпотентна)
   offerHints() {
-    const free = this.input.enabled && !this.sheet && !this.adventure.disabled && !this.joining.length;
+    const free = this.input.enabled && !this.gearOpen && !this.adventure.disabled && !this.joining.length;
     const weaponOwned = Object.keys(CONFIG.items).some((k) => CONFIG.items[k].slot === 'weapon' && owns(k));
-    this.hints.offer('gear', () => this.input.enabled && !this.sheet && !STATE.equipped.weapon && weaponOwned && !!this.gearBtn);
-    this.hints.offer('equip', () => !!this.sheet && this.sheetSlot === 'weapon' && !STATE.equipped.weapon);
+    this.hints.offer('gear', () => this.input.enabled && !this.gearOpen && !STATE.equipped.weapon && weaponOwned && !!this.gearBtn);
     this.hints.offer('go', () => free && !!STATE.equipped.weapon && STATE.run === 2);
     const lead = Object.keys(CONFIG.heroes).find((id) => CONFIG.heroes[id].leader), lv = STATE.levels[lead] ?? 1, U = CONFIG.camp.upgrade;
     this.hints.offer('upgrade', () => free && STATE.run >= 3 && lv < U.maxLevel && STATE.gold >= U.costs[lv - 1]);
@@ -311,12 +287,22 @@ export class CampScene extends Phaser.Scene {
     this.tweens.add({ targets: [this.coin, this.goldText], scale: '*=1.12', duration: 100, yoyo: true });
   }
 
-  // Тап по лидеру / кнопке снаряжения: пока шторка выбора вещи (экран Gear — UI3)
+  // Тап по лидеру / кнопке снаряжения: экран Gear поверх лагеря (src/scenes/GearScene.js)
   openGear() {
-    if (!this.camp.gear || this.sheet || this.joining.length) return;
-    markGearSeen();
-    this.gearDot?.setVisible(false);
-    this.openSheet('weapon');
+    if (!this.camp.gear || this.gearOpen || this.joining.length || this.scene.isActive('Gear')) return;
+    this.gearOpen = true;
+    this.hints.done('gear');
+    this.gearDot?.setVisible(false);   // сам экран помечает вещи увиденными (markGearSeen)
+    this.input.enabled = false;
+    this.scene.launch('Gear');
+  }
+
+  // Экран Gear закрыт: лидер в сцене получает надетое, ресайз, пока он был открыт, пересобирает лагерь
+  onGearClosed() {
+    this.gearOpen = false;
+    this.input.enabled = true;
+    this.applyGear();
+    this.onResize();
   }
 
   // Кнопка снаряжения (после похода 1): гнездо ui_socket слева внизу, внутри рюкзак; новая вещь — точка «!»
@@ -324,7 +310,7 @@ export class CampScene extends Phaser.Scene {
     this.gearBtn = null;
     if (!this.camp.gear) return;
     const Bg = CONFIG.camp.bag, col = CONFIG.colors, y = this.btnY, k = Bg.w / this.textures.get('ui_socket').getSourceImage().width;
-    const c = this.add.container(Bg.x, y).setDepth(UI);
+    const c = this.add.container(Bg.x, y).setDepth(UI + 1);
     c.add(this.add.image(0, Bg.w * 0.42, 'fx_glow').setTint(col.ink).setAlpha(0.55).setDisplaySize(Bg.w * 1.1, Bg.w * 0.3));   // мягкая тень
     const sock = this.add.image(0, 0, 'ui_socket').setScale(k);
     c.add(sock);
@@ -333,7 +319,7 @@ export class CampScene extends Phaser.Scene {
     this.gearDot.add([this.add.circle(0, 0, Bg.dot, col.fam.rosewood.m).setStrokeStyle(3, col.ink), this.add.text(0, 0, '!', { fontFamily: FONT, fontStyle: 'bold', fontSize: '22px', color: css(col.cream), resolution: 2 }).setOrigin(0.5)]);
     this.gearDot.setVisible(hasNewGear());
     c.add(this.gearDot);
-    c.setSize(Bg.w * 1.5, sock.displayHeight * 1.5).setInteractive({ useHandCursor: true });
+    c.setSize(Bg.w * 1.3, sock.displayHeight * 1.3).setInteractive({ useHandCursor: true });
     c.on('pointerdown', () => {
       sfx.play('ui_click');
       this.tweens.add({ targets: c, scale: 0.92, duration: 70, yoyo: true });
@@ -349,74 +335,6 @@ export class CampScene extends Phaser.Scene {
     if (!this.leader) return;
     this.leader.equipWeapon(this.loadout.weapon);
     this.leader.setGear(this.loadout);
-  }
-
-  // ---------- шторка выбора вещи ----------
-  openSheet(slot) {
-    if (this.sheet) return;
-    this.hints.done('gear');
-    this.sheetSlot = slot;
-    this.equipBtn = null;
-    const S = CONFIG.camp.sheet, T = CONFIG.text, col = CONFIG.colors, P = PLAQUE_PAD;
-    const items = Object.keys(CONFIG.items).filter((k) => CONFIG.items[k].slot === slot && owns(k));
-    const none = slot !== 'weapon';
-    const rows = [...items, ...(none ? [null] : [])];
-    const bottomPad = computeLayout(this).safeBottom + 18;
-    const h = S.topPad + 56 + Math.max(1, rows.length) * (S.rowH + 8) + bottomPad;
-    const top = this.H - h;
-    const objs = [];
-    const add = (o) => { objs.push(o); return o; };
-    const shade = add(this.add.rectangle(0, 0, this.W, this.H, col.ink, 0).setOrigin(0).setDepth(SHEET).setInteractive());
-    this.tweens.add({ targets: shade, fillAlpha: 0.55, duration: 220 });
-    const body = add(this.add.container(0, this.H + 20).setDepth(SHEET + 1));
-    body.add(this.add.image(0, 0, 'fx_panel').setOrigin(0).setDisplaySize(this.W, h + 40));
-    body.add(this.add.rectangle(0, 0, this.W, 4, col.ink, 0.8).setOrigin(0));
-    body.add(this.add.rectangle(0, 4, this.W, 2, col.cream, 0.18).setOrigin(0));
-    body.add(this.add.text(this.W / 2, S.topPad + 22, T.slots[slot], { fontFamily: FONT, fontStyle: 'bold', fontSize: '34px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2 }).setOrigin(0.5));
-    const rowW = this.W - 40, rh = S.rowH;
-    if (!rows.length) body.add(this.add.text(this.W / 2, S.topPad + 56 + rh / 2, T.emptySlot, { fontFamily: FONT, fontSize: '24px', color: css(col.cream), resolution: 2 }).setOrigin(0.5).setAlpha(0.8));
-    const close = () => {
-      if (!this.sheet) return;
-      const sh = this.sheet; this.sheet = null;
-      sfx.play('ui_back');
-      this.tweens.add({ targets: shade, fillAlpha: 0, duration: 180 });
-      this.tweens.killTweensOf(body);
-      this.tweens.add({ targets: body, y: this.H + 20, duration: 220, ease: 'Sine.In', onComplete: () => sh.forEach((o) => o.destroy()) });
-    };
-    rows.forEach((id, i) => {
-      const it = CONFIG.items[id], cy = S.topPad + 56 + i * (rh + 8) + rh / 2, on = id ? STATE.equipped[slot] === id : !STATE.equipped[slot];
-      const fam = col.fam[CONFIG.rarities[it?.rarity]?.fam ?? 'honey'];
-      body.add(this.add.image(this.W / 2, cy, ensurePlaque(this, rowW, rh)));
-      if (it) {
-        const ic = this.add.image(50 + 24, cy, it.icon);
-        ic.setScale(76 / Math.max(ic.width, ic.height));
-        body.add(ic);
-        body.add(this.add.text(130, cy - 18, it.name, { fontFamily: FONT, fontStyle: 'bold', fontSize: '26px', color: css(fam.l), stroke: css(col.ink), strokeThickness: 4, resolution: 2 }).setOrigin(0, 0.5));
-        body.add(this.add.text(130, cy + 18, `${CONFIG.rarities[it.rarity].label} · ${it.desc}`, { fontFamily: FONT, fontSize: '19px', color: css(col.cream), resolution: 2, wordWrap: { width: rowW - 130 - 190 } }).setOrigin(0, 0.5).setAlpha(0.85));
-      } else {
-        body.add(this.add.text(50, cy, T.none, { fontFamily: FONT, fontStyle: 'bold', fontSize: '26px', color: css(col.cream), stroke: css(col.ink), strokeThickness: 4, resolution: 2 }).setOrigin(0, 0.5));
-      }
-      const chipX = this.W - 20 - 80;
-      if (on) {
-        body.add(this.add.text(chipX, cy, T.equipped, { fontFamily: FONT, fontStyle: 'bold', fontSize: '24px', color: css(col.fam.honey.l), stroke: css(col.ink), strokeThickness: 4, resolution: 2 }).setOrigin(0.5));
-      } else {
-        const b = makeButton(this, chipX, cy, { w: 150, h: 56, label: T.equip, size: 26, onTap: () => {
-          this.hints.done('equip');
-          if (id) equip(id); else unequip(slot);
-          sfx.play('equip');
-          this.applyGear();
-          this.time.delayedCall(260, close);
-        } });
-        body.add(b);
-        this.equipBtn ??= b;
-      }
-    });
-    this.sheetBody = { body, top };
-    this.sheet = objs;
-    this.tweens.add({ targets: body, y: top, duration: 260, ease: 'Back.Out' });
-    // Тап, открывший шторку, не должен её закрыть: закрытие по затемнению — после выезда
-    const openedAt = this.time.now;
-    shade.on('pointerdown', () => { if (this.time.now - openedAt > 350) close(); });
   }
 
   // ---------- герой = его карточка: плашка имени + Lv и кнопка апгрейда под ногами ----------
@@ -479,7 +397,7 @@ export class CampScene extends Phaser.Scene {
 
   // Тап по герою / плашке / кнопке — один и тот же апгрейд
   tapUpgrade(id, btn) {
-    if (this.sheet || this.joining.length) return;
+    if (this.gearOpen || this.joining.length) return;
     const U = CONFIG.camp.upgrade;
     if ((STATE.levels[id] ?? 1) >= U.maxLevel) return;
     this.upgrade(id, btn ?? this.ui.find((o) => o.id === id));
@@ -520,7 +438,7 @@ export class CampScene extends Phaser.Scene {
 
   // ---------- Adventure → выбор похода ----------
   openExpedition() {
-    if (this.sheet) return;
+    if (this.gearOpen) return;
     sfx.play('ui_confirm');
     this.hints.done('go');
     this.input.enabled = false;

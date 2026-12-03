@@ -8,6 +8,7 @@ import { LabScene } from './scenes/LabScene.js';
 import { ResultScene } from './scenes/ResultScene.js';
 import { LeaderSelectScene } from './scenes/LeaderSelectScene.js';
 import { CampScene } from './scenes/CampScene.js';
+import { GearScene } from './scenes/GearScene.js';
 import { ExpeditionScene } from './scenes/ExpeditionScene.js';
 import { CutInScene } from './scenes/CutInScene.js';
 
@@ -22,7 +23,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, LeaderSelectScene, CampScene, ExpeditionScene, BattleScene, ResultScene, LabScene, CutInScene],
+  scene: [BootScene, LeaderSelectScene, CampScene, GearScene, ExpeditionScene, BattleScene, ResultScene, LabScene, CutInScene],
   callbacks: { preBoot: (g) => g.registry.set('lab', LAB) },
 });
 

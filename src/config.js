@@ -542,8 +542,8 @@ export const CONFIG = {
     luckBonus: 'Luck',
     needPower: 'Party power',
     slots: { weapon: 'Weapon', necklace: 'Necklace', costume: 'Costume' },
-    emptySlot: 'Nothing here yet — find it in chests',
-    none: 'None',
+    gear: 'Gear',
+    bag: 'Bag',
     max: 'MAX',
     tryAgain: 'Try again',
     noReward: 'No rewards this time',
@@ -755,7 +755,12 @@ export const CONFIG = {
     top: { gold: { x: 40, y: 26, w: 236, h: 86, coin: 104, coinX: 54, textX: 72, size: 40, stroke: 7 }, title: { size: 44, stroke: 8, lineW: 120, lineH: 4, lineY: 28 }, sound: 86, soundPad: 20 },
     bag: { x: 100, w: 112, icon: 0.5, dot: 15 },
     button: { w: 420, h: 84, x: 420, bottom: 80, size: 40, labelY: -9, subSize: 19, subY: 24, sub: 'Forest · Expedition' },
-    sheet: { rowH: 104, topPad: 28 },
+  },
+
+  // Экран снаряжения (src/scenes/GearScene.js, docs/TASK_ui.md п.6, макет gear_concept.png), логические px 720×H. [ПРЕДЛОЖЕНИЕ] числа по макету.
+  // Низ считается от слотов (slotsY = 0.45 H, но не ниже, чем влезает сетка), лидер стоит над слотами: рост ≤ leaderH × H.
+  gear: {
+    dim: 0.62, back: 86, leaderH: 0.27, glow: 6.5, slot: 124, slotGap: 62, cardH: 196, cardW: 672, cell: 150, cellGap: 24, cardCell: 152, minCells: 8,
   },
 
   // Выбор похода (src/scenes/ExpeditionScene.js, TASK_meta п.5). [ПРЕДЛОЖЕНИЕ]
@@ -886,15 +891,15 @@ export const CONFIG = {
       sparks: { perfectWindowMs: 170, goodWindowMs: 380, spawnEveryMs: 4200 },
     },
     2: {
-      camp: { gear: true, upgrade: false }, cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
+      camp: { gear: true, upgrade: false, slots: ['weapon'] }, cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
       clutch: { enemy: 'brute', leaveHp: 0.2, heal: 0.6, score: 5, retries: 2 },
     },
-    3: { camp: { gear: true, upgrade: true }, cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, unlockUlt: true, chest: { rarity: 'rare', item: 'restore' } },   // unlockUlt: победа над стражем открывает ульту
+    3: { camp: { gear: true, upgrade: true, slots: ['weapon', 'costume'] }, cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, unlockUlt: true, chest: { rarity: 'rare', item: 'restore' } },   // unlockUlt: победа над стражем открывает ульту
     4: {
-      camp: { gear: true, upgrade: true }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
+      camp: { gear: true, upgrade: true, slots: ['weapon', 'costume', 'necklace'] }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
       chest: { rarity: 'legendary', item: 'mantle' },
     },
-    after: { camp: { gear: true, upgrade: true }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
+    after: { camp: { gear: true, upgrade: true, slots: ['weapon', 'costume', 'necklace'] }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
   },
   // Плейтест (docs/PLAN.md п.8б). [ПРЕДЛОЖЕНИЕ] все числа.
   // ?mode=auto — контрольная группа без искр: ульта заряжается сама и бьёт сама, удача и золото идут как у среднего
