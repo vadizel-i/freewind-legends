@@ -4,6 +4,7 @@ import { gameHeightFor } from './battle/layout.js';
 import { BootScene } from './scenes/BootScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
 import { LabScene } from './scenes/LabScene.js';
+import { ResultScene } from './scenes/ResultScene.js';
 
 export const LAB = new URLSearchParams(location.search).has('lab');
 
@@ -16,7 +17,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, BattleScene, LabScene],
+  scene: [BootScene, BattleScene, ResultScene, LabScene],
   callbacks: { preBoot: (g) => g.registry.set('lab', LAB) },
 });
 

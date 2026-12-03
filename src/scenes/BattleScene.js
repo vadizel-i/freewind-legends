@@ -12,6 +12,7 @@ import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
 import { playMusic } from '../audio/music.js';
 import { STATE, loadout, levelMul } from '../state.js';
+import { computeLuck } from './ResultScene.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -598,10 +599,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- Искры ----------
   onPointerDown(p) {
-    if (this.state === 'end') {
-      if (this.time.now - this.endedAt > 700) this.scene.restart();
-      return;
-    }
+    if (this.state === 'end') return;   // итоги и сундук — ResultScene поверх боя
     if (p.y >= this.layout.scene.bottom) return; // панель карточек обрабатывает сама
     this.sparks.tryHit(p.x, p.y, this.time.now);
   }
@@ -670,20 +668,11 @@ export class BattleScene extends Phaser.Scene {
     playMusic(this, 'camp');
     track('run_end', {
       result, score: this.score, perfect: this.stats.perfect, good: this.stats.good, miss: this.stats.miss,
-      seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1),
+      seconds: ((this.time.now - this.startedAt) / 1000).toFixed(1), run: this.runNo,
+      luck: result === 'win' ? Math.round(computeLuck(this.score, this.runType ?? 'normal').total) : 0,
     });
-    const width = this.layout.W;
-    const s = this.layout.scene;
-    const shade = this.add.rectangle(width / 2, s.top + s.h / 2, width, s.h, CONFIG.colors.shadow, 0).setDepth(9700);
-    this.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 400 });
-    const title = this.add.text(width / 2, s.top + s.h * 0.35, result === 'win' ? CONFIG.text.victory : CONFIG.text.defeat, {
-      fontFamily: FONT, fontSize: '72px', color: result === 'win' ? '#ffe9a6' : CONFIG.colors.text,
-      stroke: CONFIG.colors.textStroke, strokeThickness: 8, resolution: 2,
-    }).setOrigin(0.5).setDepth(9800).setScale(0.7).setAlpha(0);
-    this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 360, ease: 'Back.Out' });
-    const hint = this.add.text(width / 2, s.top + s.h * 0.35 + 80, CONFIG.text.retry, {
-      fontFamily: FONT, fontSize: '28px', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 4, resolution: 2,
-    }).setOrigin(0.5).setDepth(9800).setAlpha(0);
-    this.tweens.add({ targets: hint, alpha: 1, duration: 300, delay: 700 });
+    // Итоги поверх боя (src/scenes/ResultScene.js): герои празднуют на фоне
+    const data = { result, score: this.score, type: this.runType ?? 'normal', from: this.hud.luckTarget() };
+    this.time.delayedCall(CONFIG.result.delayMs, () => this.scene.launch('Result', data));
   }
 }

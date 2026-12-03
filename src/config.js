@@ -475,6 +475,14 @@ export const CONFIG = {
     victory: 'Victory',
     defeat: 'Defeat',
     retry: 'Tap to play again',
+    tapChest: 'Tap!',
+    equip: 'Equip',
+    later: 'Later',
+    equipped: 'Equipped',
+    owned: 'Already owned',
+    next: 'Continue',
+    tryAgain: 'Try again',
+    noReward: 'No rewards this time',
     perfect: 'Perfect',
     good: 'Good',
     miss: 'Miss',
@@ -600,6 +608,36 @@ export const CONFIG = {
     levelMul: 0.1,
     noLoseRuns: 2,
     gold: [40, 60],
+  },
+
+  // Итоги похода и сундук (src/scenes/ResultScene.js). [ПРЕДЛОЖЕНИЕ] все числа.
+  // Удача (SPEC §6) = base + typeBonus[тип похода] + meterMax × заполнение шкалы из боя (очки / hud.luckMax),
+  // не больше cap. Шкала даёт до meterMax = 50 из максимума 90 — больше трети итога. Редкость сундука —
+  // по порогам rarityAt (тип похода задаёт минимум: minRarity). Золото за победу — meta.gold, по шкале.
+  // Вещь — из items этой редкости, сначала те, которых ещё нет; дубль превращается в dupGold золота.
+  result: {
+    delayMs: 1100,           // после победной позы до итогов
+    shade: 0.72,             // затемнение боя (ink)
+    cardY: 0.6, buttonsY: 0.77,   // карточка вещи и кнопки, доли высоты
+    goldCountMs: 900,
+    luck: {
+      base: 10, typeBonus: { normal: 0, rare: 15, legendary: 30 }, meterMax: 50, cap: 100,
+      rarityAt: { rare: 45, legendary: 85 }, minRarity: { normal: 'common', rare: 'rare', legendary: 'legendary' },
+      barW: 520, barH: 30, meterMs: 500, fillMs: 1100,
+    },
+    dupGold: 20,
+    // Сундук: низ на chestY × высоты, высота chestH × высоты; taps — тапов до открытия, тряска × shakeMul[i]
+    chestY: 0.7, chestH: 0.2, taps: 3, shakeMul: [0.8, 1.3, 1.9],
+    // Заливка мёдом под вспышкой (вместо белой): до alpha за inMs, спад outMs
+    honey: { alpha: 0.42, inMs: 260, outMs: 900 },
+    // Вещь вылетает к itemY, крутится spins оборотов за spinMs; лучи цвета редкости вращаются (raySpinMs на оборот)
+    item: { y: 0.39, size: 190, riseMs: 700, spins: 2, spinMs: 1300, rays: 9, rayLen: 300, rayAlpha: 0.32, raySpinMs: 16000 },
+    // Легендарный сундук: свечение растёт с каждым тапом, затем заряд chargeMs (дрожь, перья стягиваются к сундуку),
+    // две встречные короны лучей, перья и звёзды вокруг вещи
+    legendary: {
+      tapGlow: [0.9, 1.4, 2.0], chargeMs: 1300, tremble: 0.35, inFeathers: 16,
+      rays: 14, rayLen: 420, rayAlpha: 0.4, feathers: 14, starEveryMs: 260,
+    },
   },
 
   // Шмотки лидера (SPEC §5). Ключ = значение слота в state.equipped / config.leader (weapon — ключ
