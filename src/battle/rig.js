@@ -95,7 +95,9 @@ export class Rig {
   // Рука поверх торса на время действия (удар кулаком: кулак летит вперёд мимо груди); off — порядок по depth конфига
   setFront(role, on) {
     const part = this.parts.find((p) => p.cfg.role === role);
-    if (!part || !!part.front === on || !this.c.scene) return;
+    if (!part || !this.c.scene) return;
+    if (part.keepFront) on = true;   // постоянно поверх торса (alt.front): голая рука иначе уходит под тело
+    if (!!part.front === on) return;
     part.front = on;
     if (on) part.imgs.forEach((im) => this.c.bringToTop(im));
     else {
@@ -150,6 +152,8 @@ export class Rig {
     const alt = name ? part.cfg.alt?.[name] : null;
     if (alt === part.alt) return;
     part.alt = alt;
+    part.keepFront = !!alt?.front;
+    this.setFront(role, part.keepFront);
     const key = alt?.texture ?? part.cfg.texture;
     for (const im of part.imgs) im.setTexture(key);
     this.setPivot(part);
