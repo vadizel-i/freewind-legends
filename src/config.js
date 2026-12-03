@@ -170,7 +170,7 @@ export const CONFIG = {
         { role: 'armFront', texture: 'aren3_armf', pivot: { x: 104.4, y: 23.7 }, attach: { x: 74, y: 293.9 }, depth: 8, angle: 0, scale: 1,
           hold: { x: 24.6, y: 139.5 }, grip: { top: 115 },
           // bare — рука без посоха (лидер без оружия): подменяется в Unit.equipWeapon(null); висит чуть наружу, ось — плечо
-          alt: { bare: { texture: 'aren3_armf_bare', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
+          alt: { bare: { texture: 'aren3_armf_bare_v2', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
       ],
       poses: ARM_POSES,
       gear: {
@@ -218,7 +218,7 @@ export const CONFIG = {
         { role: 'legB',     texture: 'mira3_legl', pivot: { x: 51.8, y: 57.7 }, attach: { x: 111.5, y: 464.8 }, depth: 3, angle: 0, scale: 1 },
         { role: 'armFront', texture: 'mira3_armf', pivot: { x: 108.9, y: 26.8 }, attach: { x: 95.1, y: 306.3 }, depth: 8, angle: 0, scale: 1,
           hold: { x: 26.3, y: 133.9 }, grip: { top: 116 },
-          alt: { bare: { texture: 'mira3_armf_bare', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
+          alt: { bare: { texture: 'mira3_armf_bare_v2', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
       ],
       poses: ARM_POSES,
       gear: {
