@@ -272,7 +272,7 @@ const CREAM = () => css(CONFIG.colors.cream);
 const GLYPH = {
   bash: glyphShield, heal: glyphSprout, volley: glyphVolley, splash: glyphWave, ult: glyphFeather, luck: glyphClover, wind: glyphSwirl, frost: glyphFlake,
   // Значки HUD (docs/hud_icons.js)
-  coin: glyphCoin, sound: glyphSound, mute: glyphMute, boss: glyphCrown,
+  sound: glyphSound, mute: glyphMute, boss: glyphCrown,
 };
 
 function drawBadge(ctx, size, kind) {
@@ -320,7 +320,26 @@ function drawBag(ctx, size) {
   ctx.restore();
 }
 
+// Знак золота (docs/coin_concept.png): одна гладкая монета без диска-значка и без тиснения. Ребро снизу (ink + honey dark),
+// лицо — радиальный honey light → mid → #b08a3e, кант honey dark на 0.74 радиуса, блик сверху.
+function drawCoin(ctx, size) {
+  const h = famCss('honey'), k = size / 128, R = 54, cx = 64, cy = 58, edge = 9;
+  ctx.save(); ctx.scale(k, k);
+  const disc = (y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(cx, y, r, 0, 7); ctx.fill(); };
+  disc(cy + edge, R + 4, INK());                       // контур ребра
+  disc(cy + edge, R, h.d);                             // ребро
+  disc(cy, R + 4, INK());                              // контур лица
+  const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.08, cx, cy, R);
+  g.addColorStop(0, h.l); g.addColorStop(0.55, h.m); g.addColorStop(1, '#b08a3e');
+  disc(cy, R, g);
+  ctx.strokeStyle = h.d; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(cx, cy, R * 0.74, 0, 7); ctx.stroke();   // кант
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R * 0.74 - 3, 0, 7); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.ellipse(cx - R * 0.12, cy - R * 0.5, R * 0.5, R * 0.17, -0.3, 0, 7); ctx.fill();   // блик
+  ctx.restore(); ctx.restore();
+}
+
 export function ensureBadges(scene) {
+  canvasTex(scene, 'badge_coin', 128, 128, (ctx, w) => drawCoin(ctx, w));
   canvasTex(scene, 'badge_bag', 128, 128, (ctx, w) => drawBag(ctx, w));
   for (const kind of Object.keys(GLYPH)) canvasTex(scene, `badge_${kind}`, 128, 128, (ctx, w) => drawBadge(ctx, w, kind));
 }
@@ -509,16 +528,6 @@ function glyphFlake(ctx, f) {
 }
 
 // --- значки HUD (перенос docs/hud_icons.js) ---
-function glyphCoin(ctx, f) {
-  // две монеты стопкой сзади + лицевая монета со звёздочкой
-  inked(ctx, () => { ctx.beginPath(); ctx.ellipse(10, 18, 26, 12, 0, 0, 7); }, f.d, 5);
-  inked(ctx, () => { ctx.beginPath(); ctx.ellipse(10, 10, 26, 12, 0, 0, 7); }, f.m, 5);
-  inked(ctx, () => { ctx.beginPath(); ctx.arc(-6, -6, 26, 0, 7); }, CREAM(), 6);
-  ctx.strokeStyle = f.m; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(-6, -6, 18, 0, 7); ctx.stroke();
-  ctx.fillStyle = f.d; ctx.beginPath();
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 - Math.PI / 2, r = i % 2 ? 4 : 11; ctx.lineTo(-6 + Math.cos(a) * r, -6 + Math.sin(a) * r); }
-  ctx.closePath(); ctx.fill();
-}
 function speaker(ctx) {
   inked(ctx, () => { ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(-16, -10); ctx.lineTo(2, -26); ctx.lineTo(2, 26); ctx.lineTo(-16, 10); ctx.lineTo(-30, 10); ctx.closePath(); }, CREAM(), 6);
 }

@@ -513,7 +513,7 @@ export const CONFIG = {
     // Значки badge_<kind> (textures.js): какая семья у какого знака
     badgeFam: {
       bash: 'copper', heal: 'pistachio', volley: 'pistachio', splash: 'dusk', ult: 'rosewood', luck: 'honey', wind: 'mint', frost: 'lavender',
-      coin: 'honey', sound: 'dusk', mute: 'dusk', boss: 'rosewood',   // значки HUD (docs/hud_icons.js)
+      sound: 'dusk', mute: 'dusk', boss: 'rosewood',   // значки HUD (docs/hud_icons.js)
     },
   },
 
@@ -745,7 +745,7 @@ export const CONFIG = {
     },
     // Герой = его карточка: плашка под ногами (dark семьи, имя cream слева, Lv light семьи справа) и мёдовая кнопка апгрейда
     plate: { h: 40, gap: 6, r: 14, stroke: 3, nameSize: 24, lvSize: 20, padX: 12, inner: 14, minW: 150 },
-    upBtn: { w: 136, h: 50, gap: 8, coin: 32, size: 24, arrow: 26 },
+    upBtn: { w: 136, h: 50, gap: 8, coin: 34, size: 24, arrow: 26 },
     // Сценка присоединения героя (CampScene.playJoin): выходит из-за палатки (from — точка фона, доли текстуры),
     // идёт на своё место walkMs, над ним плашка с именем на plaqueMs. [ПРЕДЛОЖЕНИЕ] числа.
     join: { from: [0.22, 0.425], startScale: 0.5, delayMs: 700, walkMs: 1900, plaqueMs: 2300, plaqueY: 230 },
