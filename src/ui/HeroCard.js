@@ -2,16 +2,44 @@ import { CONFIG } from '../config.js';
 import * as sfx from '../audio/sfx.js';
 import { css } from '../battle/textures.js';
 import { STATE } from '../state.js';
-import { nicheGeom, bakeBackdrop, archShade, namePlate, lvText, openingPath, strokePath } from './Niche.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
-
-
 let cardUid = 0;
 
-// Общая основа карточки нижней панели: каменная ниша (src/ui/Niche.js). rect — { x, y (центр рамки), w (не используется), h }:
-// высота рамки; ширина — по аспекту рамки. Цвет — семья героя (config.colors.fam): фон проёма, плашка имени.
-// Золото (honey) = «можно жать»: когда готово, кольцо по краю проёма — мёд целиком, свечение за рамкой, READY, пульс.
+// Карточки боя v2 (docs/battle_cards_concept.png, card_states_concept.png). Лежат прямо на сцене, без панели.
+// Числа — config.ui.card. Статичное (портрет, фон, плашка, рамки, пилюля) запекается в текстуры:
+// Graphics в WebGL перестраивается каждый кадр. Золото (honey) = «можно жать»: рамка, значок, пилюля READY, свечение, пульс.
+
+// Запекание Graphics в текстуру: draw(g) рисует с центром (0, 0)
+function bake(scene, key, w, h, draw) {
+  const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  g.translateCanvas(w / 2, h / 2);
+  draw(g);
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  g.generateTexture(key, Math.ceil(w), Math.ceil(h));
+  g.destroy();
+  return scene.add.image(0, 0, key);
+}
+
+// Канвас-текстура карточки: тень, скруглённый прямоугольник с заливкой draw(ctx, w, h, k) (w, h уже × k)
+function bakeCanvas(scene, key, w, h, draw) {
+  const C = CONFIG.ui.card, k = C.bake, pad = 10;
+  const W = Math.ceil((w + pad * 2) * k), H = Math.ceil((h + pad * 2) * k);
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.createCanvas(key, W, H);
+  const ctx = tex.getContext();
+  const rr = () => { ctx.beginPath(); ctx.roundRect(pad * k, pad * k, w * k, h * k, C.r * (w / C.w) * k); };
+  ctx.fillStyle = css(CONFIG.colors.ink); ctx.globalAlpha = 0.45;
+  ctx.save(); ctx.translate(2 * k, 5 * k); rr(); ctx.fill(); ctx.restore();
+  ctx.globalAlpha = 1;
+  ctx.save(); rr(); ctx.clip(); ctx.translate(pad * k, pad * k);
+  draw(ctx, w * k, h * k, k);
+  ctx.restore();
+  tex.refresh();
+  return scene.add.image(0, 0, key).setDisplaySize(W / k, H / k);
+}
+
+// Общая основа карточки: геометрия строится от rect = { x, y (центр), w, h }
 class CardBase {
   constructor(scene) {
     this.scene = scene;
@@ -20,66 +48,74 @@ class CardBase {
     this.zone.on('pointerdown', () => this.press());
     this.pulse = null;
     this.uid = cardUid++;
-    this.kind = 'std';
   }
 
   get fam() { return CONFIG.colors.fam[this.famName]; }
 
-  // Ширина рамки при высоте h (для раскладки)
-  static width(kind, h) { return h * CONFIG.ui.niche[kind].w / CONFIG.ui.niche[kind].h; }
-
-  // rect: { x, y (центр), h }
   place(rect) {
-    const N = CONFIG.ui.niche, col = CONFIG.colors;
-    const g = this.g = nicheGeom(this.kind, rect.h);
-    this.rect = { ...rect, w: g.dw };
+    const C = CONFIG.ui.card, col = CONFIG.colors, k = rect.w / C.w;
+    this.rect = rect;
+    this.k = k;
     this.baseX = rect.x;
     this.scene.tweens.killTweensOf(this.root);
     this.pulse = null;
     this.root.removeAll(true);
     this.root.setPosition(rect.x, rect.y).setScale(1);
-    // Зона тапа шире рамки (до соседей) и выше/ниже на поля панели, но не в сцену (там тапы по искрам)
-    const C = CONFIG.layout.cards, zw = g.dw + C.gap, zh = g.dh + C.bottomPad + C.topPad * 0.5;
-    this.zone.setPosition(rect.x, rect.y + (C.bottomPad - C.topPad * 0.5) / 2).setSize(zw, zh);
+    // Зона тапа — карточка + полшага соседей по ширине и запас по высоте (вверх не больше 12: выше сцена, там тапы по искрам)
+    const zw = rect.w + C.gap, zh = rect.h + 24;
+    this.zone.setPosition(rect.x, rect.y + 6).setSize(zw, zh);
     this.zone.input.hitArea.setSize(zw, zh);
-    this.cy = g.cy;                                // центр проёма (от центра рамки)
-    this.focus = { x: rect.x, y: rect.y + g.cy };  // точка для подсказок
-    this.ringPath = openingPath(g, N.ring.inset + N.ring.w / 2);
-    this.ringKey = null;
-    this.glow = this.scene.add.image(0, g.cy, 'fx_glow').setTint(col.fam.honey.m).setAlpha(0);
-    this.glow.setDisplaySize(g.dw * 1.7, g.dh * 1.25);
-    this.ring = this.scene.add.graphics();
-    this.frame = this.scene.add.image(0, 0, g.key).setDisplaySize(g.dw, g.dh);
-    this.readyText = this.scene.add.text(0, g.oy0 + g.r * 0.85, CONFIG.text.ready, {
-      fontFamily: FONT, fontStyle: 'bold', fontSize: `${N.ready.font}px`, color: css(col.fam.honey.l),
-      stroke: css(col.ink), strokeThickness: 4, resolution: 2,
-    }).setOrigin(0.5).setVisible(false);
-    // Порядок слоёв: свечение, содержимое проёма (build), кольцо, рамка, плашка/Lv (build2), READY
+    this.focus = { x: rect.x, y: rect.y };   // точка для подсказок
+    const { w, h } = rect;
+    this.ph = h - C.plate.h * k;             // высота портретной части
+    this.glow = this.scene.add.image(0, 0, 'fx_glow').setTint(col.fam.honey.m).setAlpha(0);
+    this.glow.setDisplaySize(w * 1.9, h * 1.5);
     this.root.add(this.glow);
-    this.build();
-    this.root.add([this.ring, this.frame]);
+    this.build();                            // this.sprites = [обычный, готов] (у героя один)
+    // Рамка поверх фона: цвет семьи / мёд «готово» (переключаются видимостью)
+    const fr = (ready) => (g) => g.lineStyle(C.frame * k, ready ? col.fam.honey.m : this.fam.d, 1)
+      .strokeRoundedRect(-w / 2, -h / 2, w, h, C.r * k);
+    this.frameIdle = bake(this.scene, `card_frame_${this.uid}`, w + 12, h + 12, fr(false));
+    this.frameReady = bake(this.scene, `card_frameR_${this.uid}`, w + 12, h + 12, fr(true));
+    // Затемнение перезарядки: сверху вниз, высота = (1 − заряд) портретной части, светлая линия на границе
+    const inset = C.frame * k;
+    this.dim = this.scene.add.rectangle(-w / 2 + inset, -h / 2 + inset, w - inset * 2, 1, col.ink, C.dim).setOrigin(0, 0).setVisible(false);
+    this.dimLine = this.scene.add.rectangle(-w / 2 + inset, -h / 2 + inset, w - inset * 2, 2, col.cream, 0.8).setOrigin(0, 0).setVisible(false);
+    this.dimKey = null;
+    this.root.add([this.dim, this.dimLine, this.frameIdle, this.frameReady]);
     this.build2();
+    // Пилюля READY на верхнем крае
+    const pw = 90 * k, ph = 30 * k;
+    const pill = bake(this.scene, `card_pill_${this.uid}`, pw + 8, ph + 8, (g) => {
+      g.fillStyle(col.fam.honey.l, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+      g.lineStyle(3, col.fam.honey.m, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    });
+    const txt = this.scene.add.text(0, 0, CONFIG.text.ready, {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${Math.round(C.ready.font * k)}px`, color: css(col.ink), resolution: 2,
+    }).setOrigin(0.5);
+    this.readyText = this.scene.add.container(0, -h / 2, [pill, txt]).setVisible(false);
     this.root.add(this.readyText);
     this.readyShown = null;
+    this.showReadyVisuals(false);
   }
 
-  drawFrame() {}
-
-  // Значок способности (textures.js, badge_<kind>): радиус r, центр (x, y)
-  badge(kind, x, y, r) {
-    return this.scene.add.image(x, y, `badge_${kind}`).setDisplaySize(r * 2, r * 2);
+  // Значок способности справа снизу, на плашке; в READY под ним мёдовый диск
+  badgeAt(kind) {
+    const C = CONFIG.ui.card, { w, h } = this.rect, r = w * C.badge, k = this.k;
+    const x = w / 2 - r - 6 * k, y = h / 2 - r - 5 * k;
+    this.badgeDisc = this.scene.add.circle(x, y, r + 3 * k, CONFIG.colors.fam.honey.m, 1).setVisible(false);
+    this.badgeImg = this.scene.add.image(x, y, `badge_${kind}`).setDisplaySize(r * 2, r * 2);
+    this.root.add([this.badgeDisc, this.badgeImg]);
   }
 
-  // Кольцо перезарядки: дорожка ink по краю проёма, заполнение mid семьи; готово — мёд целиком.
-  drawRing(p, active) {
-    // Перерисовка только при видимом изменении (шаг 1/400 оборота)
-    const key = !active ? -1 : p >= 1 ? 'ready' : Math.round(p * 400);
-    if (key === this.ringKey) return;
-    this.ringKey = key;
-    const g = this.ring.clear(), lw = CONFIG.ui.niche.ring.w;
-    strokePath(g, this.ringPath, 1, lw, CONFIG.colors.ink);
-    if (!active || p <= 0) return;
-    strokePath(g, this.ringPath, Math.min(1, p), lw, p >= 1 ? CONFIG.colors.fam.honey.m : this.fam.m);
+  // Затемнение перезарядки: доля p заряда (шаг 1/100); active=false — без затемнения
+  setDim(p, active) {
+    const key = !active || p >= 1 ? -1 : Math.round(p * 100);
+    if (key === this.dimKey) return;
+    this.dimKey = key;
+    const hh = key < 0 ? 0 : (1 - key / 100) * (this.ph - CONFIG.ui.card.frame * this.k);
+    this.dim.setSize(this.dim.width, Math.max(1, hh)).setVisible(hh > 0);
+    this.dimLine.setVisible(hh > 0).setY(this.dim.y + hh - 1);
   }
 
   wiggle() {
@@ -91,6 +127,15 @@ class CardBase {
     this.scene.tweens.add({ targets: this.root, x: { from: this.baseX, to: this.baseX + 6 }, duration: 50, yoyo: true, repeat: 1 });
   }
 
+  showReadyVisuals(r) {
+    if (this.sprites[1]) { this.sprites[0].setVisible(!r); this.sprites[1].setVisible(r); }
+    this.frameIdle.setVisible(!r);
+    this.frameReady.setVisible(r);
+    this.badgeDisc?.setVisible(r);
+    this.glow.setAlpha(r ? CONFIG.ui.card.ready.glow : 0);
+    this.readyText.setVisible(r);
+  }
+
   showReady(r) {
     if (r === this.readyShown) return;
     // Зарядилась (не при первом показе): card_ready, у ульты — ult_charge
@@ -99,23 +144,25 @@ class CardBase {
     this.pulse?.remove();
     this.pulse = null;
     this.root.setScale(1);
-    this.glow.setAlpha(r ? CONFIG.ui.niche.ready.glow : 0);
-    this.readyText.setVisible(r);
+    this.showReadyVisuals(r);
     if (r) {
       this.pulse = this.scene.tweens.add({
         targets: this.root, scale: 1.04, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut',
       });
     }
   }
+
+  tapAnim() {
+    this.scene.tweens.add({ targets: this.root, scale: 0.93, duration: 70, yoyo: true, ease: 'Quad.Out' });
+  }
 }
 
-// Карточка героя: портрет, кольцо перезарядки, значок способности. Тап = способность.
+// Карточка героя: портрет, плашка имени, значок способности. Тап = способность.
 export class HeroCard extends CardBase {
   constructor(scene, unit, onTap) {
     super(scene);
     this.unit = unit;
     this.famName = unit.def.fam;
-    this.kind = unit.def.leader ? 'ult' : 'std';   // лидер — рамка ui_niche_ult
     this.onTap = onTap;
     this.cdStart = scene.time.now - this.ability.cooldownMs * CONFIG.abilityStartCharge;
   }
@@ -124,19 +171,40 @@ export class HeroCard extends CardBase {
   get ability() { return this.unit.ability; }
 
   build() {
-    const g = this.g, key = `niche_bg_${this.uid}`;
-    this.bust = bakeBackdrop(this.scene, key, g, this.fam, { tex: this.unit.tex, portrait: this.unit.def.portrait });
-    this.dim = archShade(this.scene, `niche_dim_${this.uid}`, g).setAlpha(CONFIG.ui.niche.dim);
-    this.root.add([this.bust, this.dim]);
+    const C = CONFIG.ui.card, { w, h } = this.rect, f = this.fam, k = this.k, name = this.unit.def.name;
+    const draw = (ctx, W, H, q) => {
+      const ph = H - C.plate.h * k * q;
+      const gr = ctx.createRadialGradient(W * 0.42, ph * 0.3, W * 0.05, W / 2, ph * 0.5, W * 0.85);
+      gr.addColorStop(0, css(f.l)); gr.addColorStop(1, css(f.m));
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      // Бюст: ширина лица = face × ширины карточки, центр лица на faceY высоты портретной части
+      const src = this.scene.textures.get(this.unit.tex).getSourceImage();
+      const { cx, cy, half } = this.unit.def.portrait, s = C.face * W / (2 * half);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, ph); ctx.clip();
+      ctx.drawImage(src, W / 2 - cx * s, C.faceY * ph - cy * s, src.width * s, src.height * s);
+      ctx.restore();
+      // Плашка имени: dark семьи, имя cream bold слева
+      const pH = C.plate.h * k * q;
+      ctx.fillStyle = css(f.d); ctx.fillRect(0, H - pH, W, pH);
+      ctx.fillStyle = css(CONFIG.colors.cream); ctx.textBaseline = 'middle';
+      ctx.font = `bold ${C.plate.font * k * q}px ${FONT}`;
+      ctx.fillText(name, C.plate.padX * k * q, H - pH / 2 + q);
+    };
+    this.sprites = [bakeCanvas(this.scene, `card_bg_${this.uid}`, w, h, draw)];
+    this.root.add(this.sprites);
   }
 
   build2() {
-    const g = this.g;
-    // Значок способности справа снизу проёма, над плашкой имени
-    const br = g.ow * 0.17, P = CONFIG.ui.niche.plate;
-    const badge = this.badge(this.ability.icon, g.ox1 - br * 0.9, g.oy1 - P.bottom - P.h - br * 0.55, br);
-    this.root.add([badge, ...namePlate(this.scene, `niche_plate_${this.uid}`, g, this.fam, this.unit.def.name),
-      lvText(this.scene, g, STATE.levels?.[this.unit.id] ?? 1)]);
+    const { w, h } = this.rect, C = CONFIG.ui.card, col = CONFIG.colors;
+    this.badgeAt(this.ability.icon);
+    this.koDim = this.scene.add.rectangle(-w / 2 + 4, -h / 2 + 4, w - 8, this.ph - 4, col.ink, C.ko.dim).setOrigin(0, 0).setVisible(false);
+    this.koText = this.scene.add.text(0, -h / 2 + this.ph * 0.5, 'KO', {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${Math.round(C.ko.font * this.k)}px`, color: css(col.cream),
+      stroke: css(col.ink), strokeThickness: 6, resolution: 2,
+    }).setOrigin(0.5).setVisible(false);
+    this.root.add([this.koDim, this.koText]);
+    this.koShown = null;
   }
 
   get progress() {
@@ -151,26 +219,29 @@ export class HeroCard extends CardBase {
     sfx.play('card_tap');
     this.cdStart = this.scene.time.now;
     this.showReady(false);
-    this.scene.tweens.add({ targets: this.root, scale: 0.93, duration: 70, yoyo: true, ease: 'Quad.Out' });
+    this.tapAnim();
   }
 
   update() {
     const alive = this.unit.alive;
     const p = this.progress;
     this.showReady(alive && p >= 1);
-    this.dim.setAlpha(alive ? (p >= 1 ? 0 : 0.35) : 0.7);
-    this.root.setAlpha(alive ? 1 : 0.55);
-    this.drawRing(p, alive);
+    this.setDim(p, alive);
+    if (alive !== this.koShown) {
+      this.koShown = alive;
+      this.koDim.setVisible(!alive);
+      this.koText.setVisible(!alive);
+      this.badgeImg.setAlpha(alive ? 1 : 0.5);
+    }
   }
 }
 
-// Ульта лидера (config.ult): заряд — Perfect-тапы, точки под значком (сколько нужно в этом походе).
-// Один раз за поход. Готова — мёд, READY и пульс, как у героев. Тап = scene.castUlt().
+// Ульта лидера (config.ult): заряд — Perfect-тапы, точки внизу карточки (сколько нужно в этом походе).
+// Один раз за поход. Готова — золото, READY и пульс, как у героев. Тап = scene.castUlt().
 export class UltCard extends CardBase {
   constructor(scene, leader, onTap) {
     super(scene);
     this.famName = 'rosewood';
-    this.kind = 'ult';
     this.readySfx = 'ult_charge';
     this.leader = leader;
     this.onTap = onTap;
@@ -181,29 +252,42 @@ export class UltCard extends CardBase {
   }
 
   build() {
-    const g = this.g;
-    this.root.add(bakeBackdrop(this.scene, `niche_bg_${this.uid}`, g, this.fam, null));
-    const r = g.ow * 0.3, y = g.oy0 + g.oh * CONFIG.ui.niche.faceY;
-    this.ultY = y; this.ultR = r;
-    this.root.add([this.scene.add.circle(0, y, r, CONFIG.colors.ink, 1), this.badge('ult', 0, y, r * 0.95)]);
+    const { w, h } = this.rect, col = CONFIG.colors;
+    // Фон: радиальный light → mid, лучи от звезды (rosewood / мёд при готовности)
+    const mk = (fam, key) => bakeCanvas(this.scene, `${key}_${this.uid}`, w, h, (ctx, W, H) => {
+      const cx = W / 2, cy = H * 0.42;
+      const gr = ctx.createRadialGradient(cx, cy, W * 0.05, cx, cy, W * 0.9);
+      gr.addColorStop(0, css(fam.l)); gr.addColorStop(1, css(fam.m));
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = css(col.cream); ctx.globalAlpha = 0.13;
+      const n = 12, R = H, da = Math.PI / n * 0.5;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a - da) * R, cy + Math.sin(a - da) * R);
+        ctx.lineTo(cx + Math.cos(a + da) * R, cy + Math.sin(a + da) * R);
+        ctx.fill();
+      }
+    });
+    this.sprites = [mk(this.fam, 'card_ult'), mk(col.fam.honey, 'card_ultR')];
+    this.root.add(this.sprites);
+    this.star = this.scene.add.image(0, -h / 2 + h * 0.42, 'badge_ult').setDisplaySize(w * 0.5, w * 0.5);
     this.dots = this.scene.add.graphics();
-    this.root.add(this.dots);
+    this.root.add([this.star, this.dots]);
     this.drawDots();
   }
 
-  build2() {
-    this.root.add(namePlate(this.scene, `niche_plate_${this.uid}`, this.g, this.fam, CONFIG.text.ult));
-  }
+  build2() {}
 
-  // Точки заряда между значком и плашкой имени: заполненные — light семьи, все полные — мёд
+  // Точки заряда внизу: заполненные cream, все полные — мёд; пустые тёмные
   drawDots() {
-    const g = this.dots.clear(), n = this.need, full = this.charge >= n;
-    const dr = Math.max(4, this.g.ow * 0.04), gap = dr * (n > 3 ? 2.7 : 3.2);
-    const dy = this.ultY + this.ultR + dr * 2.6;
+    const D = CONFIG.ui.card.dots, k = this.k, { h } = this.rect;
+    const g = this.dots.clear(), n = this.need, full = this.charge >= n, dr = D.r * k, gap = D.gap * k;
+    const dy = h / 2 - dr - 12 * k;
     for (let i = 0; i < n; i++) {
       const x = (i - (n - 1) / 2) * gap;
-      g.fillStyle(CONFIG.colors.ink, 1).fillCircle(x, dy, dr + 1.5);
-      if (i < this.charge) g.fillStyle(full ? CONFIG.colors.fam.honey.m : this.fam.l, 1).fillCircle(x, dy, dr);
+      g.fillStyle(CONFIG.colors.ink, 1).fillCircle(x, dy, dr + 2);
+      g.fillStyle(i < this.charge ? (full ? CONFIG.colors.fam.honey.l : CONFIG.colors.cream) : CONFIG.colors.fam.rosewood.d, 1).fillCircle(x, dy, dr);
     }
   }
 
@@ -222,12 +306,11 @@ export class UltCard extends CardBase {
     this.charge = 0;
     this.drawDots();
     this.showReady(false);
-    this.scene.tweens.add({ targets: this.root, scale: 0.93, duration: 70, yoyo: true, ease: 'Quad.Out' });
+    this.tapAnim();
   }
 
   update() {
     this.showReady(this.ready);
     this.root.setAlpha(this.used || !this.leader?.alive ? 0.55 : 1);
-    this.drawRing(this.charge / this.need, !this.used);
   }
 }

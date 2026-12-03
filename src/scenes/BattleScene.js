@@ -48,8 +48,8 @@ export class BattleScene extends Phaser.Scene {
     this.ladder = [];
     this.startedAt = this.time.now;
 
-    // Панель карточек строится из фактического набора (SPEC §14); нет ни одной — панели нет, сцена до низа
-    this.noPanel = this.plannedCards() === 0;
+    // Карточки — по фактическому набору (SPEC §14), поверх сцены (без панели)
+    this.noPanel = this.plannedCards() === 0;   // полоса сцены без карточек (поход 1) — до низа; с карточками формация прежняя, карточки лежат поверх низа фона
     this.layout = computeLayout(this);
     this.stage = new Stage(this, this.layout, this.bgForWave(0));
     this.marching = false;
@@ -159,18 +159,15 @@ export class BattleScene extends Phaser.Scene {
     return { x, y: d.y, row: d, bodyScale };
   }
 
-  // Слоты карточек: ниши героев (+ ульта), под карнизом, прижаты к низу панели (над safe-area).
-  // Высота одна на всех; ширина ниши — по аспекту её рамки (лидер и ульта уже). Если ряд не влезает — ниши ниже.
+  // Слоты карточек: ряд по центру у низа экрана (над safe-area), по фактическому составу; не влезает — карточки уже.
   cardRects() {
-    const p = this.layout.panel, C = CONFIG.layout.cards, W = this.layout.W;
-    const all = [...this.cards, ...(this.ultCard ? [this.ultCard] : [])];
-    const n = all.length, ar = (c) => CONFIG.ui.niche[c.kind].w / CONFIG.ui.niche[c.kind].h;
-    const sumAr = all.reduce((s, c) => s + ar(c), 0);
-    const h = Math.min(p.h - C.topPad - C.bottomPad, (W - C.gap * (n + 1)) / Math.max(sumAr, 0.01));
-    const y = p.bottom - C.bottomPad - h / 2;
-    const rowW = sumAr * h + (n - 1) * C.gap;
-    let x = (W - rowW) / 2;
-    return all.map((c) => { const w = ar(c) * h; const r = { x: x + w / 2, y, w, h }; x += w + C.gap; return r; });
+    const C = CONFIG.ui.card, W = this.layout.W;
+    const n = this.cards.length + (this.ultCard ? 1 : 0);
+    const k = Math.min(1, (W - C.margin * 2 - C.gap * (n - 1)) / Math.max(1, n * C.w));
+    const w = C.w * k, h = C.h * k;
+    const y = this.layout.H - this.layout.safeBottom - C.bottom - h / 2;
+    const x0 = (W - (n * w + (n - 1) * C.gap)) / 2;
+    return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + C.gap) + w / 2, y, w, h }));
   }
 
   onResize() {

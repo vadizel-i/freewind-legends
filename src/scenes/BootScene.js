@@ -49,7 +49,6 @@ export class BootScene extends Phaser.Scene {
     for (const ch of Object.values(CONFIG.chests)) {
       for (const key of [ch.closed, ch.open]) if (key) this.load.image(key, `assets/${key}.png`);
     }
-    for (const k of ['ui_niche', 'ui_niche_ult', 'ui_ledge']) this.load.image(k, `assets/${k}.png`);
     this.load.image('bg_camp', 'assets/bg_camp.jpg');
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
     preloadMusic(this);

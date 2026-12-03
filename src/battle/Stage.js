@@ -28,9 +28,8 @@ export class Stage {
     this.darken = scene.add.image(0, 0, 'fx_darken').setOrigin(0, 0).setDepth(D.darken);
     this.hudTop = scene.add.image(0, 0, 'fx_hudtop').setOrigin(0, 0).setDepth(8000);
     this.vignette = scene.add.image(0, 0, 'fx_vignette').setOrigin(0, 0).setDepth(D.vignette);
-    this.panelBg = scene.add.image(0, 0, 'fx_panel').setOrigin(0, 0).setDepth(8000);
-    this.panel = scene.add.graphics().setDepth(8000);
-    this.ledge = scene.add.image(0, 0, 'ui_ledge').setOrigin(0, 0).setDepth(8001);
+    // Тень снизу экрана под карточками (панели нет: карточки лежат на сцене)
+    this.cardShade = scene.add.image(0, 0, 'fx_hudtop').setOrigin(0, 0).setFlipY(true).setDepth(8000);
     this.buildFar();
     this.buildFront();
     this.buildPollen();
@@ -215,13 +214,8 @@ export class Stage {
     const T = CONFIG.hud.topShade;
     this.hudTop.setPosition(0, 0).setDisplaySize(W, layout.safeTop + T.height).setAlpha(T.alpha);
 
-    // Панель карточек снизу: градиент panelTop → ink (темнее HUD — «инфо сверху, действие снизу»),
-    // золотая кромка сверху.
-    const p = this.panel.clear();
-    this.panelBg.setPosition(0, s.bottom).setDisplaySize(W, H - s.bottom);
-    // Карниз ui_ledge вместо золотой кромки (нет панели — нет и карниза)
-    const L = CONFIG.ui.ledge, lh = W * L.h / L.w;
-    this.ledge.setVisible(layout.panel.h > 0).setPosition(0, s.bottom - L.up).setDisplaySize(W, lh);
+    const SH = CONFIG.ui.card.shade;
+    this.cardShade.setPosition(0, H - SH.h).setDisplaySize(W, SH.h).setAlpha(SH.alpha);
     this.update(0);
   }
 }
