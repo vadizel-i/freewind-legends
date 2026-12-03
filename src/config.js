@@ -721,7 +721,8 @@ export const CONFIG = {
   leaderSelect: { cardW: 300, cardH: 400, portrait: 236, gap: 24, y: 0.42, btnW: 240, btnGap: 74, dim: 0.62 },
 
   camp: {
-    fireY: 0.30, heroH: 0.165, panelPad: 46,
+    // UI2: фон на всю высоту (масштаб H/1536, по центру), тени сверху и снизу ink (alpha → 0 на h px). [ПРЕДЛОЖЕНИЕ] числа — по макету camp_concept v4
+    shade: { top: { alpha: 0.55, h: 230 }, bottom: { alpha: 0.7, h: 380 } },
     // Живой огонь (CampScene.buildFire), координаты — доли текстуры bg_camp. Пламя — кроп фона с мягким краем,
     // «дышит» от двух синусов разной частоты (freq, рад/мс): масштаб по y/x и лёгкий наклон (skew, рад). Свечение над костром
     // и эллипс света на земле мерцают тем же шумом (alpha [min, max]). Искры — один эмиттер, одновременно ~1250/gapMs.
@@ -736,16 +737,18 @@ export const CONFIG = {
       lanterns: { points: [[0.37, 0.27], [0.53, 0.29], [0.7, 0.27], [0.24, 0.34]], size: 2.6, alpha: [0.35, 0.75], freq: [0.002, 0.0051] },
     },
     fireflies: { n: 16, alpha: 0.9, size: [0.12, 0.28], driftMs: [3600, 7000] },
+    // Место героя: u, v — точка ног в долях текстуры bg_camp, h — рост в долях высоты экрана (лицом к огню: правый зеркально)
     stand: {
-      aren:   { x: 0.5,  up: 30,  k: 1.18 },
-      haldor: { x: 0.21, up: 92,  k: 1.0 },
-      naia:   { x: 0.79, up: 92,  k: 1.0 },
+      haldor: { u: 0.25, v: 0.60,  h: 0.157 },
+      naia:   { u: 0.75, v: 0.60,  h: 0.154 },
+      aren:   { u: 0.5,  v: 0.745, h: 0.183 },
     },
+    // Герой = его карточка: плашка под ногами (dark семьи, имя cream слева, Lv light семьи справа) и мёдовая кнопка апгрейда
+    plate: { h: 40, gap: 6, r: 14, stroke: 3, nameSize: 24, lvSize: 20, padX: 12, inner: 14, minW: 150 },
+    upBtn: { w: 136, h: 50, gap: 8, coin: 32, size: 24, arrow: 26 },
     // Сценка присоединения героя (CampScene.playJoin): выходит из-за палатки (from — точка фона, доли текстуры),
     // идёт на своё место walkMs, над ним плашка с именем на plaqueMs. [ПРЕДЛОЖЕНИЕ] числа.
     join: { from: [0.22, 0.425], startScale: 0.5, delayMs: 700, walkMs: 1900, plaqueMs: 2300, plaqueY: 230 },
-    gear: { size: 116, gap: 34, labelSize: 20 },
-    cards: { h: 176, gap: 12, margin: 14, portrait: 38 },
     upgrade: { costs: [30, 50, 80, 120], maxLevel: 5 },
     button: { w: 440, h: 88, bottom: 56 },
     sheet: { rowH: 104, topPad: 28 },
@@ -875,19 +878,19 @@ export const CONFIG = {
   script: {
     // sparks — поверх config.sparks в этом походе: шире окна, реже искры (учим искры, поход 1) [ПРЕДЛОЖЕНИЕ]
     1: {
-      cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' },
+      camp: { gear: false, upgrade: false }, cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' },
       sparks: { perfectWindowMs: 170, goodWindowMs: 380, spawnEveryMs: 4200 },
     },
     2: {
-      cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
+      camp: { gear: true, upgrade: false }, cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
       clutch: { enemy: 'brute', leaveHp: 0.2, heal: 0.6, score: 5, retries: 2 },
     },
-    3: { cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, unlockUlt: true, chest: { rarity: 'rare', item: 'restore' } },   // unlockUlt: победа над стражем открывает ульту
+    3: { camp: { gear: true, upgrade: true }, cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, unlockUlt: true, chest: { rarity: 'rare', item: 'restore' } },   // unlockUlt: победа над стражем открывает ульту
     4: {
-      cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
+      camp: { gear: true, upgrade: true }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
       chest: { rarity: 'legendary', item: 'mantle' },
     },
-    after: { cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
+    after: { camp: { gear: true, upgrade: true }, cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
   },
   // Плейтест (docs/PLAN.md п.8б). [ПРЕДЛОЖЕНИЕ] все числа.
   // ?mode=auto — контрольная группа без искр: ульта заряжается сама и бьёт сама, удача и золото идут как у среднего

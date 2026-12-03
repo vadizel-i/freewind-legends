@@ -10,6 +10,7 @@ import { makeButton, popIn } from '../ui/Button.js';
 import { makeMuteButton } from '../ui/MuteButton.js';
 import { Hints } from '../ui/Hint.js';
 import * as anim from '../battle/anim.js';
+import { scriptFor } from '../script.js';
 import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
@@ -56,22 +57,16 @@ export class CampScene extends Phaser.Scene {
     this.noLose = false;
     this.ui = [];          // пересобираемые объекты (слоты, ряд героев)
     this.sheet = null;
+    this.camp = scriptFor(STATE.run).camp ?? {};   // что открыто по сценарию: gear (кнопка снаряжения), upgrade (плашки)
     this.joining = takeJoins().filter((id) => CONFIG.heroes[id]);   // новички после похода: выходят сценкой, пока их нет в сцене и в ряду
 
-    // Стек снизу вверх: Adventure → ряд героев → шмотки → верх панели
-    const B = C.button, K = C.cards, G = C.gear;
+    // Всё стоит прямо на картинке лагеря: Adventure у низа, герои по config.camp.stand
+    const B = C.button;
     this.btnY = this.H - safeBottom - B.bottom - B.h / 2;
-    this.cardsY = this.btnY - B.h / 2 - 26 - K.h / 2;
-    this.gearY = this.cardsY - K.h / 2 - 14 - G.labelSize - 10 - G.size / 2;
-    this.panelTop = this.gearY - G.size / 2 - C.panelPad;
 
     this.buildBackdrop();
     this.buildHeroes();
     this.buildTop();
-    this.panel = this.add.image(0, this.panelTop, 'fx_panel').setOrigin(0).setDisplaySize(this.W, this.H - this.panelTop + 4).setDepth(UI - 3);
-    this.add.rectangle(0, this.panelTop, this.W, 4, col.ink, 0.8).setOrigin(0).setDepth(UI - 2);
-    this.add.rectangle(0, this.panelTop + 4, this.W, 2, col.cream, 0.18).setOrigin(0).setDepth(UI - 2);
-    this.buildGear();
     this.buildHeroRow();
     this.adventure = makeButton(this, this.W / 2, this.btnY, { w: B.w, h: B.h, label: CONFIG.text.adventure, size: 40, depth: UI, onTap: () => this.openExpedition() });
     popIn(this, this.adventure, 120);
@@ -87,10 +82,10 @@ export class CampScene extends Phaser.Scene {
   // Цель каждой подсказки задана здесь, в одном месте. Кнопка снаряжения и экран Gear переедут в UI2/UI3 —
   // тогда правится только соответствующая строка. Круг r — из config.hints.<id>.r.
   hintTargets() {
-    const H = CONFIG.hints, G = CONFIG.camp.gear;
+    const H = CONFIG.hints;
     const at = (id, x, y) => ({ x, y, r: H[id].r, side: H[id].side, edge: H[id].edge });   // side/edge — где стоит плашка (config.hints)
     return {
-      gear: () => at('gear', this.W / 2 - (G.size + G.gap), this.gearY),                          // слот оружия в лагере
+      gear: () => null,   // [п.4] кнопка снаряжения
       equip: () => (this.sheet && this.equipBtn ? at('equip', this.equipBtn.x, this.sheetBody.body.y + this.equipBtn.y) : null),   // кнопка Equip в шторке
       go: () => at('go', this.adventure.x, this.adventure.y),                                        // кнопка Adventure
       upgrade: () => (this.upBtn ? at('upgrade', this.upBtn.x, this.upBtn.y) : null),             // кнопка апгрейда лидера
@@ -111,26 +106,27 @@ export class CampScene extends Phaser.Scene {
   // ---------- фон: костёр, свет, светлячки ----------
   buildBackdrop() {
     const C = CONFIG.camp, fam = CONFIG.colors.fam;
-    const s = Math.max(this.W / 1024, this.H / 1536);
-    const fy = this.H * C.fireY;
-    this.fire = { x: this.W / 2, y: fy };
-    this.bgTop = fy - 0.57 * 1536 * s;
+    const s = Math.max(this.W / 1024, this.H / 1536);   // на всю высоту, по центру, бока обрезаются
+    this.bgTop = (this.H - 1536 * s) / 2;
     this.bgScale = s;
     this.add.image(this.W / 2, this.bgTop, 'bg_camp').setOrigin(0.5, 0).setScale(s).setDepth(-10);
     this.buildFire();
     // Светлячки: медленно дрейфуют, мерцают
     const F = C.fireflies;
     for (let i = 0; i < F.n; i++) {
-      const f = this.add.image(Phaser.Math.Between(40, this.W - 40), Phaser.Math.Between(this.safeTop + 160, this.panelTop - 30), 'fx_glow')
+      const f = this.add.image(Phaser.Math.Between(40, this.W - 40), Phaser.Math.Between(this.safeTop + 160, this.H * 0.8), 'fx_glow')
         .setTint(fam.honey.l).setBlendMode(Phaser.BlendModes.ADD).setScale(Phaser.Math.FloatBetween(...F.size)).setAlpha(0).setDepth(-4);
       const drift = () => this.tweens.add({
-        targets: f, x: Phaser.Math.Clamp(f.x + Phaser.Math.Between(-90, 90), 30, this.W - 30), y: Phaser.Math.Clamp(f.y + Phaser.Math.Between(-70, 70), this.safeTop + 150, this.panelTop - 30),
+        targets: f, x: Phaser.Math.Clamp(f.x + Phaser.Math.Between(-90, 90), 30, this.W - 30), y: Phaser.Math.Clamp(f.y + Phaser.Math.Between(-70, 70), this.safeTop + 150, this.H * 0.8),
         duration: Phaser.Math.Between(...F.driftMs), ease: 'Sine.InOut', onComplete: drift,
       });
       drift();
       this.tweens.add({ targets: f, alpha: F.alpha, duration: Phaser.Math.Between(900, 2200), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 2000), ease: 'Sine.InOut' });
     }
-    this.add.image(0, 0, 'fx_hudtop').setOrigin(0).setDisplaySize(this.W, CONFIG.hud.topShade.height).setAlpha(CONFIG.hud.topShade.alpha).setDepth(UI - 4);
+    // Тени: сверху (читаются плашки), снизу (гнёзда и Adventure). Градиент fx_hudtop: ink alpha 1 → 0
+    const SH = C.shade;
+    this.add.image(0, 0, 'fx_hudtop').setOrigin(0).setDisplaySize(this.W, SH.top.h).setAlpha(SH.top.alpha).setDepth(UI - 4);
+    this.add.image(0, this.H, 'fx_hudtop').setOrigin(0, 1).setFlipY(true).setDisplaySize(this.W, SH.bottom.h).setAlpha(SH.bottom.alpha).setDepth(UI - 4);
   }
 
   // Точка текстуры фона (доли) → экран
@@ -202,7 +198,7 @@ export class CampScene extends Phaser.Scene {
       const def = CONFIG.heroes[id], st = C.stand[id];
       if (!def || !st || this.joining.includes(id)) continue;
       const u = new Unit(this, id, def, 'hero', this.standPlace(id));
-      if (st.x > 0.5) Object.defineProperty(u, 'facingDir', { get: () => -1 });   // правый смотрит на костёр
+      if (st.u > 0.5) Object.defineProperty(u, 'facingDir', { get: () => -1 });   // правый смотрит на костёр
       u.sync(0);
       this.heroes.push(u);
     }
@@ -211,9 +207,9 @@ export class CampScene extends Phaser.Scene {
 
   // Место героя у костра (config.camp.stand)
   standPlace(id) {
-    const C = CONFIG.camp, st = C.stand[id], def = CONFIG.heroes[id];
-    const fake = { scene: { h: (C.heroH * this.H) / CONFIG.formation.heroHeight } };
-    return { x: this.W * st.x, y: this.panelTop - st.up, row: { scale: 1, haze: 0, t: 1 }, bodyScale: formation.bodyScaleFor(this, fake, def) * st.k };
+    const C = CONFIG.camp, st = C.stand[id], def = CONFIG.heroes[id], p = this.bgPoint(st.u, st.v);
+    const fake = { scene: { h: (st.h * this.H) / (CONFIG.formation.heroHeight * CONFIG.sprites[formation.texOf(def)].height) } };   // st.h — реальный рост героя
+    return { x: p.x, y: p.y, row: { scale: 1, haze: 0, t: 1 }, bodyScale: formation.bodyScaleFor(this, fake, def) };
   }
 
   heroUnit(id) { return this.heroes.find((u) => u.id === id); }
@@ -229,7 +225,7 @@ export class CampScene extends Phaser.Scene {
       await this.playJoin(id);
       this.joining = this.joining.filter((x) => x !== id);
       this.buildHeroRow();
-      this.tweens.add({ targets: this.lvTexts[id], scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.Out' });
+      if (this.lvTexts[id]) this.tweens.add({ targets: this.lvTexts[id], scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.Out' });
     }
     this.adventure.disabled = false;
   }
@@ -239,7 +235,7 @@ export class CampScene extends Phaser.Scene {
   async playJoin(id) {
     const C = CONFIG.camp, J = C.join, def = CONFIG.heroes[id], st = C.stand[id], col = CONFIG.colors, P = PLAQUE_PAD;
     const spot = this.standPlace(id), tent = this.bgPoint(J.from[0], J.from[1]);
-    const toward = spot.x >= tent.x ? 1 : -1, rest = st.x > 0.5 ? -1 : 1;
+    const toward = spot.x >= tent.x ? 1 : -1, rest = st.u > 0.5 ? -1 : 1;
     let face = toward;   // на ходу смотрит по ходу движения, на месте — на костёр
     const u = new Unit(this, id, def, 'hero', { x: tent.x, y: tent.y, row: { scale: J.startScale, haze: 0, t: 1 }, bodyScale: spot.bodyScale });
     Object.defineProperty(u, 'facingDir', { get: () => face });
@@ -294,38 +290,8 @@ export class CampScene extends Phaser.Scene {
     this.tweens.add({ targets: [this.coin, this.goldText], scale: '*=1.12', duration: 100, yoyo: true });
   }
 
-  // ---------- снаряжение лидера: три слота ----------
-  buildGear() {
-    const G = CONFIG.camp.gear, T = CONFIG.text, col = CONFIG.colors, P = PLAQUE_PAD;
-    this.gearObjs?.forEach((o) => o.destroy());
-    this.gearObjs = [];
-    SLOTS.forEach((slot, i) => {
-      const x = this.W / 2 + (i - 1) * (G.size + G.gap), id = STATE.equipped[slot], it = CONFIG.items[id];
-      const frame = this.add.image(x, this.gearY, slotTexture(this, it?.rarity, G.size)).setDepth(UI);
-      const parts = [frame];
-      if (it?.rarity === 'legendary') {
-        const gl = this.add.image(x, this.gearY, 'fx_glow').setTint(col.fam.rosewood.m).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(G.size * 1.7, G.size * 1.7).setAlpha(0.3).setDepth(UI - 1);
-        this.tweens.add({ targets: gl, alpha: 0.6, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-        parts.push(gl);
-      }
-      if (it) {
-        const ic = this.add.image(x, this.gearY, it.icon).setDepth(UI + 1);
-        ic.setScale((G.size * 0.74) / Math.max(ic.width, ic.height));
-        parts.push(ic);
-      } else {
-        parts.push(this.add.text(x, this.gearY, '+', { fontFamily: FONT, fontStyle: 'bold', fontSize: '46px', color: css(col.cream), resolution: 2 }).setOrigin(0.5).setAlpha(0.35).setDepth(UI + 1));
-      }
-      parts.push(this.add.text(x, this.gearY + G.size / 2 + 8 + G.labelSize / 2, T.slots[slot], { fontFamily: FONT, fontSize: `${G.labelSize}px`, color: css(col.cream), resolution: 2 }).setOrigin(0.5).setAlpha(0.85).setDepth(UI + 1));
-      const hit = this.add.zone(x, this.gearY, G.size * 1.2, G.size * 1.2).setDepth(UI + 3).setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', () => {
-        sfx.play('ui_click');
-        this.tweens.add({ targets: [frame], scale: 0.92, duration: 70, yoyo: true });
-        this.openSheet(slot);
-      });
-      parts.push(hit);
-      this.gearObjs.push(...parts);
-    });
-  }
+  // Тап по лидеру / кнопке снаряжения: пока шторка выбора вещи (экран Gear — UI3)
+  openGear() { if (this.camp.gear) this.openSheet('weapon'); }
 
   // Применить надетое к лидеру в сцене
   applyGear() {
@@ -389,7 +355,6 @@ export class CampScene extends Phaser.Scene {
           if (id) equip(id); else unequip(slot);
           sfx.play('equip');
           this.applyGear();
-          this.buildGear();
           this.time.delayedCall(260, close);
         } });
         body.add(b);
@@ -404,40 +369,70 @@ export class CampScene extends Phaser.Scene {
     shade.on('pointerdown', () => { if (this.time.now - openedAt > 350) close(); });
   }
 
-  // ---------- ряд героев: портрет, уровень, апгрейд ----------
+  // ---------- герой = его карточка: плашка имени + Lv и кнопка апгрейда под ногами ----------
+  plateTexture(w, fam) {
+    const C = CONFIG.camp.plate, P = PLAQUE_PAD, key = `camp_plate_${w}_${C.h}_${fam}`;
+    if (this.textures.exists(key)) return key;
+    const t = this.textures.createCanvas(key, w + P * 2, C.h + P * 2), ctx = t.getContext(), ink = css(CONFIG.colors.ink);
+    const rr = (x, y, ww, hh, r) => { ctx.beginPath(); ctx.roundRect(x, y, ww, hh, r); };
+    ctx.fillStyle = 'rgba(59,42,46,0.45)'; rr(P + 2, P + 5, w, C.h, C.r); ctx.fill();
+    const g = ctx.createLinearGradient(0, P, 0, P + C.h);
+    g.addColorStop(0, css(CONFIG.colors.fam[fam].d)); g.addColorStop(1, ink);
+    ctx.fillStyle = g; rr(P, P, w, C.h, C.r); ctx.fill();
+    ctx.fillStyle = 'rgba(255,243,214,0.14)'; rr(P + 4, P + 3, w - 8, C.h * 0.28, C.r - 4); ctx.fill();
+    ctx.lineWidth = C.stroke; ctx.strokeStyle = ink; rr(P, P, w, C.h, C.r); ctx.stroke();
+    t.refresh();
+    return key;
+  }
+
   buildHeroRow() {
-    const K = CONFIG.camp.cards, U = CONFIG.camp.upgrade, col = CONFIG.colors, T = CONFIG.text;
+    const C = CONFIG.camp, PL = C.plate, UB = C.upBtn, U = C.upgrade, col = CONFIG.colors, T = CONFIG.text;
     this.ui.forEach((o) => o.destroy());
     this.ui = [];
     this.lvTexts = {};
-    const ids = STATE.party.filter((id) => CONFIG.heroes[id] && !this.joining.includes(id));
-    const n = ids.length;
-    const w = Math.min(228, (this.W - K.margin * 2 - K.gap * (n - 1)) / n);
-    const x0 = this.W / 2 - (w * n + K.gap * (n - 1)) / 2 + w / 2;
-    ids.forEach((id, i) => {
-      const def = CONFIG.heroes[id], x = x0 + i * (w + K.gap), y = this.cardsY, lv = STATE.levels[id] ?? 1, fam = col.fam[def.fam];
+    this.upBtn = null;
+    for (const u of this.heroes) {
+      const id = u.id, def = u.def, lv = STATE.levels[id] ?? 1, fam = col.fam[def.fam];
+      if (this.joining.includes(id)) continue;
       const push = (o) => { this.ui.push(o); return o; };
-      push(this.add.image(x, y, ensurePlaque(this, w, K.h)).setDepth(UI));
-      // Тон семьи героя на плашке: мягкий круг под портретом
-      push(this.add.image(x - w / 2 + 56, y - K.h / 2 + 56, 'fx_glow').setTint(fam.m).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(110, 110).setAlpha(0.35).setDepth(UI + 1));
-      const portrait = push(this.add.image(x - w / 2 + 56, y - K.h / 2 + 56, `portrait_${def.leader ? STATE.look : def.texture}`).setDisplaySize(K.portrait * 2, K.portrait * 2).setDepth(UI + 2));
-      push(this.add.circle(portrait.x, portrait.y, K.portrait, 0, 0).setStrokeStyle(4, fam.m).setDepth(UI + 3));
-      push(this.add.text(x - w / 2 + 108, y - K.h / 2 + 40, def.name, { fontFamily: FONT, fontStyle: 'bold', fontSize: '25px', color: css(col.cream), stroke: css(col.ink), strokeThickness: 5, resolution: 2 }).setOrigin(0, 0.5).setDepth(UI + 2));
-      this.lvTexts[id] = push(this.add.text(x - w / 2 + 108, y - K.h / 2 + 74, `Lv ${lv}`, { fontFamily: FONT, fontStyle: 'bold', fontSize: '28px', color: css(col.fam.honey.l), stroke: css(col.ink), strokeThickness: 5, resolution: 2 }).setOrigin(0, 0.5).setDepth(UI + 2));
+      const x = u.x, py = u.y + PL.gap + PL.h / 2;
+      // Тап по герою: лидер — выбор снаряжения, остальные — апгрейд
+      const hit = push(this.add.zone(x, u.y - u.height / 2, u.height * 0.7, u.height).setDepth(UI + 3).setInteractive({ useHandCursor: true }));
+      hit.on('pointerdown', () => (def.leader ? this.openGear() : this.tapUpgrade(id)));
+      if (!this.camp.upgrade) continue;   // плашки и апгрейд открываются после похода 2 (config.script[N].camp)
+      const name = this.add.text(0, 0, def.name, { fontFamily: FONT, fontStyle: 'bold', fontSize: `${PL.nameSize}px`, color: css(col.cream), resolution: 2 }).setOrigin(0, 0.5);
+      const lvT = this.add.text(0, 0, `Lv ${lv}`, { fontFamily: FONT, fontStyle: 'bold', fontSize: `${PL.lvSize}px`, color: css(fam.l), resolution: 2 }).setOrigin(1, 0.5);
+      const w = Math.ceil(Math.max(PL.minW, PL.padX * 2 + name.width + PL.inner + lvT.width));
+      const plate = push(this.add.image(x, py, this.plateTexture(w, def.fam)).setDepth(UI));
+      name.setPosition(x - w / 2 + PL.padX, py - 1).setDepth(UI + 1);
+      lvT.setPosition(x + w / 2 - PL.padX, py).setDepth(UI + 1);
+      push(name); this.lvTexts[id] = push(lvT);
+      plate.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.tapUpgrade(id));
       const maxed = lv >= U.maxLevel, cost = U.costs[lv - 1];
-      const btn = push(makeButton(this, x, y + K.h / 2 - 42, {
-        w: w - 28, h: 60, size: 28, style: maxed ? 'wood' : 'honey', label: maxed ? T.max : String(cost), depth: UI + 2,
-        onTap: () => { if (!maxed) this.upgrade(id, btn); },
-      }));
+      const by = u.y + PL.gap + PL.h + UB.gap + UB.h / 2;
+      const btn = push(makeButton(this, x, by, { w: UB.w, h: UB.h, size: UB.size, style: maxed ? 'wood' : 'honey', label: maxed ? T.max : String(cost), depth: UI + 2, onTap: () => this.tapUpgrade(id, btn) }));
+      btn.id = id;
       if (def.leader) this.upBtn = btn;
-      if (maxed) btn.disabled = true;
-      else {
-        const c = this.add.image(-(btn.label.width / 2) - 22, -1, 'badge_coin').setDisplaySize(36, 36);
-        btn.add(c);
-        btn.label.x += 14; c.x += 14;
-        btn.coinIcon = c;
-      }
-    });
+      if (maxed) { btn.disabled = true; continue; }
+      // ↑ (ink), монета и цена — по центру кнопки
+      const arrow = this.add.text(0, 0, '↑', { fontFamily: FONT, fontStyle: 'bold', fontSize: `${UB.arrow}px`, color: css(col.ink), resolution: 2 }).setOrigin(0.5, 0.5);
+      const coin = this.add.image(0, -1, 'badge_coin').setDisplaySize(UB.coin, UB.coin);
+      const gap = 6, total = arrow.width + gap + UB.coin + gap - 2 + btn.label.width;
+      let cx = -total / 2;
+      arrow.x = cx + arrow.width / 2; cx += arrow.width + gap;
+      coin.x = cx + UB.coin / 2; cx += UB.coin + gap - 2;
+      btn.label.x = cx + btn.label.width / 2;
+      btn.add([arrow, coin]);
+      btn.coinIcon = coin;
+    }
+  }
+
+  // Тап по герою / плашке / кнопке — один и тот же апгрейд
+  tapUpgrade(id, btn) {
+    if (this.sheet || this.joining.length) return;
+    const U = CONFIG.camp.upgrade;
+    if ((STATE.levels[id] ?? 1) >= U.maxLevel) return;
+    this.upgrade(id, btn ?? this.ui.find((o) => o.id === id));
   }
 
   upgrade(id, btn) {
@@ -445,8 +440,8 @@ export class CampScene extends Phaser.Scene {
     if (!spendGold(cost)) {
       // Не хватает: кнопка покачивается (не серая)
       sfx.play('ui_deny');
-      this.tweens.killTweensOf(btn);
-      this.tweens.add({ targets: btn, x: { from: btn.x - 8, to: btn.x }, duration: 260, ease: 'Elastic.Out', easeParams: [1, 0.3] });
+      if (btn) { this.tweens.killTweensOf(btn);
+      this.tweens.add({ targets: btn, x: { from: btn.x - 8, to: btn.x }, duration: 260, ease: 'Elastic.Out', easeParams: [1, 0.3] }); }
       this.tweens.add({ targets: this.goldText, scale: 1.18, duration: 120, yoyo: true, repeat: 1 });
       return;
     }
@@ -459,7 +454,7 @@ export class CampScene extends Phaser.Scene {
     const u = this.heroUnit(id);
     if (u) this.levelBurst(u);
     this.buildHeroRow();
-    this.tweens.add({ targets: this.lvTexts[id], scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.Out' });
+    if (this.lvTexts[id]) this.tweens.add({ targets: this.lvTexts[id], scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.Out' });
   }
 
   // Подъём уровня: мягкое кольцо мёда у ног и светящиеся искры вверх (без резких вспышек)
