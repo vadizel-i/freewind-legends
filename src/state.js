@@ -106,6 +106,7 @@ export function equip(itemId) {
   const it = CONFIG.items[itemId];
   if (!it) return;
   addItem(itemId);
+  if (!STATE.seenGear.includes(itemId)) STATE.seenGear.push(itemId);   // надел — значит видел: «!» у кнопки снаряжения не нужен
   STATE.equipped[it.slot] = itemId;
   save();
   track('gear_equip', { item: itemId, slot: it.slot, rarity: it.rarity });
