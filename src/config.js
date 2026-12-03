@@ -1182,9 +1182,9 @@ export const CONFIG = {
       layers: 8, rBase: 16, rTop: 58, height: 0.75, spin: 7, wobble: 7, strip: 2.0, strips: 3, lineW: 6, bodyAlpha: 0.22,
       leaves: 6, dustEveryMs: 90, growMs: 260, fadeMs: 320, startGap: 60, shadowAlpha: 0.3,
     },
-    // «Звездопад» (ульта лидера): посох вверх (raiseMs, lift), сцена темнеет до shade (ink) за shadeMs;
-    // из зоны sky по диагонали (slantDeg от вертикали) падают stars звёзд с интервалом staggerMs, полёт fallMs,
-    // хвост trail; удар — мягкая вспышка flashSize (alpha flashAlpha), звёздочки, эллипс на полу.
+    // «Звездопад» (ульта лидера): замах → кат-ин → портал → звёзды → большая звезда → послевкусие.
+    // Посох вверх (raiseMs, lift), сцена темнеет до shade (ink) за shadeMs; звезда бьёт мягкой вспышкой
+    // flashSize (alpha flashAlpha), звёздочками sparkles и эллипсом на полу; slantDeg — наклон падения от вертикали.
     // mantle — «Ветер звёзд»: звёзд × starsMul, перья feathers на звезду по спирали (radius, turns), лучи rays из sky,
     // в конце розово-золотая волна по земле (waveMs), свечение лидера glow (Phaser preFX, WebGL).
     // Полировка (docs/TASK_ftue.md п.8), все числа [ПРЕДЛОЖЕНИЕ]: charge — замах (магический круг под лидером:
