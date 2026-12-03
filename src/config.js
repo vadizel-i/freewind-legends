@@ -241,6 +241,28 @@ export const CONFIG = {
       idle: { swayArmDeg: 2.5, swayArmLag: 0.7 },
       stomp: { legDeg: 13, legLift: 9, plantBack: 0.35, armDeg: 9 },
     },
+    // Страж (арт 03.12, tools/cut_hero.py guardian, S = 0.45 от art_in/guardian_pose.png, scale = 1). Лицом к камере.
+    // Торс — noarms до низа лиственной юбки (с ядром и наплечниками), руки и ноги из pose, под торсом. Роли: armFront —
+    // левая на экране рука (guardian3_arml), armBack — правая (guardian3_armr): + = вперёд по взгляду (влево на экране),
+    // поэтому наружу левая идёт на +, правая на −. legA — правая нога (темнее), legB — левая. Плечо — под наплечником.
+    // Рост: sprites.guardian.height 1.8 считается от макушки торса до опоры (как у цельного guardian); spacingWidth /
+    // shadowWidth — ширины цельного стража (730 / 741) × рост торса / рост цельного (541 / 757). Ядро — доли текстуры торса.
+    // [ПРЕДЛОЖЕНИЕ] все числа поз.
+    guardian: {
+      torso: { texture: 'guardian3_torso', foot: { x: 210.2, y: 542.7 }, hip: { x: 210.2, y: 389 }, depth: 10, shadowWidth: 530, spacingWidth: 522 },
+      ref: { texture: 'guardian_pose', foot: { x: 0.4801, y: 0.9658 } },
+      sprite: { footX: 210.2 / 430, footY: 542.7 / 451, bodyTexture: 'guardian3_torso', core: { x: 0.4217, y: 0.6144 } },
+      parts: [
+        { role: 'armBack',  texture: 'guardian3_armr', pivot: { x: 62.6, y: 67.5 }, attach: { x: 382.5, y: 240.8 }, depth: 9, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'guardian3_legr', pivot: { x: 60.8, y: 31.8 }, attach: { x: 270, y: 389.1 },    depth: 2, angle: 0, scale: 1, shade: 0.12 },
+        { role: 'legB',     texture: 'guardian3_legl', pivot: { x: 96.3, y: 20.1 }, attach: { x: 138.6, y: 389.1 }, depth: 3, angle: 0, scale: 1 },
+        { role: 'armFront', texture: 'guardian3_arml', pivot: { x: 84.6, y: 72 },   attach: { x: 51.8, y: 240.8 },  depth: 8, angle: 0, scale: 1 },
+      ],
+      idle: { armDeg: -1.8, armFrontDeg: 1.8 },
+      stomp: { legDeg: 9, legLift: 6, plantBack: 0.35, armDeg: 6 },
+      // Попадание по стражу: корпус чуть назад, руки отдачей (обе разлетаются наружу, потом пружина возвращает)
+      poses: { hit: { tr: -4, tx: -2, armFront: 16, armBack: -16 } },
+    },
   },
 
   // Фоны 1536×1024, масштаб по высоте полосы сцены. pathY — верх и низ тропы (доли высоты картинки).
@@ -780,6 +802,13 @@ export const CONFIG = {
       pulseMs: 2600, pulseSize: 140, pulseMin: 0.3, pulseMax: 0.6, haloSize: 250, haloAlpha: 0.3,
       windupMs: 850, leanDeg: 6, back: 16, crouch: 0.06, chargeSize: 130, chargeAlpha: 0.35, gather: 10, gatherRadius: 130,
       groundRing: 260,
+      // Риг (страж): windup — корпус откидывается и приседает, руки разводятся наружу (левая на +, правая на −), под
+      // ядро; beam — на выбросе корпус подаётся вперёд, руки шире; recoil — отдача, руки частично возвращаются. [ПРЕДЛОЖЕНИЕ]
+      rig: {
+        windup: { tr: -5, tx: -3, ty: 4, armFront: 38, armBack: -38, legA: -2, legB: 2 },
+        beam:   { tr: 4, tx: 3, ty: 0, armFront: 52, armBack: -52, legA: 2, legB: -2 },
+        recoil: { tr: -3, tx: -2, ty: 1, armFront: 30, armBack: -30, legA: -1, legB: 1 },
+      },
       beamGrowMs: 150, beamHoldMs: 560, beamFadeMs: 280, beamWidth: 40, flicker: 0.14, motes: 12,
       recoil: 10, thrust: 8, stretch: 0.04, returnMs: 460,
       flashSize: 210, flashAlpha: 0.6, shakeMs: 520, shakeIntensity: 0.0022,

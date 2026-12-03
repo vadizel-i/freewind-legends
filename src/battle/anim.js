@@ -821,6 +821,10 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   const impact = once(onImpact);
   const core = u.core;
   if (!core) return impact();
+  // Риг: руки разводятся (windup), на выбросе — шире (beam), отдача (recoil), возврат; наклон — корпусом вокруг бедра
+  const R = u.rig ? rigPoseOf(u, 'coreAttack', c.rig) : null;
+  const rk = R ? 0 : 1;
+  if (R) stopLayer(u, u.rigAct);
   for (let i = 0; i < c.gather; i++) {
     const ang = Math.random() * Math.PI * 2;
     const r = c.gatherRadius * (0.7 + Math.random() * 0.3) * u.rowScale;
@@ -834,10 +838,11 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   sfx.play('boss_charge');
   fx.ring(s, u.x, u.y, { size: c.groundRing * u.rowScale, tint: fam.honey.m, alpha: 0.6, ms: c.windupMs, depth: u.y - 1, flat: CONFIG.layout.zones.areaFlat });
   await Promise.all([
-    tw(u, { targets: a, x: -d * c.back, rot: -c.leanDeg * DEG, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, duration: c.windupMs, ease: 'Sine.InOut' }),
+    tw(u, { targets: a, x: -d * c.back, rot: -c.leanDeg * DEG * rk, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, duration: c.windupMs, ease: 'Sine.InOut' }),
     tw(u, { targets: core, charge: 1, duration: c.windupMs, ease: 'Sine.In' }),
+    R ? rigToOverlap(u, R.windup, c.windupMs) : null,
   ]);
-  if (token !== u.actToken || !u.root.active) { tw(u, { targets: core, charge: 0, duration: 200 }); return impact(); }
+  if (token !== u.actToken || !u.root.active) { tw(u, { targets: core, charge: 0, duration: 200 }); if (R) rigTo(u, RIG_REST, 200, 'Quad.Out'); return impact(); }
 
   const from = u.coreWorld;
   const to = target ? chestPoint(target) : point;
@@ -860,7 +865,8 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   const hk = hitGlow.scaleX;
   // Выброс: тело подаётся вперёд, потом луч отжимает его назад
   sfx.play('boss_beam');
-  tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.4 * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.beamGrowMs, ease: 'Quad.Out' });
+  tw(u, { targets: a, x: d * c.thrust, rot: c.leanDeg * 0.4 * DEG * rk, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.5, duration: c.beamGrowMs, ease: 'Quad.Out' });
+  if (R) rigToOverlap(u, R.beam, c.beamGrowMs, 'Quad.Out');
   await new Promise((res) => s.tweens.add({ targets: layers, scaleX: lenScale, duration: c.beamGrowMs, ease: 'Quad.Out', onComplete: res }));
   // Касание: урон, свечение и кольцо на цели, долгая слабая тряска
   impact();
@@ -868,7 +874,8 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   fx.ring(s, to.x, to.y, { size: c.flashSize * 0.9, tint: fam.honey.m, ms: 360 });
   fx.stars(s, to.x, to.y, 5, { tint: fam.honey.l, size: 28 });
   s.tweens.add({ targets: hitGlow, alpha: c.flashAlpha, duration: 120, ease: 'Quad.Out' });
-  tw(u, { targets: a, x: -d * c.recoil, rot: -c.leanDeg * 0.3 * DEG, sy: 1, sx: 1, duration: c.beamHoldMs, ease: 'Sine.Out' });
+  tw(u, { targets: a, x: -d * c.recoil, rot: -c.leanDeg * 0.3 * DEG * rk, sy: 1, sx: 1, duration: c.beamHoldMs, ease: 'Sine.Out' });
+  if (R) rigToOverlap(u, R.recoil, c.beamHoldMs, 'Sine.Out');
   // Удержание: луч дрожит по толщине, по нему бегут искры, у цели вспыхивают звёздочки
   const st = { t: 0 };
   let nextMote = 0;
@@ -893,7 +900,12 @@ export async function coreAttack(u, { target, point, onImpact } = {}) {
   tw(u, { targets: core, charge: 0, duration: c.beamFadeMs * 1.6, ease: 'Quad.Out' });
   s.tweens.add({ targets: hitGlow, alpha: 0, scale: hk * 1.3, duration: c.beamFadeMs * 1.4, ease: 'Sine.Out', onComplete: () => hitGlow.destroy() });
   s.tweens.add({ targets: layers, scaleY: 0.001, alpha: 0, duration: c.beamFadeMs, ease: 'Quad.In', onComplete: () => layers.forEach((im) => im.destroy()) });
-  if (token === u.actToken) await tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' });
+  if (token === u.actToken) {
+    await Promise.all([
+      tw(u, { targets: a, x: 0, rot: 0, sx: 1, sy: 1, duration: c.returnMs, ease: 'Back.Out' }),
+      R ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
+    ]);
+  }
 }
 
 // ---------- Походки врагов (def.move) ----------

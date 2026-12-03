@@ -11,9 +11,9 @@ Pivot/attach замерять по факту, в config.rig.
 | Aren | aren3_torso (03.12, из aren_noarms) | aren3_armf (кулак с дыркой, слева на экране), aren3_armb (открытая, справа) — под торсом | aren3_legl, aren3_legr | aren_pose.png (см. tools/cut_hero.py) |
 | Mira | mira3_torso | mira3_armf, mira3_armb — под торсом; mira3_braid (коса под рукой) | mira3_legl, mira3_legr | mira_pose.png |
 | Naia | naia3_torso (мантия до подола) | naia3_armf, naia3_armb — под торсом; naia3_braid (волосы под рукой) | naia3_legl, naia3_legr (сапоги), naia_staff2 (посох без руки) | naia_pose.png |
-| Кабан | brute_torso (с задней рукой) | brute_club (рука с дубиной, pivot в плече справа) | brute_legf, brute_legb | brute2.png (новый цельный, заменяет brute.png) |
+| Кабан (03.12) | brute3_torso | brute3_club (рука с дубиной, armFront), brute3_armb (кулак) — под торсом | brute3_legl, brute3_legr | brute_pose.png (`tools/cut_hero.py brute`; цельный brute2 — при rig null) |
 | Дух | spirit_body | — | spirit_wing (двойное крыло, ×2 зеркалом) | spirit.png |
-| Страж | guardian_torso (с ядром) | guardian_arml, guardian_armr | guardian_leg (×2 зеркалом) | guardian.png |
+| Страж (03.12) | guardian3_torso (noarms до низа юбки, с ядром и наплечниками) | guardian3_arml (armFront), guardian3_armr (armBack) — под торсом | guardian3_legl, guardian3_legr | guardian_pose.png (`tools/cut_hero.py guardian`; цельный guardian.png — при rig null) |
 | Лидер, шмотки | — | — | cape_cloak (дорожный плащ, слой за телом), cape_mantle (мантия), necklace_worn (на грудь) | — |
 
 Оружие лидера: staff_wood / staff_wind в кулак armf (вместо aren_body + aren_hand). Mira — те же точки крепления шмоток.
