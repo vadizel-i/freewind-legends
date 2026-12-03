@@ -1,6 +1,7 @@
 """Нарезка героя из art_in/<hero>_pose.png (целиком, A-поза) и <hero>_noarms.png (без рук, совмещены с pose).
 
-Запуск:  python tools/cut_hero.py aren [--out assets] [--debug DIR]
+Запуск:  python tools/cut_hero.py aren|mira|naia|brute [--out assets] [--debug DIR]
+(у мобов имена частей — prefix/names в словаре HEROES: brute3_torso, brute3_club, brute3_armb, brute3_legl/legr)
 
 Результат (все части одного масштаба S, одна текстура = одна часть):
   <hero>3_torso  — noarms без ног ниже подола (граница — нижний край каймы подола, по столбцам);
@@ -32,6 +33,12 @@ HEROES = {
     # Подол — нижний край мантии, ниже только сапоги. hairback — длинные волосы слева лежат за рукой: часть под рукой.
     'naia': dict(S=0.48, hem=(1230, 1420), split_x='auto', arm_top_y=690, ext_arm=0.18, ext_leg=0.17, fist='L', leg_pivot_up=129, xmax=842, staff_box=(770, 0, 1024, 650),
                  braid=dict(mode='geom', x_max=395, y_min=590, y_max=1010, overlap=14)),
+    # Мобы (арт 1254×1254). Кабан: торс — до низа лиственного пояса; рука с дубиной слева (armFront = club),
+    # правая с кулаком — armBack. arm_axis — окно плеча для оси/пивота руки (у руки с дубиной иначе ось уводит дубина).
+    # arm_below_x — «ниже подола» вычитается из рук только над ногами (дубина и кулак свисают ниже пояса сбоку).
+    'brute': dict(S=0.45, hem=(820, 1020), split_x=650, leg_x=(330, 1010), arm_top_y=0, ext_arm=0.30, ext_leg=0.17,
+                  fist='L', prefix='brute3', names=dict(armf='club'), arm_below_x=(380, 960),
+                  arm_axis=dict(L=(285, 0, 1254, 1254))),
 }
 
 
@@ -71,9 +78,11 @@ def bilinear(img, ys, xs):
     return out
 
 
-def extend_arm(rgb, M, torso_in, ext_frac):
-    """Продлить верх рукава вдоль оси руки отражением ткани. Возвращает (маска E, цвета, ось u, L, пивот)."""
-    ys, xs = np.nonzero(M)
+def extend_arm(rgb, M, torso_in, ext_frac, axis_mask=None):
+    """Продлить верх рукава вдоль оси руки отражением ткани. Возвращает (маска E, цвета, ось u, L, пивот).
+    axis_mask — где брать ось и верхний край (без дубины в кулаке)."""
+    Ma = M if axis_mask is None else (M & axis_mask)
+    ys, xs = np.nonzero(Ma)
     pts = np.stack([xs, ys], 1).astype(np.float64)
     c = pts.mean(0)
     u = np.linalg.svd(pts - c, full_matrices=False)[2][0]
@@ -157,6 +166,10 @@ def main():
     a = ap.parse_args()
     cfg = HEROES[a.hero]
     S = cfg['S']
+    pre = cfg.get('prefix', f'{a.hero}3')
+
+    def pn(key):                                       # имя файла части: <prefix>_<key>, у мобов armf → club
+        return f"{pre}_{cfg.get('names', {}).get(key, key)}"
     P, _, _, _ = cutout(f'{a.src}/{a.hero}_pose.png')
     N, _, _, _ = cutout(f'{a.src}/{a.hero}_noarms.png')
     if N.size != P.size:
@@ -245,7 +258,10 @@ def main():
     blue = np.zeros_like(pa, bool)
     if br and br.get('mode') == 'geom':
         blue = ndi.binary_dilation((prgb[..., 2] > 1.3 * prgb[..., 0]) & (prgb[..., 2] > prgb[..., 1]), iterations=1)  # синий край накидки
-    A0 = ndi.binary_opening((pa > 128) & ~nm & ~below & ~pose_hair & ~blue, iterations=2)
+    below_a = below
+    if cfg.get('arm_below_x'):
+        bx0, bx1 = cfg['arm_below_x']; below_a = below & (gx > bx0) & (gx < bx1)
+    A0 = ndi.binary_opening((pa > 128) & ~nm & ~below_a & ~pose_hair & ~blue, iterations=2)
     if br and br.get('mode') == 'geom':      # дыры там, где ткань рукава и волосы одного цвета, — закрыть
         A0 = ndi.binary_fill_holes(ndi.binary_closing(A0, iterations=5)) & (pa > 128) & ~nm & ~below & ~blue
     comps = keep_big(A0, 2)
@@ -255,11 +271,15 @@ def main():
     arms = {}
     for name, M in zip(('L', 'R'), comps):
         M = M & (gy >= cfg['arm_top_y'])                      # без обрезка накидки, торчащего вверх над рукавом
-        E, cols, u, L, piv, ext = extend_arm(prgb, M, torso_in, cfg['ext_arm'])
+        am = None
+        if cfg.get('arm_axis', {}).get(name):
+            x0, y0, x1, y1 = cfg['arm_axis'][name]; am = (gx >= x0) & (gx < x1) & (gy >= y0) & (gy < y1)
+        E, cols, u, L, piv, ext = extend_arm(prgb, M, torso_in, cfg['ext_arm'], am)
         arms[name] = dict(M=M, E=E, cols=cols, piv=piv, u=u, L=L, ext=ext)
 
     # --- ноги: pose от подола вниз, разделены по split_x
-    legM = (pa > 128) & below & (gx > 260) & (gx < 800)
+    lx0, lx1 = cfg.get('leg_x', (260, 800))
+    legM = (pa > 128) & below & (gx > lx0) & (gx < lx1)
     legM &= ~(arms['L']['M'] | arms['R']['M'])
     lab = ndi.binary_opening(legM, iterations=2)
     legs = {}
@@ -307,20 +327,20 @@ def main():
         brgba[..., 3] = np.where(bm, na, 0)
         bbox_b = bbox_of(brgba[..., 3])
         bsmall = premult_resize(Image.fromarray(brgba).crop(bbox_b), S)
-        bsmall.save(os.path.join(a.out, f'{a.hero}3_braid.png'))
+        bsmall.save(os.path.join(a.out, pn('braid') + '.png'))
         bys, bxs = np.nonzero(braid['B'])
         top = bys < bys.min() + 20
         bpiv = (float(bxs[top].mean()), float(br['y_min']))
     tbox = bbox_of(nrgba[..., 3])
     tsmall = premult_resize(Image.fromarray(nrgba).crop(tbox), S)
-    tsmall.save(os.path.join(a.out, f'{a.hero}3_torso.png'))
+    tsmall.save(os.path.join(a.out, pn('torso') + '.png'))
     boxes['torso'] = (tbox, tsmall.size)
 
     fist, open_ = ('L', 'R') if cfg['fist'] == 'L' else ('R', 'L')
-    boxes['armf'] = save_part(f'{a.hero}3_armf', arms[fist]['M'], arms[fist]['E'], arms[fist]['cols'])
-    boxes['armb'] = save_part(f'{a.hero}3_armb', arms[open_]['M'], arms[open_]['E'], arms[open_]['cols'])
-    boxes['legl'] = save_part(f'{a.hero}3_legl', legs['L']['M'], legs['L']['E'], legs['L']['cols'])
-    boxes['legr'] = save_part(f'{a.hero}3_legr', legs['R']['M'], legs['R']['E'], legs['R']['cols'])
+    boxes['armf'] = save_part(pn('armf'), arms[fist]['M'], arms[fist]['E'], arms[fist]['cols'])
+    boxes['armb'] = save_part(pn('armb'), arms[open_]['M'], arms[open_]['E'], arms[open_]['cols'])
+    boxes['legl'] = save_part(pn('legl'), legs['L']['M'], legs['L']['E'], legs['L']['cols'])
+    boxes['legr'] = save_part(pn('legr'), legs['R']['M'], legs['R']['E'], legs['R']['cols'])
 
     # референс для ?lab (config.rig.*.ref): вся поза того же масштаба, прозрачный фон, канва исходной картинки
     premult_resize(P, S).save(os.path.join(a.out, f'{a.hero}_pose.png'))
@@ -361,11 +381,11 @@ def main():
             big = im.resize((round(im.width / S), round(im.height / S)), Image.LANCZOS)
             bg.alpha_composite(big, (box[0], box[1]))
         if braid:
-            paste_part(f'{a.hero}3_braid', bbox_b)
+            paste_part(pn('braid'), bbox_b)
         for key, bx in (('legl', boxes['legl'][0]), ('legr', boxes['legr'][0]),
                         ('armf', boxes['armf'][0]), ('armb', boxes['armb'][0])):
-            paste_part({'armf': f'{a.hero}3_armf', 'armb': f'{a.hero}3_armb', 'legl': f'{a.hero}3_legl', 'legr': f'{a.hero}3_legr'}[key], bx)
-        paste_part(f'{a.hero}3_torso', tbox)
+            paste_part({'armf': pn('armf'), 'armb': pn('armb'), 'legl': pn('legl'), 'legr': pn('legr')}[key], bx)
+        paste_part(pn('torso'), tbox)
         bg.convert('RGB').save(os.path.join(a.debug, f'{a.hero}_assembled.png'))
         pose = Image.new('RGBA', P.size, (255, 255, 255, 255)); pose.alpha_composite(P)
         d = np.abs(np.asarray(bg.convert('RGB')).astype(int) - np.asarray(pose.convert('RGB')).astype(int)).max(axis=2)
@@ -374,7 +394,7 @@ def main():
         # слои отдельно (для глаз): части на сером
         gray = Image.new('RGBA', P.size, (110, 110, 150, 255))
         for key, bx in (('legl', boxes['legl'][0]), ('legr', boxes['legr'][0]), ('armf', boxes['armf'][0]), ('armb', boxes['armb'][0])):
-            im = Image.open(os.path.join(a.out, f'{a.hero}3_{key}.png'))
+            im = Image.open(os.path.join(a.out, pn(key) + '.png'))
             big = im.resize((round(im.width / S), round(im.height / S)), Image.LANCZOS)
             gray.alpha_composite(big, (bx[0], bx[1]))
         gray.convert('RGB').save(os.path.join(a.debug, f'{a.hero}_parts.png'))
