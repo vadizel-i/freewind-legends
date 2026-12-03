@@ -1,6 +1,7 @@
 import { track } from './analytics.js';
 import { STATE, equip, debugSetRun } from './state.js';
 import { scriptFor } from './script.js';
+import { copyStats, summary } from './playtest.js';
 
 // Быстрые переходы ?debug (SPEC §10) — для видео и для рекрутёра. Кнопка «reset save» живёт в state.js.
 // chest: итоги похода с сундуком нужной редкости (поход не засчитывается); rare boss: поход 3 сразу на стража;
@@ -43,6 +44,7 @@ export function initDebugTools(game) {
       if (camp?.sys.isActive()) camp.scene.restart();
     }],
   );
+  row(['Copy stats', () => copyStats()], ['summary→log', () => console.log('[summary]', summary())]);
   row(...[1, 2, 3, 4, 5].map((n) => [`run ${n}`, () => { debugSetRun(n); go({ type: runType(n) }); }]));
 
   const toggle = document.createElement('button');

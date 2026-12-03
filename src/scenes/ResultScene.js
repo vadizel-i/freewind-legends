@@ -7,6 +7,7 @@ import * as fx from '../battle/fx.js';
 import { Chest } from '../ui/Chest.js';
 import { makeButton, popIn } from '../ui/Button.js';
 import { Hints } from '../ui/Hint.js';
+import { showCopyButton } from '../playtest.js';
 import { STATE, save, addGold, addItem, equip, owns, completeRun } from '../state.js';
 
 // Итоги похода поверх боя (docs/TASK_meta.md п.3, числа — config.result).
@@ -60,6 +61,8 @@ export class ResultScene extends Phaser.Scene {
     this.H = this.scale.height;
     this.taps = 0;
     this.tapWaiter = null;
+    showCopyButton(true);
+    this.events.once('shutdown', () => showCopyButton(false));
     this.input.on('pointerdown', () => { const w = this.tapWaiter; this.tapWaiter = null; w?.(); });
     this.shade = this.add.rectangle(0, 0, this.W, this.H, CONFIG.colors.ink, 0).setOrigin(0).setDepth(0);
     this.tweens.add({ targets: this.shade, fillAlpha: CONFIG.result.shade, duration: 500, ease: 'Sine.Out' });
