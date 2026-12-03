@@ -71,7 +71,8 @@ export function squadPlaces(scene, layout, ground) {
   const F = CONFIG.formation;
   const out = {};
   let prev = null;
-  CONFIG.party.forEach((id, i) => {
+  const party = scene.party ?? CONFIG.party;   // бой берёт отряд из state (BattleScene.party)
+  party.forEach((id, i) => {
     const f = F.heroes[id];
     const def = CONFIG.heroes[id];
     const d = depthOf(ground, f.depth);
@@ -79,7 +80,7 @@ export function squadPlaces(scene, layout, ground) {
     let x;
     if (!prev) x = F.frontX * layout.W;
     else x = prev.x - (prev.half + half) * F.overlap;
-    const mid = i === 1 && CONFIG.party.length >= 3;
+    const mid = i === 1 && party.length >= 3;
     out[id] = { x: x + (mid ? F.arc : 0) + (f.jitter ?? 0), y: d.y, row: d, bodyScale: bodyScaleFor(scene, layout, def) };
     prev = { x, half };
   });
@@ -120,7 +121,7 @@ export function enemyGrid(scene, layout, ground, type, n) {
   const laneInfo = lanes.map((t, li) => {
     const d = depthOf(ground, t);
     const half = halfWidth(scene, layout, def, d.t);
-    const hero = CONFIG.party.reduce((a, b) => (Math.abs(F.heroes[b].depth - t) < Math.abs(F.heroes[a].depth - t) ? b : a));
+    const hero = (scene.party ?? CONFIG.party).reduce((a, b) => (Math.abs(F.heroes[b].depth - t) < Math.abs(F.heroes[a].depth - t) ? b : a));
     const gapX = heroRightEdge(scene, hero, squad[hero]) + G.engageGap + half;
     const front = Math.max(F.enemyFrontX * layout.W, gapX) + (t === mid ? 0 : G.stagger * half);
     const cols = Math.ceil((count - li) / Ln);

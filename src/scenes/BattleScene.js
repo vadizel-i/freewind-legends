@@ -11,6 +11,7 @@ import * as anim from '../battle/anim.js';
 import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
 import { playMusic } from '../audio/music.js';
+import { STATE, loadout, levelMul } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 
@@ -34,7 +35,12 @@ export class BattleScene extends Phaser.Scene {
     this.marching = false;
     this.bossActive = false;
 
-    this.heroes = CONFIG.party.map((id) => new Unit(this, id, CONFIG.heroes[id], 'hero', this.heroPlace(id)));
+    // Отряд, уровни и экипировка — из state (src/state.js)
+    this.party = STATE.party.filter((id) => CONFIG.heroes[id]);
+    this.loadout = loadout();
+    this.runNo = STATE.run;
+    this.noLose = this.runNo <= CONFIG.meta.noLoseRuns;
+    this.heroes = this.party.map((id) => new Unit(this, id, this.heroDef(id), 'hero', this.heroPlace(id)));
     this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
     this.leader = this.heroes.find((h) => h.def.leader) ?? null;
     this.ultCard = CONFIG.hud.showUlt && this.leader ? new UltCard(this, this.leader, () => this.castUlt()) : null;
@@ -46,8 +52,14 @@ export class BattleScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
 
-    track('run_start', { waves: CONFIG.waves.length, party: CONFIG.party.join(',') });
+    track('run_start', { run: this.runNo, waves: CONFIG.waves.length, party: this.party.join(',') });
     this.time.delayedCall(700, () => this.startWave(0));
+  }
+
+  // Герой с учётом уровня (meta.levelMul): HP и урон автоатаки
+  heroDef(id) {
+    const d = CONFIG.heroes[id], k = levelMul(id);
+    return { ...d, hp: Math.round(d.hp * k), atk: d.atk * k };
   }
 
   // ---------- Ход похода (config.run) ----------
@@ -545,7 +557,7 @@ export class BattleScene extends Phaser.Scene {
     const targets = this.aliveEnemies().filter((e) => this.onScreen(e));
     if (!targets.length) return false;
     const bonus = this.sparkBonus();
-    const mantle = CONFIG.leader.costume === 'mantle';
+    const mantle = this.loadout.costume === 'mantle';
     const dmg = Math.round(CONFIG.ult.damage * (mantle ? CONFIG.ult.mantleMul : 1) * (bonus ? CONFIG.abilities.sparkBonusMul : 1));
     u.busyUntil = this.time.now + 2600;
     anim.starfall(u, {

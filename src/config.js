@@ -591,6 +591,17 @@ export const CONFIG = {
     legendary: { closed: 'chest_legendary_closed', open: 'chest_legendary_open', openScale: 0.99, fam: 'rosewood',  power: 1.6 },
   },
 
+  // Мета-цикл (src/state.js, ResultScene). [ПРЕДЛОЖЕНИЕ] все числа.
+  // levelMul — +HP и урона героя за каждый уровень после первого; noLoseRuns — первые N походов проиграть
+  // нельзя (SPEC §2: HP героев не падает ниже 1); gold — золото за победу [min, max].
+  meta: {
+    saveKey: 'freewind_save_v1',
+    startGold: 0,
+    levelMul: 0.1,
+    noLoseRuns: 2,
+    gold: [40, 60],
+  },
+
   // Волны по походам (SPEC §14): 1 — только слаймы, 2 — слаймы + кабан, 3 — слаймы + кабан + дух.
   // spawnGapMs — пауза между появлением врагов внутри волны; порядок в spawns = порядок появления.
   // Пока сценария походов нет (config.script, docs/TASK_meta.md), бой играет waves = waveSets[3]:

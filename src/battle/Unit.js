@@ -119,8 +119,10 @@ export class Unit {
     // Лидер: посох и скилл — от экипировки (config.leader.weapon)
     this.weaponKey = null;
     this.weaponRig = null;
-    if (def.leader && this.weapon) this.equipWeapon(CONFIG.leader.weapon);
-    if (def.leader) this.setGear(CONFIG.leader);
+    // Экипировка: в бою — из state (scene.loadout), в ?lab — config.leader
+    const lo = scene.loadout ?? CONFIG.leader;
+    if (def.leader && this.weapon) this.equipWeapon(lo.weapon);
+    if (def.leader) this.setGear(lo);
     this.setPlace(place);
     this.sync(0);
   }
@@ -267,7 +269,9 @@ export class Unit {
 
   damage(amount, { crit = false, from = null } = {}) {
     if (!this.alive) return;
-    this.hp = Math.max(0, this.hp - amount);
+    // Первые походы проиграть нельзя (config.meta.noLoseRuns): герой не падает ниже 1 HP
+    const floor = this.side === 'hero' && this.scene.noLose ? 1 : 0;
+    this.hp = Math.max(floor, this.hp - amount);
     this.hpShownAt = this.scene.time.now;
     fx.floatNumber(this.scene, this.x, this.y - this.height - 10, `${Math.round(amount)}`, crit ? 'crit' : 'dmg');
     if (this.hp <= 0) { anim.hitStop([this, from], CONFIG.anim.hit.hitStopMs); this.die(); return; }
