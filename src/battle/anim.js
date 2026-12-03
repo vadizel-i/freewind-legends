@@ -617,7 +617,7 @@ export async function hit(u, { from = null, crit = false } = {}) {
   await wait(u, c.hitStopMs);
   if (token !== u.hitToken) return;
   // Корпус отклоняется назад, рука и плащ запаздывают (их пружины в rig.js), потом возврат с перелётом
-  const rg = u.rig ? c.rig : null;
+  const rg = u.rig ? rigPoseOf(u, 'hit', c.rig) : null;   // своя отдача — rig.<юнит>.poses.hit
   // Слайм-сетка: вмятина со стороны удара, возврат с перелётом
   const J = u.jelly ? A().jelly.dent : null;
   if (J) {
@@ -746,21 +746,32 @@ export async function lunge(u, { target, onImpact } = {}) {
   await tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
 }
 
-// ---------- Кабан: удар дубиной (цельный спрайт, anim.bruteSmash) ----------
+// ---------- Кабан: удар дубиной (anim.bruteSmash; риг — позы частей, цельный спрайт — наклон тела) ----------
 // Наклон вокруг точки опоры: rot > 0 — вперёд по взгляду (Unit сам учитывает sprites.facing).
 export async function bruteSmash(u, { target, onImpact } = {}) {
   const c = A().bruteSmash, a = u.act, d = u.facingDir, s = u.scene;
   const token = ++u.actToken;
   const impact = once(onImpact);
+  // Риг: наклоны корпуса — вокруг бедра (позы anim.bruteSmash.rig или rig.<юнит>.poses.bruteSmash), ноги стоят;
+  // дубина: замах назад-вверх → удар по дуге вниз-вперёд. Цельный спрайт — наклон всего тела вокруг опоры.
+  const R = u.rig ? rigPoseOf(u, 'bruteSmash', c.rig) : null;
+  const rk = R ? 0 : 1;
+  if (R) stopLayer(u, u.rigAct);
   // Замах: корпус назад, присед, чуть вверх; рык на замахе
   sfx.play('brute_grunt');
-  await tw(u, { targets: a, x: -d * c.back, oy: -c.rise, rot: -c.backDeg * DEG, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Sine.InOut' });
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.back, oy: -c.rise, rot: -c.backDeg * DEG * rk, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Sine.InOut' }),
+    R ? rigToOverlap(u, R.windup, c.windupMs) : null,
+  ]);
   if (token !== u.actToken) return impact();
   if (c.holdMs > 0) await new Promise((res) => s.time.delayedCall(c.holdMs, res));
   if (token !== u.actToken) return impact();
   // Удар: резкий наклон вперёд с рывком к цели
   const dash = Phaser.Math.Clamp(target && u.edgeGapTo ? u.edgeGapTo(target) + c.bite : c.maxDash / 2, 0, c.maxDash);
-  await tw(u, { targets: a, x: d * dash, oy: 0, rot: c.fwdDeg * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.7, duration: c.strikeMs, ease: 'Quad.In' });
+  await Promise.all([
+    tw(u, { targets: a, x: d * dash, oy: 0, rot: c.fwdDeg * DEG * rk, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.7, duration: c.strikeMs, ease: 'Quad.In' }),
+    R ? rigTo(u, R.strike, c.strikeMs, 'Quad.In') : null,
+  ]);
   // Пыль у цели (точка удара перед кабаном) и под ногами, мягкая тряска
   const hx = u.x + a.x + d * u.height * c.dustReach, hy = u.y;
   for (let i = 0; i < c.dust; i++) {
@@ -778,7 +789,10 @@ export async function bruteSmash(u, { target, onImpact } = {}) {
   if (token !== u.actToken) return;
   await tw(u, { targets: a, sy: 1, sx: 1, duration: c.impactHoldMs, ease: 'Sine.Out' });
   if (token !== u.actToken) return;
-  await tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
+  await Promise.all([
+    tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' }),
+    R ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
+  ]);
 }
 
 // ---------- Босс: атака с заметной подготовкой ----------
@@ -981,6 +995,7 @@ export async function enemyDeath(u) {
   sfx.play(u.jelly ? 'slime_die' : 'enemy_poof');
   u.actToken++; u.hitToken++;
   stopLayer(u, u.act);
+  stopLayer(u, u.rigAct);
   setIdle(u, 'none', 100);
   const p = chestPoint(u);
   for (let i = 0; i < c.burst; i++) {
@@ -992,6 +1007,8 @@ export async function enemyDeath(u) {
   }
   await Promise.all([
     tw(u, { targets: u.act, sy: 0.22, sx: 1.4, oy: 0, duration: c.squashMs, ease: 'Quad.In' }),
+    // Риг: общая поза падения (anim.knockout.rig.pose; своя — rig.<юнит>.poses.knockout)
+    u.rig ? rigTo(u, rigPoseOf(u, 'knockout', A().knockout.rig.pose), c.squashMs, 'Quad.In') : null,
     tw(u, { targets: u.root, alpha: 0, duration: c.fadeMs, delay: c.squashMs * 0.5, ease: 'Sine.In' }),
   ]);
 }

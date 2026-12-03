@@ -759,6 +759,15 @@ export const CONFIG = {
       strikeMs: 110, fwdDeg: 15, bite: 12, maxDash: 70, stretch: 0.06,
       dust: 6, dustReach: 0.5, dustFeet: 3, shakeMs: 90, shakeIntensity: 0.0025, knockMul: 1.6, squashMul: 1.4,
       impactHoldMs: 110, returnMs: 380,
+      // Риг (кабан из частей): наклоны backDeg/fwdDeg — корпусом вокруг бедра (tr), ноги стоят. windup — рука с
+      // дубиной (armFront) поднята вперёд-вверх до уровня головы, дубина лежит над головой назад; корпус откинут и
+      // присел, кулак (armBack) вперёд для равновесия. strike — рука вниз мимо покоя: дубина по дуге через верх
+      // вперёд-вниз к цели (пружина руки даёт хлёст), корпус наклонён к цели. Через спину рука уходит под торс и
+      // пропадает, поэтому замах — через перед. [ПРЕДЛОЖЕНИЕ]
+      rig: {
+        windup: { tr: -9, tx: -3, ty: 4, armFront: 120, armBack: 16, legA: -3, legB: 4 },
+        strike: { tr: 15, tx: 6, ty: 3, armFront: -35, armBack: -14, legA: 5, legB: -5 },
+      },
     },
     // Атака стража из ядра (sprites.guardian.core). Покой: ядро пульсирует (pulseMs, размер pulseSize в px
     // текстуры, яркость pulseMin..pulseMax). Замах windupMs: тело откидывается (leanDeg, back) и приседает
