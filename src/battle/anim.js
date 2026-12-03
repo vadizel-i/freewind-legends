@@ -182,6 +182,8 @@ function modeOffsets(u, mode) {
       o.sy = 1 - c.amp * s;
       break;
     case 'sway':
+      // У рига корпус качается вокруг бедра, ноги стоят (rigIdleInto)
+      if (u.rig) break;
       o.rot = c.leanDeg * DEG * s;
       o.oy = -c.oy * Math.abs(Math.cos(ph));
       break;
@@ -321,6 +323,16 @@ function rigIdleInto(u, mode, out) {
     out.cape = -W.capeBack + W.capeDeg * Math.sin(ph - W.capeLag * TAU);
     // Подол мантии (Naia): качается за шагом, с запаздыванием и пружиной (anim.rig.spring.hem)
     out.hem = -W.hemBack + W.hemDeg * Math.sin(ph - W.hemLag * TAU);
+  } else if (mode === 'sway') {
+    // Покой кабана: корпус качается вокруг бедра и чуть приседает (ступни на месте: ноги опускаются обратно),
+    // руки отстают от корпуса (swayArmLag), задняя — чуть позже передней
+    const c = A().idle.sway, I = idleCfg(u);
+    const ph = (u.idleClock / (c.periodMs * u.tempo)) * Math.PI * 2 + u.phase;
+    out.tr = c.leanDeg * Math.sin(ph);
+    out.ty = c.oy * (1 - Math.abs(Math.cos(ph)));
+    out.legAY = out.legBY = -out.ty;
+    out.armFront = -I.swayArmDeg * Math.sin(ph - I.swayArmLag);
+    out.armBack = -I.swayArmDeg * Math.sin(ph - I.swayArmLag - 0.5);
   } else if (mode === 'breath') {
     const I = idleCfg(u), t = u.idleClock / u.tempo;
     out.armBack = I.armDeg * Math.sin((t / I.armMs) * Math.PI * 2 + u.phase);
@@ -889,6 +901,9 @@ export async function stomp(u, { dx = 0, durationMs = 600 } = {}) {
   const token = ++u.actToken;
   const steps = Math.max(1, Math.round(durationMs / c.stepMs));
   const x0 = u.x, st = { t: 0 };
+  // Риг: корпус и ноги отдельно (anim.stomp.rig + config.rig.<юнит>.stomp)
+  const R = u.rig ? { ...c.rig, ...u.rigCfg.stomp } : null, P = u.rigAct;
+  if (R) stopLayer(u, P);
   let last = 0;
   await tw(u, {
     targets: st, t: 1, duration: durationMs, ease: 'Linear',
@@ -897,15 +912,33 @@ export async function stomp(u, { dx = 0, durationMs = 600 } = {}) {
       const ph = st.t * steps * Math.PI;
       const up = Math.abs(Math.sin(ph));
       u.x = x0 + dx * st.t;
-      a.oy = -c.lift * up;
-      a.rot = c.leanDeg * DEG + c.rockDeg * DEG * Math.sin(ph);
       a.sy = 1 - c.squash * (1 - up);
       a.sx = 1 + c.squash * 0.6 * (1 - up);
+      if (R) {
+        // Шаг n: чётный — нога A вперёд и вверх, B опорная (стоит на земле, чуть назад); нечётный — наоборот
+        const even = Math.floor(ph / Math.PI) % 2 === 0;
+        const [sw, pl] = even ? ['legA', 'legB'] : ['legB', 'legA'];
+        P.ty = -c.lift * up;
+        P.tr = c.leanDeg * Math.min(1, ph / (Math.PI * 0.5)) + c.rockDeg * Math.sin(ph);   // наклон набирается за полшага
+        P[sw] = R.legDeg * up; P[`${sw}Y`] = -R.legLift * up;
+        P[pl] = -R.plantBack * R.legDeg * up; P[`${pl}Y`] = c.lift * up;
+        const sa = Math.sin(ph);                       // цикл из двух шагов: рука вперёд вместе с ногой другой стороны
+        P[R.arms[0]] = R.armDeg * sa;
+        P[R.arms[1]] = -R.armDeg * sa;
+      } else {
+        a.oy = -c.lift * up;
+        a.rot = c.leanDeg * DEG + c.rockDeg * DEG * Math.sin(ph);
+      }
       const n = Math.floor(ph / Math.PI + 0.001);
       if (n !== last) { last = n; dust(u, c.dust); sfx.step(u); }
     },
   });
-  if (token === u.actToken) await tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' });
+  if (token === u.actToken) {
+    await Promise.all([
+      tw(u, { targets: a, oy: 0, rot: 0, sx: 1, sy: 1, duration: c.settleMs, ease: 'Sine.Out' }),
+      R ? rigTo(u, RIG_REST, c.settleMs, 'Sine.Out') : null,
+    ]);
+  }
 }
 
 // Парение: плывёт с наклоном по ходу, чуть поднимается и растягивается, за собой оставляет пыльцу

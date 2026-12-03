@@ -456,7 +456,7 @@ export class LabScene extends Phaser.Scene {
     return this.units[type];
   }
 
-  // Кнопки «кабан: удар / шаг»: показать кабана (если на стенде другой враг) и проиграть удар или походку
+  // Кнопки «кабан: шаг / атака / удар по нему / выбывание»: показать кабана (если на стенде другой враг) и проиграть действие
   bruteAction(kind) {
     if (this.enemyType !== 'brute' || !this.enemy?.alive) this.showEnemy('brute');
     this.enemyAction(kind);

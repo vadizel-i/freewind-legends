@@ -99,9 +99,10 @@ export const CONFIG = {
     // Высота непрозрачной части 501 px против 500 у старого, значит scale 0.16 даёт прежний рост на экране.
     slime:  { footX: 0.464, footY: 0.988, scale: 0.16, facing: -1 },
     // Новые враги (docs/TASK_art.md п.3): рост height — относительно Haldor, как у героев [ПРЕДЛОЖЕНИЕ].
-    // Кабан (цельный brute2.png 512×563, дубина поднята): опора — середина между ступнями (левая 117..217,
-    // правая 353..460 → 288 → 0.563), низ ступней y ≈ 552..559 → 0.99. Рост height — как у старого brute.
-    brute2: { footX: 0.563, footY: 0.99, scale: 0.18, facing: -1, height: 0.92 },
+    // Кабан. Без рига (rig.brute = null) — цельный brute2.png 512×563 (дубина поднята): опора — середина между
+    // ступнями (левая 117..217, правая 353..460 → 288 → 0.563), низ ступней y ≈ 552..559 → 0.99.
+    // С ригом footX/footY/bodyTexture заменяет rig.brute.sprite. Рост height — как у старого brute.
+    brute: { footX: 0.563, footY: 0.99, scale: 0.18, facing: -1, height: 0.92, bodyTexture: 'brute2' },
     // Дух парит (idle hover): опора — под ножками (x 119..288 → 0.41). hand — точка броска, доли текстуры:
     // между лапками (замер в ?lab: левая ≈ 0.11, 0.62, правая ≈ 0.32, 0.67).
     spirit: { footX: 0.41, footY: 0.99, scale: 0.2, facing: -1, height: 0.68, hand: { x: 0.22, y: 0.64 } },
@@ -221,6 +222,24 @@ export const CONFIG = {
         },
         necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 183, y: 240 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
+    },
+    // Кабан (арт 03.12, tools/cut_hero.py brute, S = 0.45 от art_in/brute_pose.png, scale = 1). Торс — brute_noarms до
+    // низа лиственного пояса; руки и ноги из pose. armFront — левая на экране рука с дубиной (дубина нарисована в кулаке,
+    // часть brute3_club), armBack — правая с кулаком; обе под торсом, верх продлён под гриву. legA — правая нога (темнее).
+    // Рост и строй как у цельного brute2: spacingWidth/shadowWidth = ширины brute2 (508/512 px) × рост торса / рост brute2
+    // (532 / 555). stomp — шаги рига (anim.stomp.rig, поверх), idle — качание рук в покое sway. [ПРЕДЛОЖЕНИЕ] все числа.
+    brute: {
+      torso: { texture: 'brute3_torso', foot: { x: 148.7, y: 533.2 }, hip: { x: 148.7, y: 380 }, depth: 10, shadowWidth: 490, spacingWidth: 487 },
+      ref: { texture: 'brute_pose', foot: { x: 0.5195, y: 0.9601 } },
+      sprite: { footX: 148.7 / 336, footY: 533.2 / 447, bodyTexture: 'brute3_torso' },
+      parts: [
+        { role: 'armBack',  texture: 'brute3_armb', pivot: { x: 59.6, y: 38.8 },  attach: { x: 295.8, y: 235.9 }, depth: 9, angle: 0, scale: 1 },
+        { role: 'legA',     texture: 'brute3_legr', pivot: { x: 52, y: 48.3 },    attach: { x: 219.8, y: 389.4 }, depth: 2, angle: 0, scale: 1, shade: 0.12 },
+        { role: 'legB',     texture: 'brute3_legl', pivot: { x: 61.9, y: 47.4 },  attach: { x: 76.3, y: 389.4 },  depth: 3, angle: 0, scale: 1 },
+        { role: 'armFront', texture: 'brute3_club', pivot: { x: 154.6, y: 63.5 }, attach: { x: 17.8, y: 234.5 }, depth: 8, angle: 0, scale: 1 },
+      ],
+      idle: { swayArmDeg: 2.5, swayArmLag: 0.7 },
+      stomp: { legDeg: 13, legLift: 9, plantBack: 0.35, armDeg: 9 },
     },
   },
 
@@ -520,9 +539,9 @@ export const CONFIG = {
     // [ПРЕДЛОЖЕНИЕ] hp/atk/темп/скорость новых врагов — первые прикидки; в волны пока не добавлены.
     // deathColor — цвет всплеска при смерти (иначе anim.enemyDeath.burstColor).
     // Кабан-задира (танк): медленный, толстый, бьёт дубиной с наклоном корпуса (anim.bruteSmash).
-    // Цельный спрайт brute2, без рига (решение автора 02.12).
+    // Риг из частей (config.rig.brute, п.4е); rig.brute = null — цельный brute2.
     brute: {
-      texture: 'brute2', hp: 120, atk: 9, attackMs: 2000, speed: 80,
+      texture: 'brute', hp: 120, atk: 9, attackMs: 2000, speed: 80,
       melee: { reach: 10 }, aggro: 'front',
       attackAnim: 'bruteSmash', idle: 'sway', move: 'stomp', tint: null, deathColor: 0xd8bf94,
     },
@@ -658,7 +677,8 @@ export const CONFIG = {
         armFront: { stiffness: 340, damping: 0.4, maxDeg: 35 },
       },
       drag: { cape: 0.014 }, dragMaxSpeed: 500,
-      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400, armFrontDeg: 1.2, hemDeg: 0.6 },
+      // swayArmDeg/swayArmLag — руки в покое sway (кабан): корпус качается вокруг бедра, руки отстают (lag, рад)
+      idle: { armDeg: 2.2, armMs: 2100, capeDeg: 2.5, capeMs: 2400, armFrontDeg: 1.2, hemDeg: 0.6, swayArmDeg: 2, swayArmLag: 0.7 },
       walk: {
         legDeg: 22, legLenPx: 60, lift: 7, bob: 2.5, leanDeg: 2.5, wobbleDeg: 1.5, armDeg: 16, capeDeg: 5, capeBack: 2, capeLag: 0.15,
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
@@ -759,7 +779,12 @@ export const CONFIG = {
     // stomp (кабан, страж): тяжёлые шаги с подъёмом lift, переваливание с ноги на ногу (rockDeg), наклон вперёд,
     //   присед и пыль на каждом шаге.
     // glide (дух): плывёт с наклоном по ходу, чуть поднимается, за ним мерцающая пыльца.
-    stomp: { dist: 60, stepMs: 360, lift: 7, leanDeg: 4, rockDeg: 4, squash: 0.06, dust: 2, settleMs: 180 },
+    //   rig — шаги рига (кабан, страж; поверх — config.rig.<юнит>.stomp): корпус поднимается на lift, опорная нога
+    //   стоит на земле (отклонена назад на plantBack × legDeg), шагающая идёт вперёд на legDeg и выше на legLift px;
+    //   руки (arms: [в фазе ноги A, в противофазе]) качаются ±armDeg за цикл из двух шагов; наклон и переваливание —
+    //   корпусом вокруг бедра (ноги не наклоняются вместе с ним). [ПРЕДЛОЖЕНИЕ]
+    stomp: { dist: 60, stepMs: 360, lift: 7, leanDeg: 4, rockDeg: 4, squash: 0.06, dust: 2, settleMs: 180,
+      rig: { legDeg: 12, legLift: 8, plantBack: 0.35, armDeg: 8, arms: ['armFront', 'armBack'] } },
     glide: { dist: 90, tiltDeg: 10, rise: 10, stretch: 0.05, trailEveryMs: 90, trailColor: 0xe3edb4, settleMs: 260 },
     boss: { windupMs: 400, rise: 14, leanDeg: -8, grow: 0.06, strikeMs: 110, dist: 40, squash: 0.12, shakeMs: 140, shakeIntensity: 0.004, returnMs: 340 },
     // Каст посохом (Naia — вода, Aren — лист): посох назад с приседом, свет стягивается к навершию,
