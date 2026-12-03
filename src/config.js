@@ -170,8 +170,8 @@ export const CONFIG = {
       poses: ARM_POSES,
       gear: {
         costume: {
-          cloak:  { texture: 'cape_cloak',  pivot: { x: 206, y: 60 }, attach: { x: 148.6, y: 242 }, depth: 0, angle: 0, scale: 0.8, range: 12 },
-          mantle: { texture: 'cape_mantle', pivot: { x: 232, y: 60 }, attach: { x: 148.6, y: 242 }, depth: 0, angle: 0, scale: 0.75, range: 12 },
+          cloak:  { texture: 'cape_cloak2', pivot: { x: 266, y: 4 }, attach: { x: 148, y: 262 }, depth: 0, angle: 0, scale: 0.78, range: 8 },
+          mantle: { texture: 'cape_mantle2', pivot: { x: 231, y: 4 }, attach: { x: 148, y: 262 }, depth: 0, angle: 0, scale: 0.68, range: 8 },
         },
         necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 163, y: 240 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
@@ -217,8 +217,8 @@ export const CONFIG = {
       poses: ARM_POSES,
       gear: {
         costume: {
-          cloak:  { texture: 'cape_cloak',  pivot: { x: 206, y: 60 }, attach: { x: 170.5, y: 256 }, depth: 0, angle: 0, scale: 0.8, range: 12 },
-          mantle: { texture: 'cape_mantle', pivot: { x: 232, y: 60 }, attach: { x: 170.5, y: 256 }, depth: 0, angle: 0, scale: 0.75, range: 12 },
+          cloak:  { texture: 'cape_cloak2', pivot: { x: 266, y: 4 }, attach: { x: 170.5, y: 275 }, depth: 0, angle: 0, scale: 0.78, range: 8 },
+          mantle: { texture: 'cape_mantle2', pivot: { x: 231, y: 4 }, attach: { x: 170.5, y: 275 }, depth: 0, angle: 0, scale: 0.68, range: 8 },
         },
         necklace: { texture: 'necklace_worn', pivot: { x: 165, y: 40 }, attach: { x: 183, y: 240 }, depth: 10.5, angle: 0, scale: 0.3 },
       },
