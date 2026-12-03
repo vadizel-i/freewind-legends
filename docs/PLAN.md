@@ -25,7 +25,7 @@
 
 ## Мета (цикл игры — главное, чего сейчас не хватает для подачи)
 - [x] 6. `Прочитай CLAUDE.md и docs/TASK_meta.md. Выполни Сессию 1 (п.1–3).` **Сделано 03.12** (state.js, config.items, ResultScene). Шмотки на лидере уже в риге (`config.leader.look`, `config.rig.*.gear`) — использовать, не дублировать. Звуки сундука уже есть (`chest_drop`, `chest_shake_*`, `chest_open`, `item_reveal`, `equip`, `coins`).
-- [ ] 7. `Прочитай CLAUDE.md и docs/TASK_meta.md. Выполни Сессию 2 (п.4–5).` Звуки `ui_*`, `level_up`, `hero_join` уже есть.
+- [x] 7. `Прочитай CLAUDE.md и docs/TASK_meta.md. Выполни Сессию 2 (п.4–5).` **Сделано 03.12** (CampScene, ExpeditionScene). Звуки `ui_*`, `level_up`, `hero_join` уже есть.
 - [ ] 8. `Прочитай CLAUDE.md и docs/TASK_meta.md. Выполни Сессию 3 (п.6–7).` Плюс проверка волн (бывш. п.5) — **сделано 03.12**, `config.waveSets`, подключить в `config.script`: поход 1 — слаймы, 2 — + кабан, 3 — + дух; никто не наезжает и не выходит за экран на 390×844 и 360×800; волна из 6 слаймов читается. Сценарный Clutch в походе 2 (SPEC §3) — тоже здесь.
 
 ## Деплой
