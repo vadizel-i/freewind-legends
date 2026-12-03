@@ -535,7 +535,6 @@ export const CONFIG = {
     miss: 'Miss',
     ult: 'Ult',
     ready: 'READY',
-    tapSparks: 'Tap the sparks!',
   },
 
   // Отряд слева, порядок = кто ближе к врагу (воин идёт первым).
@@ -822,6 +821,28 @@ export const CONFIG = {
         { boss: true, enemy: 'guardian', bg: 'forest_3' },
       ],
     },
+  },
+
+  // Подсказки первого раза (src/ui/Hint.js, docs/hints_concept.png, TASK_ftue п.6). Вид один на всю игру: три кольца cream
+  // расходятся за ringMs, плашка wood с хвостиком, текст cream bold. Экран не затемняется, игра не на паузе.
+  // [ПРЕДЛОЖЕНИЕ] все числа ниже. Флаги — STATE.hints.<id>; тексты ≤ 3 слов.
+  // text — текст; from — номер похода (STATE.run), с которого подсказка актуальна (?debug «поход N» гасит флаги тех, что раньше);
+  // urgent — срочная: вытесняет несрочную, что висит сейчас; slow — множитель времени искр, пока подсказка висит (только spark); autoMs — гаснет сама и больше не покажется (luck).
+  hints: {
+    ringMs: 1200, ringAlpha: [0.9, 0.45, 0.2], ringGrow: 0.9,   // кольца: прозрачность, прирост радиуса (доля r)
+    ttlMs: 6000,      // не сделал за это время — гаснет, возвращается через retryMs, пока условие верно
+    retryMs: 2500,
+    plaque: { h: 56, padX: 24, tail: 16, gap: 12, fontSize: 28, stroke: 5, bobPx: 4, bobMs: 900 },
+    spark:   { text: 'Tap the spark!',   from: 1, slow: 0.5, r: 46, urgent: true },
+    luck:    { text: 'Perfect = luck!',  from: 1, autoMs: 2500, r: 30, urgent: true },
+    chest:   { text: 'Tap to open',      from: 1, r: 110 },
+    gear:    { text: 'New gear!',        from: 2, r: 52 },
+    equip:   { text: 'Equip',            from: 2, r: 44 },
+    go:      { text: 'Adventure!',       from: 2, r: 70 },
+    card:    { text: 'Use skill!',       from: 2, r: 70 },
+    heal:    { text: 'Catch the heal!',  from: 2, r: 46, urgent: true },
+    upgrade: { text: 'Level up',         from: 3, r: 44 },
+    ult:     { text: 'Starfall!',        from: 4, r: 70 },
   },
 
   // Сценарий походов (SPEC §14, docs/TASK_meta.md п.6). Ключ — номер похода; after — всё, что дальше (случайные веса:

@@ -12,6 +12,7 @@ import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
 import { playMusic } from '../audio/music.js';
 import { STATE, loadout, levelMul, unlockUlt } from '../state.js';
+import { Hints } from '../ui/Hint.js';
 import { scriptFor, routeFor } from '../script.js';
 import { computeLuck } from './ResultScene.js';
 
@@ -61,14 +62,14 @@ export class BattleScene extends Phaser.Scene {
     this.heroes = this.party.map((id) => new Unit(this, id, this.heroDef(id), 'hero', this.heroPlace(id)));
     // Карточки — по фактическому составу (SPEC §14): герой со скиллом (у лидера — скилл надетого посоха; без оружия
     // карточки нет) + ульта, только если открыта (STATE.ultUnlocked)
-    this.cards = this.heroes.filter((h) => h.ability).map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
+    this.cards = this.heroes.filter((h) => h.ability).map((h) => new HeroCard(this, h, (u) => this.press('card', this.castAbility(u))));
     this.leader = this.heroes.find((h) => h.def.leader) ?? null;
-    this.ultCard = CONFIG.hud.showUlt && STATE.ultUnlocked && this.leader ? new UltCard(this, this.leader, () => this.castUlt()) : null;
+    this.ultCard = CONFIG.hud.showUlt && STATE.ultUnlocked && this.leader ? new UltCard(this, this.leader, () => this.press('ult', this.castUlt())) : null;
+    this.hints = new Hints(this, this.hintTargets());
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
 
     this.createHud();
     this.applyLayout();
-    if (this.noPanel) this.createSparkHint();
     this.input.on('pointerdown', (p) => this.onPointerDown(p));
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
@@ -183,28 +184,39 @@ export class BattleScene extends Phaser.Scene {
     this.cards.forEach((c, i) => c.place(rects[i]));
     this.ultCard?.place(rects[rects.length - 1]);
     this.layoutHud();
-    this.placeSparkHint();
   }
 
-  // Поход 1 без панели: внизу подсказка, пока не поймана первая искра (Good/Perfect). Полноценные подсказки — src/ui/Hint.js.
-  createSparkHint() {
-    this.sparkHint = this.add.text(0, 0, CONFIG.text.tapSparks, {
-      fontFamily: FONT, fontSize: '36px', fontStyle: 'bold', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 7, resolution: 2,
-    }).setOrigin(0.5).setDepth(9000);
-    this.tweens.add({ targets: this.sparkHint, scale: 1.06, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    this.placeSparkHint();
+  // ---------- Подсказки первого раза (src/ui/Hint.js) ----------
+  // Цель каждой подсказки задана здесь, в одном месте: { x, y, r } или null, если цели сейчас нет.
+  hintTargets() {
+    const H = CONFIG.hints;
+    const spark = (heal) => () => {
+      const s = this.sparks?.list.find((o) => (o.kind === 'heal') === heal);
+      return s ? { x: s.x, y: s.y, r: H.spark.r } : null;
+    };
+    const card = (get, id) => () => {
+      const c = get(); const r = c?.rect;
+      return r ? { x: r.x, y: r.y + c.cy, r: H[id].r } : null;
+    };
+    return {
+      spark: spark(false),
+      heal: spark(true),
+      luck: () => ({ ...this.hud.luckTarget(), r: H.luck.r }),
+      card: card(() => this.cards.find((c) => c.ready), 'card'),
+      ult: card(() => this.ultCard, 'ult'),
+    };
   }
 
-  placeSparkHint() {
-    this.sparkHint?.setPosition(this.layout.W / 2, this.layout.H - this.layout.safeBottom - 64);
+  // Новая искра: первая в игре и лечащая получают подсказку
+  onSparkSpawn(spark) {
+    if (spark.kind === 'heal') this.hints.offer('heal', () => this.state === 'fight' && this.sparks.list.some((o) => o.kind === 'heal'));
+    else this.hints.offer('spark', () => this.state === 'fight');
   }
 
-  dismissSparkHint() {
-    const h = this.sparkHint;
-    if (!h) return;
-    this.sparkHint = null;
-    this.tweens.killTweensOf(h);
-    this.tweens.add({ targets: h, alpha: 0, y: h.y + 16, duration: 300, onComplete: () => h.destroy() });
+  // Тап по карточке: если способность сработала — подсказка этой карточки выполнена
+  press(id, ok) {
+    if (ok) this.hints.done(id);
+    return ok;
   }
 
   // ---------- HUD (src/ui/Hud.js): тропа похода слева, удача справа ----------
@@ -387,6 +399,8 @@ export class BattleScene extends Phaser.Scene {
     }
     for (const c of this.cards) c.update();
     this.ultCard?.update();
+    if (this.cards.some((c) => c.ready)) this.hints.offer('card', () => this.cards.some((c) => c.ready));
+    if (this.ultCard?.ready) this.hints.offer('ult', () => !!this.ultCard?.ready);
     for (const u of this.heroes) u.sync(delta);
     for (const e of this.enemies) e.sync(delta);
     this.updateHud();
@@ -468,6 +482,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     this.stats[result]++;
+    this.hints.done('heal');
     this.streak++;
     const before = Math.round(h.hpRatio * 100);
     h.heal(h.maxHp * C.heal);
@@ -720,11 +735,11 @@ export class BattleScene extends Phaser.Scene {
       this.streak++;
       if (this.comboMult() > m0) sfx.play('combo_up', { delay: 90 });
       const r = s[result];
-      this.dismissSparkHint();
+      this.hints.done('spark');
       const gained = Math.round(r.score * this.comboMult());
       this.score += gained;
       const isP = result === 'perfect';
-      if (isP) { this.ultCard?.addCharge(); this.gearPerfectHeal(); }
+      if (isP) { this.ultCard?.addCharge(); this.gearPerfectHeal(); this.hints.offer('luck'); }
       this.floatText(x, y - 56, isP ? CONFIG.text.perfect : CONFIG.text.good, isP ? '#ffe9a6' : '#fff6dc', isP ? 40 : 32);
       const t = this.frontEnemy();
       if (t) {

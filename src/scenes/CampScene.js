@@ -8,6 +8,7 @@ import { computeLayout } from '../battle/layout.js';
 import { ensureTextures, ensurePlaque, PLAQUE_PAD, css } from '../battle/textures.js';
 import { makeButton, popIn } from '../ui/Button.js';
 import { makeMuteButton } from '../ui/MuteButton.js';
+import { Hints } from '../ui/Hint.js';
 import * as anim from '../battle/anim.js';
 import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins } from '../state.js';
 
@@ -76,9 +77,35 @@ export class CampScene extends Phaser.Scene {
     popIn(this, this.adventure, 120);
     this.tweens.add({ targets: this.adventure, scale: 1.035, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 900 });
     this.events.once('shutdown', () => { this.heroes.forEach((u) => u.destroy()); });
+    this.hints = new Hints(this, this.hintTargets());
     this.cameras.main.fadeIn(420, 59, 42, 46);
     track('camp_enter', { run: STATE.run, gold: STATE.gold });
     if (this.joining.length) this.playJoins();
+  }
+
+  // ---------- подсказки первого раза (src/ui/Hint.js) ----------
+  // Цель каждой подсказки задана здесь, в одном месте. Кнопка снаряжения и экран Gear переедут в UI2/UI3 —
+  // тогда правится только соответствующая строка. Круг r — из config.hints.<id>.r.
+  hintTargets() {
+    const H = CONFIG.hints, G = CONFIG.camp.gear;
+    const at = (id, x, y) => ({ x, y, r: H[id].r });
+    return {
+      gear: () => at('gear', this.W / 2 - (G.size + G.gap), this.gearY),                          // слот оружия в лагере
+      equip: () => (this.sheet && this.equipBtn ? at('equip', this.equipBtn.x, this.sheetBody.body.y + this.equipBtn.y) : null),   // кнопка Equip в шторке
+      go: () => at('go', this.adventure.x, this.adventure.y),                                        // кнопка Adventure
+      upgrade: () => (this.upBtn ? at('upgrade', this.upBtn.x, this.upBtn.y) : null),             // кнопка апгрейда лидера
+    };
+  }
+
+  // Какие подсказки сейчас уместны (условия переоцениваются каждый кадр; offer идемпотентна)
+  offerHints() {
+    const free = this.input.enabled && !this.sheet && !this.adventure.disabled && !this.joining.length;
+    const weaponOwned = Object.keys(CONFIG.items).some((k) => CONFIG.items[k].slot === 'weapon' && owns(k));
+    this.hints.offer('gear', () => this.input.enabled && !this.sheet && !STATE.equipped.weapon && weaponOwned);
+    this.hints.offer('equip', () => !!this.sheet && this.sheetSlot === 'weapon' && !STATE.equipped.weapon);
+    this.hints.offer('go', () => free && !!STATE.equipped.weapon && STATE.run === 2);
+    const lead = Object.keys(CONFIG.heroes).find((id) => CONFIG.heroes[id].leader), lv = STATE.levels[lead] ?? 1, U = CONFIG.camp.upgrade;
+    this.hints.offer('upgrade', () => free && STATE.run >= 3 && lv < U.maxLevel && STATE.gold >= U.costs[lv - 1]);
   }
 
   // ---------- фон: костёр, свет, светлячки ----------
@@ -311,6 +338,9 @@ export class CampScene extends Phaser.Scene {
   // ---------- шторка выбора вещи ----------
   openSheet(slot) {
     if (this.sheet) return;
+    this.hints.done('gear');
+    this.sheetSlot = slot;
+    this.equipBtn = null;
     const S = CONFIG.camp.sheet, T = CONFIG.text, col = CONFIG.colors, P = PLAQUE_PAD;
     const items = Object.keys(CONFIG.items).filter((k) => CONFIG.items[k].slot === slot && owns(k));
     const none = slot !== 'weapon';
@@ -355,6 +385,7 @@ export class CampScene extends Phaser.Scene {
         body.add(this.add.text(chipX, cy, T.equipped, { fontFamily: FONT, fontStyle: 'bold', fontSize: '24px', color: css(col.fam.honey.l), stroke: css(col.ink), strokeThickness: 4, resolution: 2 }).setOrigin(0.5));
       } else {
         const b = makeButton(this, chipX, cy, { w: 150, h: 56, label: T.equip, size: 26, onTap: () => {
+          this.hints.done('equip');
           if (id) equip(id); else unequip(slot);
           sfx.play('equip');
           this.applyGear();
@@ -362,6 +393,7 @@ export class CampScene extends Phaser.Scene {
           this.time.delayedCall(260, close);
         } });
         body.add(b);
+        this.equipBtn ??= b;
       }
     });
     this.sheetBody = { body, top };
@@ -397,6 +429,7 @@ export class CampScene extends Phaser.Scene {
         w: w - 28, h: 60, size: 28, style: maxed ? 'wood' : 'honey', label: maxed ? T.max : String(cost), depth: UI + 2,
         onTap: () => { if (!maxed) this.upgrade(id, btn); },
       }));
+      if (def.leader) this.upBtn = btn;
       if (maxed) btn.disabled = true;
       else {
         const c = this.add.image(-(btn.label.width / 2) - 22, -1, 'badge_coin').setDisplaySize(36, 36);
@@ -418,6 +451,7 @@ export class CampScene extends Phaser.Scene {
       return;
     }
     STATE.levels[id] = lv + 1;
+    this.hints.done('upgrade');
     save();
     sfx.play('level_up');
     track('hero_upgrade', { hero: id, level: lv + 1, cost, gold: STATE.gold });
@@ -443,11 +477,13 @@ export class CampScene extends Phaser.Scene {
   openExpedition() {
     if (this.sheet) return;
     sfx.play('ui_confirm');
+    this.hints.done('go');
     this.input.enabled = false;
     this.scene.launch('Expedition');
   }
 
   update(time, delta) {
+    this.offerHints();
     this.updateFire(time);
     for (const u of this.heroes) u.sync(delta);
   }

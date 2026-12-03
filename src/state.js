@@ -20,6 +20,7 @@ function fresh() {
     pendingJoin: [],   // кто присоединился после последнего похода (сценка в лагере ещё не показана)
     look: null,          // 'aren' | 'mira'; null — лидер не выбран
     ultUnlocked: false,  // ульта «Звездопад» открывается победой над стражем (поход 3)
+    hints: {},           // показанные подсказки первого раза: { id: true } (config.hints)
     inventory: [],
     equipped,
     run: 1,        // номер следующего похода (1-based)
@@ -60,6 +61,14 @@ export function unlockUlt() {
   STATE.ultUnlocked = true;
   save();
   return true;
+}
+
+// Подсказка первого раза показана и выполнена (config.hints): больше не появится
+export function markHint(id) {
+  if (STATE.hints[id]) return;
+  STATE.hints[id] = true;
+  save();
+  track('hint_done', { id });
 }
 
 export function save() {
@@ -129,6 +138,8 @@ export function debugSetRun(n) {
   STATE.inventory = [];
   STATE.equipped = { weapon: null, necklace: null, costume: null };
   STATE.ultUnlocked = n >= 4;   // ульта — за стража в походе 3
+  STATE.hints = {};             // подсказки прошлых походов считаем показанными (config.hints.<id>.from)
+  for (const [id, h] of Object.entries(CONFIG.hints)) if (h?.from && h.from < n) STATE.hints[id] = true;
   if (!STATE.look) setLook(CONFIG.leader.look);   // лидер не выбран — берём облик по умолчанию
   for (let k = 1; k < n; k++) {
     const id = scriptFor(k).chest?.item;

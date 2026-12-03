@@ -11,7 +11,10 @@ export class SparkSystem {
     this.onResult = onResult;
     this.list = [];
     this.enabled = true;
-    this.nextAt = scene.time.now + this.cfg.firstDelayMs;
+    // Свои часы искр: идут медленнее, пока висит подсказка spark (config.hints.spark.slow) — искра живёт дольше
+    this.clock = 0;
+    this.lastReal = scene.time.now;
+    this.nextAt = this.cfg.firstDelayMs;
   }
 
   get zone() {
@@ -21,8 +24,11 @@ export class SparkSystem {
     return { xMin: z.xMin, xMax: z.xMax, yMin: s.top + s.h * z.yMinFrac + this.cfg.glowRadius, yMax: s.bottom - z.yMaxPad };
   }
 
-  update(now) {
+  update(real) {
     const c = this.cfg;
+    this.clock += Math.min(real - this.lastReal, 100) * (this.scene.hints?.timeScale ?? 1);
+    this.lastReal = real;
+    const now = this.clock;
     // paused — во время марша новые искры не появляются (config.run.sparksDuringMarch)
     if (this.paused) this.nextAt = Math.max(this.nextAt, now + c.spawnEveryMs * 0.5);
     if (this.enabled && !this.paused && now >= this.nextAt && this.list.length < c.maxActive) {
@@ -65,7 +71,8 @@ export class SparkSystem {
   }
 
   // kind: 'heal' — лечащая искра (сценарный Clutch, config.script[N].clutch): фисташковая, появляется вне очереди
-  spawn(now, { kind = 'gold', target = null } = {}) {
+  spawn(_now, { kind = 'gold', target = null } = {}) {
+    const now = this.clock;
     const { x, y } = this.pickSpot();
     const col = CONFIG.colors;
     const heal = kind === 'heal', fam = col.fam.pistachio;
@@ -83,7 +90,9 @@ export class SparkSystem {
     this.scene.tweens.add({ targets: root, scale: 1, duration: 170, ease: 'Back.Out' });
     // Ядро мягко «дышит»
     this.scene.tweens.add({ targets: glow, scale: gBase * 1.12, alpha: 0.7, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    this.list.push({ x, y, born: now, root, ring, glow, kind, target, tone });
+    const spark = { x, y, born: now, root, ring, glow, kind, target, tone };
+    this.list.push(spark);
+    this.scene.onSparkSpawn?.(spark);
   }
 
   drawRing(s, t) {
@@ -98,7 +107,8 @@ export class SparkSystem {
   }
 
   // Возвращает true, если тап попал в искру.
-  tryHit(x, y, now) {
+  tryHit(x, y) {
+    const now = this.clock;
     const hitR = this.cfg.glowRadius * this.cfg.hitScale;
     let best = null, bestD = Infinity;
     for (const s of this.list) {

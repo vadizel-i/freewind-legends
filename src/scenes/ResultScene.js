@@ -6,6 +6,7 @@ import { ensureTextures, ensurePlaque, css } from '../battle/textures.js';
 import * as fx from '../battle/fx.js';
 import { Chest } from '../ui/Chest.js';
 import { makeButton, popIn } from '../ui/Button.js';
+import { Hints } from '../ui/Hint.js';
 import { STATE, save, addGold, addItem, equip, owns, completeRun } from '../state.js';
 
 // Итоги похода поверх боя (docs/TASK_meta.md п.3, числа — config.result).
@@ -232,14 +233,26 @@ export class ResultScene extends Phaser.Scene {
     await chest.appear();
     this.tweens.add({ targets: aura, alpha: legend ? 0.35 : 0.2, duration: 500 });
 
-    const hint = this.text(cx, by + 52, CONFIG.text.tapChest, 36, css(CONFIG.colors.fam.honey.l)).setAlpha(0);
-    this.tweens.add({ targets: hint, alpha: 1, duration: 260 });
-    const hintPulse = this.tweens.add({ targets: hint, scale: 1.12, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    // Первый раз — подсказка с кольцами (config.hints.chest); дальше — просто «Tap!» под сундуком
+    // Цель подсказки — здесь: центр сундука
+    const hints = new Hints(this, { chest: () => ({ x: mid.x, y: mid.y, r: CONFIG.hints.chest.r }) });
+    let opened = false;
+    hints.offer('chest', () => !opened);
+    const hint = STATE.hints.chest ? this.text(cx, by + 52, CONFIG.text.tapChest, 36, css(CONFIG.colors.fam.honey.l)).setAlpha(0) : null;
+    let hintPulse = null;
+    if (hint) {
+      this.tweens.add({ targets: hint, alpha: 1, duration: 260 });
+      hintPulse = this.tweens.add({ targets: hint, scale: 1.12, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    }
 
     for (let i = 0; i < R.taps; i++) {
       await this.nextTap();
       const k = R.shakeMul[i] ?? 1;
-      if (i === 0) { hintPulse.stop(); this.tweens.add({ targets: hint, alpha: 0, duration: 200 }); }
+      if (i === 0) {
+        opened = true;
+        hints.done('chest');
+        if (hint) { hintPulse.stop(); this.tweens.add({ targets: hint, alpha: 0, duration: 200 }); }
+      }
       fx.stars(this, mid.x, mid.y - ch * 0.2, 3 + i * 2, { tint: fam.l, size: 22 + i * 4, dist: [40, 70 + i * 30], depth: 70 });
       if (legend) {
         this.tweens.add({ targets: aura, scale: auraK * LG.tapGlow[i], alpha: 0.4 + i * 0.12, duration: 320, ease: 'Sine.Out' });
@@ -247,7 +260,7 @@ export class ResultScene extends Phaser.Scene {
       await chest.shakeOnce(k, i);
       if (k > 1.2) await chest.shakeOnce(k * 0.6, i + 1, false);
     }
-    hint.destroy();
+    hint?.destroy();
     if (legend) await this.legendCharge(chest, mid, aura, auraK, fam);
 
     // Заливка мёдом вместо белой вспышки; под ней сундук открывается
