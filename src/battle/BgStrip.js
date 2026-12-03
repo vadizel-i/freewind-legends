@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 import { ensureSeamTexture } from './textures.js';
 import { bgFrame } from './layout.js';
+import { Ambient } from './Ambient.js';
 
 // Полоса фона, которая скроллится бесконечно из копий одной картинки.
 // mirror: каждая вторая копия зеркальная (стык непрерывен);
@@ -21,6 +22,8 @@ export class BgStrip {
       const seamKey = ensureSeamTexture(scene, this.def.key);
       this.seams = this.imgs.map((_, k) => scene.add.image(0, 0, seamKey).setOrigin(0, 0).setDepth(depth + k * 0.01 + 0.005));
     }
+    this.idxs = this.imgs.map((_, k) => k);   // номер копии по ленте (для привязки живых эффектов)
+    this.ambient = new Ambient(scene, this);  // живые эффекты слоя: config.stage.ambient[bgId]
   }
 
   // layoutObj — вся раскладка (нужна для привязки фона к тропе)
@@ -42,6 +45,7 @@ export class BgStrip {
     this.depth = depth;
     this.imgs.forEach((im, k) => im.setDepth(depth + k * 0.01));
     this.seams.forEach((im, k) => im.setDepth(depth + k * 0.01 + 0.005));
+    this.ambient.setDepth(depth);
   }
 
   setAlpha(a) {
@@ -57,11 +61,14 @@ export class BgStrip {
     if (this.def.static) {
       this.imgs.forEach((im, k) => im.setVisible(k === 0));
       this.imgs[0].setFlipX(false).setScale(this.scale).setPosition(-base, this.y0);
+      this.idxs[0] = 0;
+      this.ambient.update();
       return;
     }
     const i0 = Math.floor(base / this.step) - 1;
     this.imgs.forEach((im, k) => {
       const idx = i0 + k;
+      this.idxs[k] = idx;
       const x = idx * this.step - base;
       const visible = x < W && x + this.w > 0;
       im.setVisible(visible).setScale(this.scale).setPosition(x, this.y0);
@@ -73,9 +80,11 @@ export class BgStrip {
         this.seams[k]?.setVisible(visible).setScale(this.scale).setPosition(x, this.y0);
       }
     });
+    this.ambient.update();
   }
 
   destroy() {
+    this.ambient.destroy();
     for (const im of [...this.imgs, ...this.seams]) im.destroy();
   }
 }

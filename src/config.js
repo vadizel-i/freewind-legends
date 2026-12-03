@@ -285,6 +285,39 @@ export const CONFIG = {
     zoom: 1.2425,
     anchorAt: 0.72875,
     changeMs: 1000,          // новый фон проявляется поверх старого (0.8–1.2 с)
+
+    // Живые эффекты на слое фона (src/battle/Ambient.js) [ПРЕДЛОЖЕНИЕ]. Координаты — доли текстуры 1536×1024
+    // (at: [u, v]); size/r/w/h — доли высоты текстуры; все эффекты в зоне неба/дальнего плана (v < 0.62).
+    // enabled — глобальный флаг, у фона тоже можно enabled: false.
+    ambient: {
+      enabled: true,
+      forest_1: {
+        // дым из трубы: клубы поднимаются на rise (доли высоты), сносятся вправо на drift (доли ширины), alpha ≤ 0.35
+        smoke: { count: 5, at: [0.503, 0.445], lifeS: 7, rise: 0.09, drift: 0.03, wobble: 0.008, size: [0.022, 0.06], alpha: 0.3, color: 0xd9d0bc },
+        pulses: [
+          { at: [0.475, 0.485], r: 0.022, color: 0xffc46a, alpha: [0.1, 0.3], periodS: 3.2, flicker: 0.25 }, // окно домика
+        ],
+        // бабочки: start — точки-якоря (где нарисованные), rangeU/rangeV — размах полёта, y — полоса, flapHz — взмахи/с
+        butterflies: { count: 3, start: [[0.23, 0.55], [0.86, 0.43], [0.90, 0.53]], rangeU: 0.04, rangeV: 0.035, y: [0.38, 0.6],
+          size: 0.02, flapHz: 3.2, color: 0xf2d9a0, bodyColor: 0x6b4a2a, alpha: 0.92 },
+      },
+      forest_2: {
+        fireflies: { count: 10, y: [0.30, 0.60], driftU: 0.03, driftV: 0.025, twinkle: 1.1, size: 0.03, alpha: 0.85, color: 0xffd98a },
+        // пульсация светящихся мест: фонарь, окно в дереве, грибы
+        pulses: [
+          { at: [0.19, 0.43], r: 0.05, color: 0xffc870, alpha: [0.12, 0.3], periodS: 4.5 },
+          { at: [0.72, 0.44], r: 0.04, color: 0xffc870, alpha: [0.12, 0.3], periodS: 5.2 },
+          { at: [0.61, 0.50], r: 0.035, color: 0xffb870, alpha: [0.1, 0.26], periodS: 3.8 },
+          { at: [0.83, 0.47], r: 0.035, color: 0xffb870, alpha: [0.1, 0.26], periodS: 4.2 },
+          { at: [0.76, 0.32], r: 0.03, color: 0xffb870, alpha: [0.1, 0.26], periodS: 3.4 },
+        ],
+      },
+      forest_3: {
+        pollen: { count: 6, x: [0.2, 0.8], y: [0.25, 0.58], lifeS: 14, size: 0.018, alpha: 0.6, color: 0xfff0b8 },
+        // знамя: нарисованное полотно не гнём, по нему ходит мягкий тёплый отблеск
+        sway: { at: [0.885, 0.40], w: 0.05, h: 0.12, amp: 0.004, periodS: 4, alpha: 0.12, color: 0xffd890 },
+      },
+    },
   },
 
   // Музыка (src/audio/music.js): треки зациклены, смена — кроссфейд fadeMs. files — ogg первым

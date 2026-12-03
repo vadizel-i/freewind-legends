@@ -21,6 +21,15 @@ function ensureFxTextures(scene) {
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, w);
   });
+  // Крыло бабочки: мягкий эллипс 3:2 (два на бабочку, взмах — scaleX)
+  canvasTex(scene, 'fx_wing', 48, 32, (ctx, w, h) => {
+    ctx.translate(w / 2, h / 2); ctx.scale(1, h / w);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.8, 'rgba(255,255,255,0.8)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(-w / 2, -w / 2, w, w);
+  });
   // Звёздочка-искра: 4 луча + ядро
   canvasTex(scene, 'fx_star', 64, 64, (ctx, w) => {
     const c = w / 2;
