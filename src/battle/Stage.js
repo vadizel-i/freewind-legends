@@ -30,6 +30,7 @@ export class Stage {
     this.vignette = scene.add.image(0, 0, 'fx_vignette').setOrigin(0, 0).setDepth(D.vignette);
     this.panelBg = scene.add.image(0, 0, 'fx_panel').setOrigin(0, 0).setDepth(8000);
     this.panel = scene.add.graphics().setDepth(8000);
+    this.ledge = scene.add.image(0, 0, 'ui_ledge').setOrigin(0, 0).setDepth(8001);
     this.buildFar();
     this.buildFront();
     this.buildPollen();
@@ -218,8 +219,9 @@ export class Stage {
     // золотая кромка сверху.
     const p = this.panel.clear();
     this.panelBg.setPosition(0, s.bottom).setDisplaySize(W, H - s.bottom);
-    p.fillStyle(col.ink, 0.5).fillRect(0, s.bottom, W, 6);
-    p.fillStyle(col.fam.honey.m, 0.85).fillRect(0, s.bottom, W, 3);
+    // Карниз ui_ledge вместо золотой кромки (нет панели — нет и карниза)
+    const L = CONFIG.ui.ledge, lh = W * L.h / L.w;
+    this.ledge.setVisible(layout.panel.h > 0).setPosition(0, s.bottom - L.up).setDisplaySize(W, lh);
     this.update(0);
   }
 }

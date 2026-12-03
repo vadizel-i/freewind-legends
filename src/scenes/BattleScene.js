@@ -159,16 +159,18 @@ export class BattleScene extends Phaser.Scene {
     return { x, y: d.y, row: d, bodyScale };
   }
 
-  // Слоты карточек: 3 героя (+ ульта, если hud.showUlt), прижаты к низу панели (над safe-area).
+  // Слоты карточек: ниши героев (+ ульта), под карнизом, прижаты к низу панели (над safe-area).
+  // Высота одна на всех; ширина ниши — по аспекту её рамки (лидер и ульта уже). Если ряд не влезает — ниши ниже.
   cardRects() {
-    const p = this.layout.panel, C = CONFIG.layout.cards;
-    const n = this.cards.length + (this.ultCard ? 1 : 0), gap = C.gap;
-    // Ширина — по числу карточек, но не шире, чем при трёх (C.maxW), ряд по центру
-    const w = Math.min((this.layout.W - gap * 4) / 3, (this.layout.W - gap * (n + 1)) / Math.max(1, n));
-    const h = Math.min(p.h - C.topPad - C.bottomPad, w * C.maxAspect);
+    const p = this.layout.panel, C = CONFIG.layout.cards, W = this.layout.W;
+    const all = [...this.cards, ...(this.ultCard ? [this.ultCard] : [])];
+    const n = all.length, ar = (c) => CONFIG.ui.niche[c.kind].w / CONFIG.ui.niche[c.kind].h;
+    const sumAr = all.reduce((s, c) => s + ar(c), 0);
+    const h = Math.min(p.h - C.topPad - C.bottomPad, (W - C.gap * (n + 1)) / Math.max(sumAr, 0.01));
     const y = p.bottom - C.bottomPad - h / 2;
-    const x0 = (this.layout.W - (n * w + (n - 1) * gap)) / 2;
-    return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap) + w / 2, y, w, h }));
+    const rowW = sumAr * h + (n - 1) * C.gap;
+    let x = (W - rowW) / 2;
+    return all.map((c) => { const w = ar(c) * h; const r = { x: x + w / 2, y, w, h }; x += w + C.gap; return r; });
   }
 
   onResize() {
@@ -197,9 +199,10 @@ export class BattleScene extends Phaser.Scene {
       const s = this.sparks?.list.find((o) => (o.kind === 'heal') === heal);
       return s ? { x: s.x, y: s.y, r: H.spark.r } : null;
     };
+    // Цель — центр проёма ниши (card.focus)
     const card = (get, id) => () => {
-      const c = get(); const r = c?.rect;
-      return r ? { x: r.x, y: r.y + c.cy, r: H[id].r } : null;
+      const c = get(), f = c?.focus;
+      return f ? { x: f.x, y: f.y, r: H[id].r } : null;
     };
     return {
       spark: spark(false),
