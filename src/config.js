@@ -293,13 +293,15 @@ export const CONFIG = {
       enabled: true,
       forest_1: {
         // дым из трубы: клубы поднимаются на rise (доли высоты), сносятся вправо на drift (доли ширины), alpha ≤ 0.35
-        smoke: { count: 5, at: [0.503, 0.445], lifeS: 7, rise: 0.09, drift: 0.03, wobble: 0.008, size: [0.022, 0.06], alpha: 0.3, color: 0xd9d0bc },
+        // дым продолжает нарисованную струйку (она заканчивается у v≈0.39): клубы стартуют на ней и уходят вверх
+        smoke: { count: 5, at: [0.503, 0.425], lifeS: 7, rise: 0.09, drift: 0.03, wobble: 0.006, size: [0.014, 0.05], alpha: 0.35, color: 0xf6eedd },
         pulses: [
           { at: [0.475, 0.485], r: 0.022, color: 0xffc46a, alpha: [0.1, 0.3], periodS: 3.2, flicker: 0.25 }, // окно домика
+          // нарисованные бабочки: только слабое дыхание свечения поверх (у каждой своя фаза)
+          { at: [0.23, 0.554], r: 0.022, color: 0xffe2a0, alpha: [0.1, 0.3], periodS: 2.6 },
+          { at: [0.855, 0.43], r: 0.022, color: 0xffe2a0, alpha: [0.1, 0.3], periodS: 3.1 },
+          { at: [0.90, 0.53], r: 0.02, color: 0xffe2a0, alpha: [0.1, 0.3], periodS: 2.9 },
         ],
-        // бабочки: start — точки-якоря (где нарисованные), rangeU/rangeV — размах полёта, y — полоса, flapHz — взмахи/с
-        butterflies: { count: 3, start: [[0.23, 0.55], [0.86, 0.43], [0.90, 0.53]], rangeU: 0.04, rangeV: 0.035, y: [0.38, 0.6],
-          size: 0.02, flapHz: 3.2, color: 0xf2d9a0, bodyColor: 0x6b4a2a, alpha: 0.92 },
       },
       forest_2: {
         fireflies: { count: 10, y: [0.30, 0.60], driftU: 0.03, driftV: 0.025, twinkle: 1.1, size: 0.03, alpha: 0.85, color: 0xffd98a },

@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 
-// Живые эффекты на слое фона (config.stage.ambient[bgId]): дым, мерцание огней, бабочки, светлячки, пыльца.
+// Живые эффекты на слое фона (config.stage.ambient[bgId]): дым, мерцание огней и нарисованных бабочек, светлячки, пыльца.
 // Координаты — доли текстуры фона (u по ширине, v по высоте). Эффект привязан к копии фона (BgStrip.imgs[k]):
 // едет вместе с ней на марше, на зеркальной копии зеркалится. Состояния нет — всё считается от времени,
 // поэтому нет накопления ошибок и на паузе ничего не «улетает». Изображения живут в пуле слотов по номеру копии.
@@ -23,20 +23,12 @@ export class Ambient {
   makeSlot() {
     const s = this.scene, D = this.def, d = this.strip.depth + 0.5;
     const img = (key, add) => { const o = s.add.image(0, 0, key).setDepth(d).setVisible(false); if (add) o.setBlendMode(ADD); return o; };
-    const slot = { all: [], smoke: [], pulses: [], flies: [], wings: [], pollen: [], sway: null };
+    const slot = { all: [], smoke: [], pulses: [], flies: [], pollen: [], sway: null };
     const add = (list, o) => { list.push(o); slot.all.push(o); return o; };
     if (D.smoke) for (let i = 0; i < D.smoke.count; i++) add(slot.smoke, img('fx_glow', false)).setTint(D.smoke.color);
     for (const p of D.pulses || []) add(slot.pulses, img('fx_glow', true)).setTint(p.color);
     if (D.fireflies) for (let i = 0; i < D.fireflies.count; i++) add(slot.flies, img('fx_glow', true)).setTint(D.fireflies.color);
     if (D.pollen) for (let i = 0; i < D.pollen.count; i++) add(slot.pollen, img('fx_glow', true)).setTint(D.pollen.color);
-    if (D.butterflies) {
-      for (let i = 0; i < D.butterflies.count; i++) {
-        const L = add([], img('fx_wing', false)).setOrigin(1, 0.5).setTint(D.butterflies.color);
-        const R = add([], img('fx_wing', false)).setOrigin(0, 0.5).setTint(D.butterflies.color);
-        const B = add([], img('fx_glow', false)).setTint(D.butterflies.bodyColor);
-        slot.wings.push({ L, R, B });
-      }
-    }
     if (D.sway) slot.sway = add([], img('fx_glow', true)).setTint(D.sway.color);
     return slot;
   }
@@ -120,22 +112,6 @@ export class Ambient {
       const v = P.y[1] - (P.y[1] - P.y[0]) * p;
       o.setVisible(true).setPosition(X(u), Y(v))
         .setScale(px(P.size) / 64).setAlpha(P.alpha * Math.sin(Math.PI * p) * A);
-    });
-
-    // Бабочки: плавная кривая Лиссажу; время искривлено так, что на минимуме скорости она зависает (пауза)
-    const B = D.butterflies;
-    sl.wings.forEach((w, i) => {
-      const [cu, cv] = B.start[i % B.start.length];
-      const r1 = hash(i + 3), r2 = hash(i + 33);
-      const th = t * (0.8 + r1 * 0.3) + 1.8 * Math.sin(t * 0.45 * (0.8 + r2 * 0.4) + r1 * 9);
-      const u = cu + B.rangeU * Math.sin(th * 0.7 + r2 * 6);
-      const v = cl(cv + B.rangeV * Math.sin(th * 1.1 + r1 * 6), B.y[0], B.y[1]);
-      const flap = Math.abs(Math.cos(t * B.flapHz * Math.PI * (0.85 + r1 * 0.3) + r2 * 6));
-      const sx = 0.22 + 0.78 * flap, s = px(B.size) / 48;
-      const X0 = X(u), Y0 = Y(v) + Math.sin(t * 6 + i) * px(B.size) * 0.05;
-      w.L.setVisible(true).setPosition(X0, Y0).setScale(s * sx, s).setAlpha(B.alpha * A);
-      w.R.setVisible(true).setPosition(X0, Y0).setScale(s * sx, s).setAlpha(B.alpha * A);
-      w.B.setVisible(true).setPosition(X0, Y0).setScale(px(B.size) * 0.35 / 64, px(B.size) * 0.9 / 64).setAlpha(0.8 * A);
     });
 
     // Знамя: бегущий по полотну мягкий отблеск (само нарисованное полотно не гнём)
