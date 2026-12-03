@@ -405,8 +405,10 @@ export class BattleScene extends Phaser.Scene {
     }
     for (const c of this.cards) c.update();
     this.ultCard?.update();
-    if (this.cards.some((c) => c.ready)) this.hints.offer('card', () => this.cards.some((c) => c.ready));
-    if (this.ultCard?.ready) this.hints.offer('ult', () => !!this.ultCard?.ready);
+    if (this.state !== 'end') {   // после run_end подсказки не предлагаем: под итогами они висели над карточкой
+      if (this.cards.some((c) => c.ready)) this.hints.offer('card', () => this.state !== 'end' && this.cards.some((c) => c.ready));
+      if (this.ultCard?.ready) this.hints.offer('ult', () => this.state !== 'end' && !!this.ultCard?.ready);
+    }
     for (const u of this.heroes) u.sync(delta);
     for (const e of this.enemies) e.sync(delta);
     this.updateHud();
