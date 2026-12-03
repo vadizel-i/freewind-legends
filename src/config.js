@@ -352,7 +352,8 @@ export const CONFIG = {
     // для снарядов и магии. maxOnField (по умолчанию дорожки × 3): лишние ждут за краем (spawnX).
     enemyFrontX: 0.64,
     enemyGrid: { lanes: [0.60, 0.92, 0.20], colGap: 0.9, stagger: 0.18, engageGap: 70 },
-    edgeMargin: 8,     // враг не выходит за правый край экрана (px)
+    // [ПРЕДЛОЖЕНИЕ] было 8, стало 20: страж шире справа от точки опоры, при 8 его правый край был на 730 из 720.
+    edgeMargin: 20,    // враг не выходит за правый край экрана (px)
     spawnX: 1.12,
   },
 
@@ -549,13 +550,38 @@ export const CONFIG = {
     legendary: { closed: 'chest_legendary_closed', open: 'chest_legendary_open', openScale: 0.99, fam: 'rosewood',  power: 1.6 },
   },
 
-  // Поход 1: 3 волны. spawnGapMs — пауза между появлением врагов внутри волны.
-  // [ПРЕДЛОЖЕНИЕ] кабан во 2-й волне, духи в 3-й (порядок в spawns = порядок появления).
-  waves: [
-    { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
-    { spawns: [{ type: 'brute', count: 1 }, { type: 'slime', count: 3 }], spawnGapMs: 650 },
-    { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'spirit', count: 2 }, { type: 'slime', count: 2 }], spawnGapMs: 550 },
-  ],
+  // Волны по походам (SPEC §14): 1 — только слаймы, 2 — слаймы + кабан, 3 — слаймы + кабан + дух.
+  // spawnGapMs — пауза между появлением врагов внутри волны; порядок в spawns = порядок появления.
+  // Пока сценария походов нет (config.script, docs/TASK_meta.md), бой играет waves = waveSets[3]:
+  // отряд из трёх героев и страж — это состав похода 3. Сетка держит до 9 врагов (3 дорожки × 3 колонки).
+  waveSets: {
+    // [ПРЕДЛОЖЕНИЕ] поход 1: было — отдельного набора не было; стало 2 / 3 / 4 слайма. Лидер один: без тапов
+    // 3 слайма у него занимают ~45 с, поэтому волны меньше, чем в походе 2 (время уточнится вместе с config.script).
+    1: [
+      { spawns: [{ type: 'slime', count: 2 }], spawnGapMs: 800 },
+      { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
+      { spawns: [{ type: 'slime', count: 4 }], spawnGapMs: 700 },
+    ],
+    // Порядок появления важен: слот i = дорожка i % 3 (середина, ближняя, дальняя), а ближний бой не обгоняет
+    // союзника на своей дорожке. Кабан широкий: кто встал за ним, стоит за правым краем, поэтому кабан идёт
+    // третьим (один на дальней дорожке). Дух дальний и стоит на слоте: идёт последним, чтобы никого не запереть.
+    // [ПРЕДЛОЖЕНИЕ] поход 2: было — отдельного набора не было; стало 4 / 6 слаймов, затем 2 слайма + кабан + слайм.
+    2: [
+      { spawns: [{ type: 'slime', count: 4 }], spawnGapMs: 700 },
+      { spawns: [{ type: 'slime', count: 6 }], spawnGapMs: 600 },
+      { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'slime', count: 1 }], spawnGapMs: 650 },
+    ],
+    3: [
+      { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
+      // [ПРЕДЛОЖЕНИЕ] было: кабан, 3 слайма (кабан на средней дорожке, 4-й слайм за ним за краем экрана);
+      // стало: 2 слайма, кабан, слайм — состав тот же, кабан на дальней дорожке.
+      { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'slime', count: 1 }], spawnGapMs: 650 },
+      // [ПРЕДЛОЖЕНИЕ] было: 2 слайма, кабан, 2 духа, 2 слайма (7 врагов; последние слаймы застревали за духом
+      // и кабаном за правым краем, дух на кабане); стало: 2 слайма, кабан, 2 духа (5 врагов, всё на экране).
+      { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'spirit', count: 2 }], spawnGapMs: 550 },
+    ],
+  },
+  get waves() { return this.waveSets[3]; },
   wavePauseMs: 1400,
   abilityStartCharge: 0.5,   // карточки стартуют наполовину заряженными
 
