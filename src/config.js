@@ -145,8 +145,11 @@ export const CONFIG = {
           hold: { x: 415, y: 338 },
           alt: { straight: { texture: 'haldor_armf_straight', pivot: { x: 112, y: 120 }, hold: { x: 520, y: 185 }, angle: 35 } } },
       ],
+      // [ПРЕДЛОЖЕНИЕ] Победа: щит вверх-вперёд лицом к зрителю, как трофей (armFront — от покоя 40°, подобрано в ?lab:
+      // 100 — щит низковат, 140 — закрывает лицо), корпус чуть назад, свободная рука в пределах range. staffDeg — наклон щита.
+      poses: { victory: { pose: { tr: -6, armFront: 120, armBack: -25, cape: 10, hem: 3 }, staffDeg: -20 } },
     },
-    // Aren, Mira, Naia (арт 03.12, tools/cut_hero.py): все части одного масштаба (Aren 0.44, Mira 0.445, Naia 0.48 от
+    // Aren, Mira, Naia (arт 03.12, tools/cut_hero.py): все части одного масштаба (Aren 0.44, Mira 0.445, Naia 0.48 от
     // art_in/<имя>_pose.png), scale = 1. Торс — <имя>_noarms до нижнего края подола; руки и ноги из pose, верх продлён
     // на ~18% (под торсом нет щели при повороте). Точки замерены на pose: pivot — плечо/бедро, attach — та же точка в торсе,
     // hold — середина кулака (посох), grip — строки кулака поверх древка (пальцы от верхнего края дырки).
