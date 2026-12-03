@@ -78,6 +78,20 @@ export class Rig {
     this.c.add(this.order);
   }
 
+  // Кулак (низ картинки руки, на tipPx выше края) в мировых координатах — для следа удара
+  fistWorld(role = 'armFront', tipPx = 28) {
+    const part = this.parts.find((p) => p.cfg.role === role);
+    if (!part) return null;
+    const pv = part.alt?.pivot ?? part.cfg.pivot;
+    return part.main.getWorldTransformMatrix().transformPoint(0, part.main.height - tipPx - pv.y, {});
+  }
+
+  // Своя пружина части на время действия (жёстче общей, чтобы рука успевала за быстрым выпадом); cfg = false — без пружины (рука строго по твину), null — общая
+  setSpring(role, cfg) {
+    const part = this.parts.find((p) => p.cfg.role === role);
+    if (part) part.springOv = cfg;
+  }
+
   // Рука поверх торса на время действия (удар кулаком: кулак летит вперёд мимо груди); off — порядок по depth конфига
   setFront(role, on) {
     const part = this.parts.find((p) => p.cfg.role === role);
@@ -213,7 +227,7 @@ export class Rig {
       const at = part.alt?.attach ?? c.attach;
       const pos = this.torsoPoint(at.x, at.y, this.scratch2 ??= {});
       let ang = (part.alt?.angle ?? c.angle ?? 0) * DEG + sign * (P[role] ?? 0) * DEG + (inherit ? P.tr * DEG : 0);
-      const sp = R.spring[role];
+      const sp = part.springOv === false ? null : (part.springOv ?? R.spring[role]);
       if (sp) {
         // Сопротивление при движении вперёд (плащ отлетает назад): цель сдвигается против скорости
         const drag = (R.drag[role] ?? 0) * Phaser.Math.Clamp(vf, -R.dragMaxSpeed, R.dragMaxSpeed);

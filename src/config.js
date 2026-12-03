@@ -168,9 +168,18 @@ export const CONFIG = {
         { role: 'armFront', texture: 'aren3_armf', pivot: { x: 104.4, y: 23.7 }, attach: { x: 74, y: 293.9 }, depth: 8, angle: 0, scale: 1,
           hold: { x: 24.6, y: 139.5 }, grip: { top: 115 },
           // bare — рука без посоха (лидер без оружия): подменяется в Unit.equipWeapon(null); висит чуть наружу, ось — плечо
-          alt: { bare: { texture: 'aren3_armf_bare_v2', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
+          alt: { bare: { texture: 'aren3_armf_bare_v3', pivot: { x: 34.5, y: 22 }, angle: 30, scale: 1 } } },
       ],
-      poses: ARM_POSES,
+      poses: {
+        ...ARM_POSES,
+        // Свой удар: ноги разворачиваются меньше общего (legA/legB 22 вытаскивали верх ноги из-под подола, SPEC-задача punch п.2)
+        punch: {
+          windup: { tr: -9, tx: -3, legA: -5, legB: 6, armFront: -40, armBack: 10, cape: 10, hem: 2 },
+          thrust: { tr: 12, tx: 4, legA: -13, legB: 12, armFront: 108, armBack: -14, cape: -28, hem: -3 },
+          follow: { tr: 15, tx: 5, legA: -15, legB: 14, armFront: 112, armBack: -16, cape: -32, hem: -4 },
+          back:   { tr: -2, legA: -3, legB: 3, armFront: 10, armBack: 0, cape: 10 },
+        },
+      },
       gear: {
         costume: {
           cloak:  { texture: 'cape_cloak2', pivot: { x: 266, y: 4 }, attach: { x: 148, y: 262 }, depth: 0, angle: 0, scale: 0.78, range: 8 },
@@ -216,7 +225,7 @@ export const CONFIG = {
         { role: 'legB',     texture: 'mira3_legl', pivot: { x: 51.8, y: 57.7 }, attach: { x: 111.5, y: 464.8 }, depth: 3, angle: 0, scale: 1 },
         { role: 'armFront', texture: 'mira3_armf', pivot: { x: 108.9, y: 26.8 }, attach: { x: 95.1, y: 306.3 }, depth: 8, angle: 0, scale: 1,
           hold: { x: 26.3, y: 133.9 }, grip: { top: 116 },
-          alt: { bare: { texture: 'mira3_armf_bare_v2', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
+          alt: { bare: { texture: 'mira3_armf_bare_v3', pivot: { x: 34.5, y: 20 }, angle: 30, scale: 1 } } },
       ],
       poses: ARM_POSES,
       gear: {
@@ -996,19 +1005,28 @@ export const CONFIG = {
         armFrontDeg: 6, skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
       },
     },
-    // [ПРЕДЛОЖЕНИЕ] Удар кулаком (лидер без оружия, anim.punch): короткий выпад корпуса, кулак вперёд, отдача.
-    // Бьёт левая рука без посоха — armFront с alt.bare (арты автора, решение 03.12). Рука не выше плеча (решение 03.12): углы от покоя, + вперёд; покой — A-поза, рука отведена ~40° назад-вниз,
-    // потолок — плечо (~+120°), берём 110° (кулак на уровне груди, ниже плеча). rig — фазы windup / thrust / back.
+    // [ПРЕДЛОЖЕНИЕ] Удар кулаком (лидер без оружия, anim.punch): замах (корпус назад, кулак за корпус, пауза holdMs) →
+    // выпад (задняя нога толкает, пыль) → контакт (hit-stop hitStopMs обоих, кольцо, звёздочки, след кулака) →
+    // follow-through (корпус и рука идут дальше) → отдача → оседание. Все тайминги ms, углы °, смещения px мира.
+    // Бьёт левая рука без посоха — armFront с alt.bare (арты автора, решение 03.12). Рука не выше плеча (решение 03.12):
+    // углы от покоя, + вперёд; покой — A-поза, рука отведена ~30° назад-вниз, потолок — плечо (~+120°), берём 105–110°
+    // (кулак на уровне груди, ниже плеча). rig — фазы windup / thrust / follow / back.
+    // armSpring: false — рука без пружины на время удара (общая anim.rig.spring.armFront с maxDeg 35 отставала на выпаде в 80 мс:
+    // к контакту рука была на −10° вместо −78°). Звук: hit_light (rate ниже) + слой step_heavy — глухой «бум» (нет новых файлов).
     punch: {
-      windupMs: 150, back: 9, crouch: 0.06, leanDeg: 7,
-      thrustMs: 90, maxDash: 54, bite: 8, stretch: 0.1,
-      ringSize: 70, ringMs: 240, stars: 2,
-      // [ПРЕДЛОЖЕНИЕ] звук контакта кулака: hit_light пониженной высоты (глухой «бум», не дубина); выпад без свиста.
+      windupMs: 170, holdMs: 70, back: 12, crouch: 0.08, windupLeanDeg: 5,
+      thrustMs: 80, maxDash: 54, bite: 8, stretch: 0.1, leanDeg: 8, dust: 3,
+      hitStopMs: 50, follow: 6, followLeanDeg: 3, followMs: 90,
+      ringSize: 70, ringMs: 240, stars: 3,
+      smearWidth: 9, smearAlpha: 0.35, smearMs: 110, smearLen: 0.3,
       sfx: { name: 'hit_light', volume: 0.9, rate: [0.8, 0.95] },
-      overshoot: 6, returnMs: 240, settleMs: 160, settleSquash: 0.03,
+      sfxLayer: { name: 'step_heavy', volume: 1, rate: [0.75, 0.9] },
+      overshoot: 6, returnMs: 260, settleMs: 180, settleSquash: 0.03,
+      armSpring: false,
       rig: {
-        windup: { tr: -6, tx: -2, legA: -6, legB: 8, armFront: -24, armBack: 6, cape: 8, hem: 2 },
-        thrust: { tr: 9, tx: 3, legA: -20, legB: 22, armFront: 110, armBack: -12, cape: -26, hem: -3 },
+        windup: { tr: -9, tx: -3, legA: -8, legB: 10, armFront: -40, armBack: 10, cape: 10, hem: 2 },
+        thrust: { tr: 12, tx: 4, legA: -22, legB: 22, armFront: 108, armBack: -14, cape: -28, hem: -3 },
+        follow: { tr: 15, tx: 5, legA: -24, legB: 24, armFront: 112, armBack: -16, cape: -32, hem: -4 },
         back:   { tr: -2, legA: -4, legB: 4, armFront: 10, armBack: 0, cape: 10 },
       },
     },

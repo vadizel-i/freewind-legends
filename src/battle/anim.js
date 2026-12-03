@@ -418,9 +418,11 @@ function slash(u, target, power, onImpact) {
 }
 
 // ---------- Удар кулаком (лидер без оружия, SPEC §14, config.anim.punch) ----------
-// Замах: присед, корпус назад, рука-кулак (armFront) назад; выпад до контакта с корпусом вперёд; кулак вперёд (рука
-// не выше плеча); в кадр контакта — маленькое кольцо и звёздочки, onImpact; отдача и оседание. Позы рига —
-// config.anim.punch.rig (или свои config.rig.<юнит>.poses.punch).
+// Замах: присед, корпус назад, кулак (armFront) уходит за корпус, короткая пауза; выпад: задняя нога толкает (пыль),
+// корпус разворачивается за кулаком, рука выпрямляется ровно к кадру контакта (без пружины: armSpring = false);
+// контакт: hit-stop обоих, кольцо, звёздочки, след кулака, onImpact (враг получает squash и отброс в anim.hit);
+// follow-through: корпус и рука доходят дальше, затем отдача и оседание. Позы — config.anim.punch.rig
+// (или свои config.rig.<юнит>.poses.punch).
 export async function punch(u, { target, onImpact, power = 1 } = {}) {
   const c = A().punch, a = u.act, d = u.facingDir, s = u.scene;
   const token = ++u.actToken;
@@ -429,27 +431,42 @@ export async function punch(u, { target, onImpact, power = 1 } = {}) {
   const R = u.rig ? rigPoseOf(u, 'punch', c.rig) : null;
   const rg = (pose, ms, ease) => (R ? rigToOverlap(u, pose, ms, ease) : null);
   const dash = dashLen(u, target, c);
-  const done = () => { if (token === u.actToken) u.depthBias = 0; u.rig?.setFront('armFront', false); };
+  const done = () => { if (token === u.actToken) u.depthBias = 0; u.rig?.setFront('armFront', false); u.rig?.setSpring('armFront', null); };
   u.rig?.setFront('armFront', true);   // рука-кулак поверх торса, иначе её не видно за грудью
-  // 1. Замах
+  if (c.armSpring !== undefined) u.rig?.setSpring('armFront', c.armSpring);
+  // 1. Замах: присед, корпус и кулак назад, держим holdMs
   await Promise.all([
-    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' }),
+    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.windupLeanDeg * DEG, duration: c.windupMs, ease: 'Quad.Out' }),
     rg(R?.windup, c.windupMs, 'Sine.InOut'),
   ]);
-  if (token !== u.actToken) { u.rig?.setFront('armFront', false); return impact(); }
-  // 2. Выпад до контакта: корпус вперёд, кулак летит
+  if (token !== u.actToken) { done(); return impact(); }
+  await wait(u, c.holdMs);
+  if (token !== u.actToken) { done(); return impact(); }
+  // 2. Выпад до контакта: задняя нога толкает (пыль у ноги), корпус вперёд, кулак летит
+  const from = u.rig?.fistWorld() ?? null;
+  dust(u, c.dust);
   await Promise.all([
     tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.thrustMs, ease: 'Quad.In' }),
     rg(R?.thrust, c.thrustMs, 'Quad.Out'),
   ]);
-  if (token !== u.actToken) { u.rig?.setFront('armFront', false); return impact(); }
-  // 3. Контакт
+  if (token !== u.actToken) { done(); return impact(); }
+  // 3. Контакт: hit-stop обоих, кольцо, звёздочки, след кулака, глухой слой звука
   const p = { x: u.x + a.x + d * u.height * 0.42, y: u.y - u.height * 0.5 };
+  hitStop([u, target], c.hitStopMs);
   fx.ring(s, p.x, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });
   fx.stars(s, p.x, p.y, c.stars, { tint: CONFIG.colors.goldLight, size: 22 });
+  const to = u.rig?.fistWorld();
+  if (from && to) smear(s, from, to, u.y + 6, c);
   if (c.sfx) sfx.play(c.sfx.name, { volume: c.sfx.volume, rate: Phaser.Math.FloatBetween(...c.sfx.rate) });
+  if (c.sfxLayer) sfx.play(c.sfxLayer.name, { volume: c.sfxLayer.volume, rate: Phaser.Math.FloatBetween(...c.sfxLayer.rate) });
   impact();
-  // 4. Отдача и оседание
+  // 4. Follow-through: корпус и рука идут чуть дальше контакта (после hit-stop)
+  await Promise.all([
+    tw(u, { targets: a, x: d * (dash + c.follow), rot: (c.leanDeg + c.followLeanDeg) * DEG, sx: 1 + c.stretch * 0.4, sy: 1 - c.stretch * 0.2, duration: c.followMs, ease: 'Quad.Out' }),
+    rg(R?.follow, c.followMs, 'Quad.Out'),
+  ]);
+  if (token !== u.actToken) { done(); return; }
+  // 5. Отдача и оседание
   await Promise.all([
     tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
     rg({ ...RIG_REST, ...R?.back }, c.returnMs, 'Cubic.Out'),
@@ -461,6 +478,17 @@ export async function punch(u, { target, onImpact, power = 1 } = {}) {
     tw(u, { targets: a, sy: 1 - c.settleSquash, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
     rg(RIG_REST, c.settleMs, 'Sine.InOut'),
   ]);
+}
+
+// Смазанный след кулака [ПРЕДЛОЖЕНИЕ]: два мягких штриха от точки замаха к точке контакта, гаснут за smearMs
+function smear(s, from, to, depthY, c) {
+  const g = s.add.graphics().setDepth(depthY + 8);
+  const ADD = Phaser.BlendModes.ADD;
+  g.setBlendMode(ADD);
+  const k = c.smearLen, sx = to.x + (from.x - to.x) * k, sy = to.y + (from.y - to.y) * k;
+  g.lineStyle(c.smearWidth, 0xfff6dc, c.smearAlpha).lineBetween(sx, sy, to.x, to.y);
+  g.lineStyle(c.smearWidth * 0.5, 0xffffff, c.smearAlpha * 0.8).lineBetween(sx, sy - 2, to.x, to.y - 2);
+  s.tweens.add({ targets: g, alpha: 0, duration: c.smearMs, ease: 'Quad.Out', onComplete: () => g.destroy() });
 }
 
 // ---------- Каст (лидер, маг) ----------
