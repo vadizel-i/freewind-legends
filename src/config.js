@@ -558,7 +558,7 @@ export const CONFIG = {
     noReward: 'No rewards this time',
     perfect: 'Perfect',
     good: 'Good',
-    miss: 'Miss',
+    miss: 'Miss', early: 'Early!', late: 'Late!',
     ult: 'Ult',
     ready: 'READY',
   },
@@ -894,10 +894,10 @@ export const CONFIG = {
   // оставляет герою leaveHp × maxHp (ниже 25%, но не смертельный), сразу появляется лечащая искра: heal — доля maxHp,
   // score — очки в шкалу удачи, retries — сколько раз искра появится снова, если её упустили.
   script: {
-    // sparks — поверх config.sparks в этом походе: шире окна, реже искры (учим искры, поход 1) [ПРЕДЛОЖЕНИЕ]
+    // sparks — поверх config.sparks в этом походе: реже искры (учим искры, поход 1) [ПРЕДЛОЖЕНИЕ]; окна — config.sparks.ramp
     1: {
       camp: { gear: false, upgrade: false }, cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' },
-      sparks: { perfectWindowMs: 170, goodWindowMs: 380, spawnEveryMs: 4200 },
+      sparks: { spawnEveryMs: 4200 },
     },
     2: {
       camp: { gear: true, upgrade: false, slots: ['weapon'] }, cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
@@ -925,8 +925,18 @@ export const CONFIG = {
   sparks: {
     lifeMs: 1400,           // сколько живёт искра
     closeMs: 1000,          // в этот момент кольцо совпадает с ядром
-    perfectWindowMs: 110,   // |тап - closeMs| <= окна => Perfect
-    goodWindowMs: 280,      // |тап - closeMs| <= окна => Good, иначе Miss
+    perfectWindowMs: 110,   // БАЗА и нижняя граница: |тап - closeMs| <= окна => Perfect (реальные окна — ramp × typeMul, см. ниже)
+    goodWindowMs: 280,      // БАЗА и нижняя граница: |тап - closeMs| <= окна => Good, иначе Miss (Early!/Late! по знаку)
+    // Прогрессия сложности [ПРЕДЛОЖЕНИЕ, решение автора 04.12 по плейтесту 1: тестер жала на ~0.5 с раньше и бросила тапать].
+    // Окна по номеру похода (STATE.run) линейно от from (поход 1) к to (поход ramp.runs и дальше), потом × typeMul типа
+    // похода (редкий строже, легендарный ещё строже); perfect/good не уже базовых выше (perfectWindowMs/goodWindowMs).
+    // earlyGraceMs — прощение раннего тапа: тап раньше окна Good, но не дальше grace за ним — засчитывается как Good.
+    ramp: {
+      runs: 8,
+      from: { perfectWindowMs: 170, goodWindowMs: 380, earlyGraceMs: 300 },
+      to:   { perfectWindowMs: 120, goodWindowMs: 300, earlyGraceMs: 120 },
+    },
+    typeMul: { normal: 1, rare: 0.9, legendary: 0.8 },   // легендарный пока заперт, множитель заранее
     coreRadius: 30,
     glowRadius: 46,         // видимый размер искры (ядро + ореол)
     ringStartRadius: 96,

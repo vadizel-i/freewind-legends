@@ -1,13 +1,26 @@
 import { CONFIG } from '../config.js';
 import * as fx from './fx.js';
 
+// Окна Perfect/Good и прощение раннего тапа для похода run типа type (config.sparks.ramp × typeMul, не уже базовых)
+export function sparkWindows(run, type) {
+  const S = CONFIG.sparks, R = S.ramp;
+  const k = Math.min(1, Math.max(0, (run - 1) / Math.max(1, R.runs - 1)));
+  const mul = S.typeMul[type] ?? 1;
+  const at = (key) => (R.from[key] + (R.to[key] - R.from[key]) * k) * mul;
+  return {
+    perfectWindowMs: Math.round(Math.max(S.perfectWindowMs, at('perfectWindowMs'))),
+    goodWindowMs: Math.round(Math.max(S.goodWindowMs, at('goodWindowMs'))),
+    earlyGraceMs: Math.round(at('earlyGraceMs')),
+  };
+}
+
 // Искры: появляются только внутри полосы сцены (её нижняя половина), кольцо сужается к ядру.
 // Perfect/Good определяются отклонением момента тапа от closeMs (окна в config).
 export class SparkSystem {
   constructor(scene, onResult) {
     this.scene = scene;
     // Числа искр: config.sparks, поверх них — config.script[N].sparks (щадящие окна в первом походе)
-    this.cfg = { ...CONFIG.sparks, ...(scene.script?.sparks ?? {}) };
+    this.cfg = { ...CONFIG.sparks, ...(scene.script?.sparks ?? {}), ...sparkWindows(scene.runNo ?? 1, scene.runType ?? 'normal') };
     this.onResult = onResult;
     this.list = [];
     this.enabled = true;
@@ -147,7 +160,8 @@ export class SparkSystem {
     const dt = t - c.closeMs;
     let result = 'miss';
     if (!timeout && Math.abs(dt) <= c.perfectWindowMs) result = 'perfect';
-    else if (!timeout && Math.abs(dt) <= c.goodWindowMs) result = 'good';
+    else if (!timeout && (Math.abs(dt) <= c.goodWindowMs || (dt < 0 && dt >= -(c.goodWindowMs + c.earlyGraceMs)))) result = 'good';
+    const side = dt < 0 ? 'early' : 'late';
 
     this.scene.tweens.killTweensOf(s.glow);
     this.scene.tweens.killTweensOf(s.root);   // поп появления мог ещё идти
@@ -158,7 +172,7 @@ export class SparkSystem {
       this.burst(s.x, s.y, result === 'perfect' ? 10 : 6, s.tone.l);
       this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 1.5, duration: 240, ease: 'Quad.Out', onComplete: () => this.release(s) });
     }
-    this.onResult(result, s.x, s.y, Math.round(dt), timeout, s);
+    this.onResult(result, s.x, s.y, Math.round(dt), timeout, s, side);
   }
 
   burst(x, y, n, tint = CONFIG.colors.goldLight) {

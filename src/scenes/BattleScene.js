@@ -755,14 +755,14 @@ export class BattleScene extends Phaser.Scene {
     return Math.min(s.comboMax, 1 + s.comboStep * Math.max(0, this.streak - 1));
   }
 
-  onSparkResult(result, x, y, dtMs, timeout, spark) {
+  onSparkResult(result, x, y, dtMs, timeout, spark, side) {
     if (spark?.kind === 'heal') { this.onClutchSpark(result, x, y); return; }
     this.stats[result]++;
     const s = CONFIG.sparks;
     if (!(result === 'miss' && timeout)) sfx.play(`spark_${result}`);
     if (result === 'miss') {
       this.streak = 0;
-      if (!timeout) this.floatText(x, y - 50, CONFIG.text.miss, '#e8dcc0', 26);
+      if (!timeout) this.floatText(x, y - 56, side === 'early' ? CONFIG.text.early : CONFIG.text.late, '#fff6dc', 32);   // подсказка, в какую сторону промах
     } else {
       const m0 = this.comboMult();
       this.streak++;
@@ -786,7 +786,7 @@ export class BattleScene extends Phaser.Scene {
         if (w) w.heal(r.heal);
       }
     }
-    track('spark_result', { result, dtMs, combo: this.streak, score: this.score, timeout });
+    track('spark_result', { result, dtMs, side, combo: this.streak, score: this.score, timeout });
   }
 
   // ---------- Тексты и конец ----------
@@ -800,7 +800,8 @@ export class BattleScene extends Phaser.Scene {
   // Заранее: надписи искр и шрифты цифр — первый тап не платит за создание текстур
   prewarmText() {
     const T = CONFIG.text;
-    this.floatText(0, -999, T.miss, '#e8dcc0', 26);
+    this.floatText(0, -999, T.early, '#fff6dc', 32);
+    this.floatText(0, -999, T.late, '#fff6dc', 32);
     this.floatText(0, -999, T.perfect, '#ffe9a6', 40);
     this.floatText(0, -999, T.good, '#fff6dc', 32);
     fx.prewarm(this);
