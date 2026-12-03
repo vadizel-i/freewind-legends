@@ -1,6 +1,8 @@
 // Аналитические события: консоль всегда, панель на экране при ?debug.
+// playtest.js первым и без зависимостей: state.js читает DEBUG при загрузке (цикл analytics ↔ state)
+import { record, DEBUG } from './playtest.js';
 import { STATE } from './state.js';
-export const DEBUG =new URLSearchParams(location.search).has('debug');
+export { DEBUG };
 
 const lines = [];
 let panel = null;
@@ -23,6 +25,7 @@ export function track(name, data = {}) {
   }
   const t = (performance.now() / 1000).toFixed(1);
   console.log(`[event] ${name}`, data);
+  record(name, data, look);
   if (!panel) return;
   const brief = Object.entries(data).map(([k, v]) => `${k}=${v}`).join(' ');
   lines.unshift(`${t}s ${name} ${brief}`);

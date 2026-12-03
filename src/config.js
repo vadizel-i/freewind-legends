@@ -873,6 +873,15 @@ export const CONFIG = {
     },
     after: { cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
   },
+  // Плейтест (docs/PLAN.md п.8б). [ПРЕДЛОЖЕНИЕ] все числа.
+  // ?mode=auto — контрольная группа без искр: ульта заряжается сама и бьёт сама, удача и золото идут как у среднего
+  // ручного игрока (виртуальный слот вместо искры каждые sparks.spawnEveryMs: perfectRate — доля «Perfect» (заряд ульты,
+  // лечение шмоток), scorePerSlot — очки в шкалу удачи за слот: 0.45×3 + 0.35×1 ≈ 1.7, с комбо ×1.2 ≈ 2).
+  playtest: {
+    auto: { perfectRate: 0.45, scorePerSlot: 2.0, ultRetryMs: 300 },
+    maxEvents: 1500,         // в localStorage хранится не больше событий; старые отбрасываются
+    sheetUrl: null,          // адрес Apps Script (docs/playtest_sheet.md); null — отправка run_end выключена
+  },
   wavePauseMs: 1400,
   abilityStartCharge: 0.5,   // карточки стартуют наполовину заряженными
 

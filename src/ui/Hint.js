@@ -1,6 +1,9 @@
 import { CONFIG } from '../config.js';
 import { ensurePlaque, PLAQUE_PAD } from '../battle/textures.js';
 import { STATE, markHint } from '../state.js';
+import { AUTO } from '../playtest.js';
+
+const AUTO_OFF = new Set(['spark', 'luck', 'heal', 'ult']);
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 const DEPTH = 9800;
@@ -31,6 +34,7 @@ export class Hints {
   get timeScale() { return (this.cur && CONFIG.hints[this.cur.id].slow) || 1; }
 
   offer(id, cond = () => true) {
+    if (AUTO && AUTO_OFF.has(id)) return;   // ?mode=auto: подсказок про искры, удачу, лечение и ульту нет
     if (STATE.hints[id] || this.want.has(id)) return;
     this.want.set(id, { cond, retryAt: 0 });
   }

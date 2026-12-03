@@ -3,6 +3,7 @@ import * as sfx from '../audio/sfx.js';
 import { track, debugFrame } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
 import { SparkSystem } from '../battle/Sparks.js';
+import { AUTO } from '../playtest.js';
 import { HeroCard, UltCard } from '../ui/HeroCard.js';
 import { Hud } from '../ui/Hud.js';
 import { computeLayout } from '../battle/layout.js';
@@ -67,6 +68,8 @@ export class BattleScene extends Phaser.Scene {
     this.ultCard = CONFIG.hud.showUlt && STATE.ultUnlocked && this.leader ? new UltCard(this, this.leader, () => this.press('ult', this.castUlt())) : null;
     this.hints = new Hints(this, this.hintTargets());
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
+    this.sparks.enabled = !AUTO;   // ?mode=auto: искр нет, их роль играет виртуальный слот (updateAuto)
+    this.autoAcc = { slot: 0, perfect: 0, pts: 0, ultAt: 0 };
 
     this.createHud();
     this.applyLayout();
@@ -322,6 +325,7 @@ export class BattleScene extends Phaser.Scene {
     this.bossActive = true;
     this.spawning = true;
     this.sparks.paused = true;
+    track('boss_reached', { run: this.runNo });
     playMusic(this, 'boss');
     this.hud.bossStart(CONFIG.stage.changeMs + CONFIG.run.bossPauseMs);
     await this.stage.changeBackground(seg.bg);
@@ -393,6 +397,7 @@ export class BattleScene extends Phaser.Scene {
       this.updateHeroes(time, delta);
       this.updateGear(delta);
       this.sparks.update(time);
+      if (AUTO) this.updateAuto(time, delta);
       this.enemies = this.enemies.filter((e) => e.alive || e.sprite.active);
       if (!this.spawning && !this.waveCleared && this.waveIndex >= 0 && this.aliveEnemies().length === 0) this.onWaveCleared();
       if (this.aliveHeroes().length === 0) this.endRun('lose');
@@ -470,6 +475,7 @@ export class BattleScene extends Phaser.Scene {
   spawnClutchSpark() {
     const c = this.clutch;
     if (this.state !== 'fight' || !c?.hero.alive) return;
+    if (AUTO) { this.onClutchSpark('perfect', c.hero.x, c.hero.y - c.hero.height * 0.5); return; }   // авто: лечение срабатывает само
     this.sparks.spawn(this.time.now, { kind: 'heal', target: c.hero });
   }
 
@@ -481,7 +487,7 @@ export class BattleScene extends Phaser.Scene {
       if (c.left > 0 && h.alive) { c.left--; this.time.delayedCall(700, () => this.spawnClutchSpark()); }
       return;
     }
-    this.stats[result]++;
+    if (!AUTO) this.stats[result]++;
     this.hints.done('heal');
     this.streak++;
     const before = Math.round(h.hpRatio * 100);
@@ -709,6 +715,29 @@ export class BattleScene extends Phaser.Scene {
     }).finally(() => { u.busyUntil = this.time.now + 150; });
     track('ability_cast', { hero: u.id, ability: mantle ? 'starfall_mantle' : 'starfall', targets: targets.length, sparkBonus: bonus });
     return true;
+  }
+
+  // ---------- Авто-режим (?mode=auto, config.playtest.auto) ----------
+  // Раз в sparks.spawnEveryMs (пока искры были бы возможны) — виртуальный слот: очки в шкалу удачи как у среднего
+  // ручного игрока, perfectRate слотов — «Perfect»: заряд ульты и лечение шмоток. Готовая ульта бьёт сама.
+  updateAuto(time, delta) {
+    const A = CONFIG.playtest.auto, a = this.autoAcc;
+    if (!this.sparks.paused) {
+      a.slot += delta / this.sparks.cfg.spawnEveryMs;
+      while (a.slot >= 1) {
+        a.slot -= 1;
+        a.pts += A.scorePerSlot;   // в шкале — целые очки, дробь копится
+        const whole = Math.floor(a.pts);
+        a.pts -= whole;
+        this.score += whole;
+        a.perfect += A.perfectRate;
+        if (a.perfect >= 1) { a.perfect -= 1; this.ultCard?.addCharge(); this.gearPerfectHeal(); }
+      }
+    }
+    if (this.ultCard?.ready && time >= a.ultAt) {
+      a.ultAt = time + A.ultRetryMs;
+      this.ultCard.press();   // castUlt сам откажет, если врагов на экране нет
+    }
   }
 
   // ---------- Искры ----------
