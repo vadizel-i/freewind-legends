@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { DEBUG } from './analytics.js';
+import { initDebugTools } from './debugTools.js';
 import { gameHeightFor } from './battle/layout.js';
 import { BootScene } from './scenes/BootScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
@@ -35,3 +36,4 @@ window.addEventListener('resize', () => {
 });
 
 if (DEBUG || LAB) window.game = game;
+if (DEBUG) initDebugTools(game);

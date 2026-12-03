@@ -8,7 +8,8 @@ import { computeLayout } from '../battle/layout.js';
 import { ensureTextures, ensurePlaque, PLAQUE_PAD, css } from '../battle/textures.js';
 import { makeButton, popIn } from '../ui/Button.js';
 import { makeMuteButton } from '../ui/MuteButton.js';
-import { STATE, save, loadout, owns, equip, unequip, spendGold } from '../state.js';
+import * as anim from '../battle/anim.js';
+import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 const UI = 9000;          // слои интерфейса выше героев (глубина героя = его y)
@@ -54,6 +55,7 @@ export class CampScene extends Phaser.Scene {
     this.noLose = false;
     this.ui = [];          // пересобираемые объекты (слоты, ряд героев)
     this.sheet = null;
+    this.joining = takeJoins().filter((id) => CONFIG.heroes[id]);   // новички после похода: выходят сценкой, пока их нет в сцене и в ряду
 
     // Стек снизу вверх: Adventure → ряд героев → шмотки → верх панели
     const B = C.button, K = C.cards, G = C.gear;
@@ -76,6 +78,7 @@ export class CampScene extends Phaser.Scene {
     this.events.once('shutdown', () => { this.heroes.forEach((u) => u.destroy()); });
     this.cameras.main.fadeIn(420, 59, 42, 46);
     track('camp_enter', { run: STATE.run, gold: STATE.gold });
+    if (this.joining.length) this.playJoins();
   }
 
   // ---------- фон: костёр, свет, светлячки ----------
@@ -167,13 +170,11 @@ export class CampScene extends Phaser.Scene {
   // ---------- герои у костра ----------
   buildHeroes() {
     const C = CONFIG.camp;
-    const fake = { scene: { h: (C.heroH * this.H) / CONFIG.formation.heroHeight } };
     this.heroes = [];
     for (const id of STATE.party) {
       const def = CONFIG.heroes[id], st = C.stand[id];
-      if (!def || !st) continue;
-      const place = { x: this.W * st.x, y: this.panelTop - st.up, row: { scale: 1, haze: 0, t: 1 }, bodyScale: formation.bodyScaleFor(this, fake, def) * st.k };
-      const u = new Unit(this, id, def, 'hero', place);
+      if (!def || !st || this.joining.includes(id)) continue;
+      const u = new Unit(this, id, def, 'hero', this.standPlace(id));
       if (st.x > 0.5) Object.defineProperty(u, 'facingDir', { get: () => -1 });   // правый смотрит на костёр
       u.sync(0);
       this.heroes.push(u);
@@ -181,7 +182,69 @@ export class CampScene extends Phaser.Scene {
     this.leader = this.heroes.find((u) => u.def.leader) ?? null;
   }
 
+  // Место героя у костра (config.camp.stand)
+  standPlace(id) {
+    const C = CONFIG.camp, st = C.stand[id], def = CONFIG.heroes[id];
+    const fake = { scene: { h: (C.heroH * this.H) / CONFIG.formation.heroHeight } };
+    return { x: this.W * st.x, y: this.panelTop - st.up, row: { scale: 1, haze: 0, t: 1 }, bodyScale: formation.bodyScaleFor(this, fake, def) * st.k };
+  }
+
   heroUnit(id) { return this.heroes.find((u) => u.id === id); }
+
+  // ---------- сценка присоединения героя (config.camp.join) ----------
+  // Выходит из-за палатки (шагает, растёт до своего масштаба), над ним плашка с именем, звук hero_join;
+  // затем его карточка появляется в ряду героев. Новички — по очереди; Adventure на время сценки недоступна.
+  async playJoins() {
+    this.adventure.disabled = true;
+    const J = CONFIG.camp.join;
+    await this.pause(420 + J.delayMs);
+    for (const id of [...this.joining]) {
+      await this.playJoin(id);
+      this.joining = this.joining.filter((x) => x !== id);
+      this.buildHeroRow();
+      this.tweens.add({ targets: this.lvTexts[id], scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.Out' });
+    }
+    this.adventure.disabled = false;
+  }
+
+  pause(ms) { return new Promise((r) => this.time.delayedCall(ms, r)); }
+
+  async playJoin(id) {
+    const C = CONFIG.camp, J = C.join, def = CONFIG.heroes[id], st = C.stand[id], col = CONFIG.colors, P = PLAQUE_PAD;
+    const spot = this.standPlace(id), tent = this.bgPoint(J.from[0], J.from[1]);
+    const toward = spot.x >= tent.x ? 1 : -1, rest = st.x > 0.5 ? -1 : 1;
+    let face = toward;   // на ходу смотрит по ходу движения, на месте — на костёр
+    const u = new Unit(this, id, def, 'hero', { x: tent.x, y: tent.y, row: { scale: J.startScale, haze: 0, t: 1 }, bodyScale: spot.bodyScale });
+    Object.defineProperty(u, 'facingDir', { get: () => face });
+    u.root.setAlpha(0);
+    u.sync(0);
+    this.heroes.push(u);
+    anim.step(u);
+    this.tweens.add({ targets: u.root, alpha: 1, duration: 320 });
+    const p = { t: 0 };
+    await new Promise((res) => this.tweens.add({
+      targets: p, t: 1, duration: J.walkMs, ease: 'Sine.InOut', onComplete: res,
+      onUpdate: () => u.setPlace({
+        x: Phaser.Math.Linear(tent.x, spot.x, p.t), y: Phaser.Math.Linear(tent.y, spot.y, p.t),
+        row: { scale: Phaser.Math.Linear(J.startScale, 1, p.t), haze: 0, t: 1 }, bodyScale: spot.bodyScale,
+      }),
+    }));
+    face = rest;
+    anim.idle(u);
+    sfx.play('hero_join');
+    this.levelBurst(u);
+    // Плашка с именем над героем
+    const fam = col.fam[def.fam], w = 280, h = 100, y = u.y - u.height - 62;
+    const c = this.add.container(u.x, y).setDepth(UI + 4).setAlpha(0);
+    c.add(this.add.image(0, 0, ensurePlaque(this, w, h)));
+    c.add(this.add.text(0, -16, def.name, { fontFamily: FONT, fontStyle: 'bold', fontSize: '40px', color: css(fam.l), stroke: css(col.ink), strokeThickness: 6, resolution: 2 }).setOrigin(0.5));
+    c.add(this.add.text(0, 24, CONFIG.text.joined, { fontFamily: FONT, fontSize: '22px', color: css(col.cream), resolution: 2 }).setOrigin(0.5).setAlpha(0.9));
+    this.tweens.add({ targets: c, alpha: 1, y: y - 10, duration: 360, ease: 'Back.Out' });
+    track('hero_join', { hero: id, run: STATE.run });
+    await this.pause(J.plaqueMs);
+    this.tweens.add({ targets: c, alpha: 0, y: y - 26, duration: 320, onComplete: () => c.destroy() });
+    await this.pause(260);
+  }
 
   // ---------- верх: золото, Camp, звук ----------
   buildTop() {
@@ -315,7 +378,7 @@ export class CampScene extends Phaser.Scene {
     this.ui.forEach((o) => o.destroy());
     this.ui = [];
     this.lvTexts = {};
-    const ids = STATE.party.filter((id) => CONFIG.heroes[id]);
+    const ids = STATE.party.filter((id) => CONFIG.heroes[id] && !this.joining.includes(id));
     const n = ids.length;
     const w = Math.min(228, (this.W - K.margin * 2 - K.gap * (n - 1)) / n);
     const x0 = this.W / 2 - (w * n + K.gap * (n - 1)) / 2 + w / 2;
