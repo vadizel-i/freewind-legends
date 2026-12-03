@@ -46,6 +46,8 @@ export class BattleScene extends Phaser.Scene {
     this.ladder = [];
     this.startedAt = this.time.now;
 
+    // Панель карточек строится из фактического набора (SPEC §14); нет ни одной — панели нет, сцена до низа
+    this.noPanel = this.plannedCards() === 0;
     this.layout = computeLayout(this);
     this.stage = new Stage(this, this.layout, this.bgForWave(0));
     this.marching = false;
@@ -57,13 +59,16 @@ export class BattleScene extends Phaser.Scene {
     this.runNo = STATE.run;
     this.noLose = this.runNo <= CONFIG.meta.noLoseRuns;
     this.heroes = this.party.map((id) => new Unit(this, id, this.heroDef(id), 'hero', this.heroPlace(id)));
-    this.cards = this.heroes.map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
+    // Карточки — по фактическому составу (SPEC §14): герой со скиллом (у лидера — скилл надетого посоха; без оружия
+    // карточки нет) + ульта, только если открыта (STATE.ultUnlocked)
+    this.cards = this.heroes.filter((h) => h.ability).map((h) => new HeroCard(this, h, (u) => this.castAbility(u)));
     this.leader = this.heroes.find((h) => h.def.leader) ?? null;
-    this.ultCard = CONFIG.hud.showUlt && this.leader ? new UltCard(this, this.leader, () => this.castUlt()) : null;
+    this.ultCard = CONFIG.hud.showUlt && STATE.ultUnlocked && this.leader ? new UltCard(this, this.leader, () => this.castUlt()) : null;
     this.sparks = new SparkSystem(this, (...a) => this.onSparkResult(...a));
 
     this.createHud();
     this.applyLayout();
+    if (this.noPanel) this.createSparkHint();
     this.input.on('pointerdown', (p) => this.onPointerDown(p));
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
@@ -77,12 +82,21 @@ export class BattleScene extends Phaser.Scene {
     } else this.time.delayedCall(700, () => this.startWave(0));
   }
 
+  // Сколько карточек будет в бою (до создания героев): герои отряда со скиллом, лидер — если надет посох, ульта — если открыта
+  plannedCards() {
+    const heroes = STATE.party.filter((id) => CONFIG.heroes[id]);
+    const n = heroes.filter((id) => (CONFIG.heroes[id].leader ? !!STATE.equipped.weapon : !!CONFIG.heroes[id].ability)).length;
+    return n + (CONFIG.hud.showUlt && STATE.ultUnlocked && heroes.some((id) => CONFIG.heroes[id].leader) ? 1 : 0);
+  }
+
   // Герой с учётом уровня (meta.levelMul): HP и урон автоатаки
   // и надетых шмоток (items.*.partyHpMul — дорожный плащ)
   heroDef(id) {
     const d = CONFIG.heroes[id], k = levelMul(id);
     const hpMul = this.gearItems().reduce((m, it) => m * (it.partyHpMul ?? 1), 1);
-    return { ...d, hp: Math.round(d.hp * k * hpMul), atk: d.atk * k };
+    // Лидер без оружия — ближний боец (config.leader.unarmed): те же melee/leash, что у Haldor, удар кулаком
+    const bare = d.leader && !this.loadout.weapon ? CONFIG.leader.unarmed : null;
+    return { ...d, ...(bare ?? {}), hp: Math.round(d.hp * k * hpMul), atk: (bare?.atk ?? d.atk) * k };
   }
 
   // Надетые шмотки лидера (config.items); без лидера в отряде пассивки не действуют
@@ -145,10 +159,12 @@ export class BattleScene extends Phaser.Scene {
   cardRects() {
     const p = this.layout.panel, C = CONFIG.layout.cards;
     const n = this.cards.length + (this.ultCard ? 1 : 0), gap = C.gap;
-    const w = (this.layout.W - gap * (n + 1)) / n;
+    // Ширина — по числу карточек, но не шире, чем при трёх (C.maxW), ряд по центру
+    const w = Math.min((this.layout.W - gap * 4) / 3, (this.layout.W - gap * (n + 1)) / Math.max(1, n));
     const h = Math.min(p.h - C.topPad - C.bottomPad, w * C.maxAspect);
     const y = p.bottom - C.bottomPad - h / 2;
-    return Array.from({ length: n }, (_, i) => ({ x: gap + i * (w + gap) + w / 2, y, w, h }));
+    const x0 = (this.layout.W - (n * w + (n - 1) * gap)) / 2;
+    return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap) + w / 2, y, w, h }));
   }
 
   onResize() {
@@ -167,6 +183,28 @@ export class BattleScene extends Phaser.Scene {
     this.cards.forEach((c, i) => c.place(rects[i]));
     this.ultCard?.place(rects[rects.length - 1]);
     this.layoutHud();
+    this.placeSparkHint();
+  }
+
+  // Поход 1 без панели: внизу подсказка, пока не поймана первая искра (Good/Perfect). Полноценные подсказки — src/ui/Hint.js.
+  createSparkHint() {
+    this.sparkHint = this.add.text(0, 0, CONFIG.text.tapSparks, {
+      fontFamily: FONT, fontSize: '36px', fontStyle: 'bold', color: CONFIG.colors.text, stroke: CONFIG.colors.textStroke, strokeThickness: 7, resolution: 2,
+    }).setOrigin(0.5).setDepth(9000);
+    this.tweens.add({ targets: this.sparkHint, scale: 1.06, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.placeSparkHint();
+  }
+
+  placeSparkHint() {
+    this.sparkHint?.setPosition(this.layout.W / 2, this.layout.H - this.layout.safeBottom - 64);
+  }
+
+  dismissSparkHint() {
+    const h = this.sparkHint;
+    if (!h) return;
+    this.sparkHint = null;
+    this.tweens.killTweensOf(h);
+    this.tweens.add({ targets: h, alpha: 0, y: h.y + 16, duration: 300, onComplete: () => h.destroy() });
   }
 
   // ---------- HUD (src/ui/Hud.js): тропа похода слева, удача справа ----------
@@ -682,6 +720,7 @@ export class BattleScene extends Phaser.Scene {
       this.streak++;
       if (this.comboMult() > m0) sfx.play('combo_up', { delay: 90 });
       const r = s[result];
+      this.dismissSparkHint();
       const gained = Math.round(r.score * this.comboMult());
       this.score += gained;
       const isP = result === 'perfect';

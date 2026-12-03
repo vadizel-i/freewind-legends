@@ -6,7 +6,8 @@ import * as fx from './fx.js';
 export class SparkSystem {
   constructor(scene, onResult) {
     this.scene = scene;
-    this.cfg = CONFIG.sparks;
+    // Числа искр: config.sparks, поверх них — config.script[N].sparks (щадящие окна в первом походе)
+    this.cfg = { ...CONFIG.sparks, ...(scene.script?.sparks ?? {}) };
     this.onResult = onResult;
     this.list = [];
     this.enabled = true;

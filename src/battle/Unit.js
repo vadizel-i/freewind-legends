@@ -204,9 +204,15 @@ export class Unit {
   }
 
   // Надеть оружие из config.weapons: текстура + поправки рига (pivot/tip под эту картинку).
+  // key = null — без оружия (новый игрок, SPEC §14): посох скрыт, ability = null, бьёт кулаком (anim.punch).
   equipWeapon(key) {
+    if (!this.weapon) return;
     const w = CONFIG.weapons[key];
-    if (!w || !this.weapon) return;
+    this.armed = !!w;
+    for (const im of this.weaponLayers) im.setVisible(this.armed);
+    this.handBack?.setVisible(this.armed);
+    this.handFront?.setVisible(this.armed);
+    if (!w) { this.weaponKey = null; this.weaponRig = null; return; }
     this.weaponKey = key;
     this.weaponRig = w.rig;
     this.setWeaponTexture(w.texture);
@@ -243,7 +249,7 @@ export class Unit {
 
   // Способность карточки: у лидера — скилл надетого оружия, у остальных — def.ability
   get ability() {
-    return this.def.leader ? CONFIG.weapons[this.weaponKey ?? CONFIG.leader.weapon].skill : this.def.ability;
+    return this.def.leader ? CONFIG.weapons[this.weaponKey]?.skill ?? null : this.def.ability;
   }
 
   // place: { x, y, row, bodyScale? } — row = formation.depthOf(): { t, y, scale, haze }
@@ -450,7 +456,7 @@ export class Unit {
     const ox = this.sp.footX * box.texW, oy = this.sp.footY * box.texH;
     const a = (box.x0 - ox) * s * m, b = (box.x1 - ox) * s * m;
     const r = new Phaser.Geom.Rectangle(this.x + Math.min(a, b), this.y + (box.y0 - oy) * s, Math.abs(b - a), box.h * s);
-    if (this.weapon) Phaser.Geom.Rectangle.Union(r, this.weapon.getBounds(), r);
+    if (this.weapon?.visible) Phaser.Geom.Rectangle.Union(r, this.weapon.getBounds(), r);
     return Phaser.Geom.Rectangle.Inflate(r, pad, pad);
   }
 

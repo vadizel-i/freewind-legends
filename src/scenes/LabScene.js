@@ -40,6 +40,8 @@ export class LabScene extends Phaser.Scene {
       { id: 'own', label: 'своя атака', branch: (u) => this.attackBranch(u), run: (u, t) => this.ownAttack(u, t), title: 'Атака из def.attackAnim выбранного персонажа' },
       { id: 'step', label: 'шаг', branch: (u) => (u.rig ? 'anim.rig.walk' : 'anim.step'), run: (u) => anim.step(u), title: 'Ходьба на месте (у рига — цикл ног, подскоки, плащ); «idle» останавливает' },
       { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
+      { id: 'punch', label: 'удар кулаком', branch: () => 'anim.punch', title: 'Лидер без оружия: кулак (anim.punch). Нужен «без оружия» в блоке «Лидер»',
+        run: () => this.runAs(this.leaderId, (h, f) => anim.punch(h, { target: f, onImpact: impactOn(f, h) })) },
       { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
       { id: 'shieldBash', label: 'удар щитом', branch: () => 'anim.shieldBash', run: (u, t) => this.runAs('haldor', (h, f) => anim.shieldBash(h, { target: f, onImpact: impactOn(f, h) })) },
       { id: 'bashWave', label: 'щит: волна', branch: () => 'anim.shieldWave', run: () => this.bashWave(), title: 'Скилл Haldor: удар щитом + ударная волна по трём дорожкам' },

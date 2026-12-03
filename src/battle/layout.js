@@ -30,11 +30,13 @@ export function computeLayout(scene) {
   const avail = H - safeTop - safeBottom;
   const band = ([a, b]) => ({ top: safeTop + avail * a, bottom: safeTop + avail * b, get h() { return this.bottom - this.top; } });
   const L = CONFIG.layout;
+  // Без карточек (поход 1, SPEC §14) панели нет: сцена до низа экрана (scene.noPanel выставляет BattleScene)
+  const noPanel = !!scene.noPanel;
   return {
     W, H, safeTop, safeBottom,
     hud: band(L.hud),
-    scene: band(L.scene),
-    panel: { ...band(L.panel), fullBottom: H },
+    scene: band(noPanel ? [L.scene[0], 1] : L.scene),
+    panel: { ...band(noPanel ? [1, 1] : L.panel), fullBottom: H },
   };
 }
 

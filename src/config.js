@@ -531,6 +531,7 @@ export const CONFIG = {
     miss: 'Miss',
     ult: 'Ult',
     ready: 'READY',
+    tapSparks: 'Tap the sparks!',
   },
 
   // Отряд слева, порядок = кто ближе к врагу (воин идёт первым).
@@ -541,7 +542,13 @@ export const CONFIG = {
   // costume: null | 'cloak' (дорожный плащ) | 'mantle' — Мантия Вольного Ветра меняет ульту на «Ветер звёзд».
   // necklace: null | 'restore' — ожерелье восстановления (на груди + зелёная аура). На лидере видны через риг
   // (config.rig.<облик>.gear). look — облик лидера из looks (SPEC §15: Aren или Mira, только косметика).
-  leader: { weapon: 'staff_wood', costume: null, necklace: null, look: 'aren', looks: ['aren', 'mira'] },
+  leader: {
+    weapon: 'staff_wood', costume: null, necklace: null, look: 'aren', looks: ['aren', 'mira'],
+    // [ПРЕДЛОЖЕНИЕ] Без оружия (новый игрок, поход 1, SPEC §14): ближний боец, идёт к врагу и бьёт кулаком (anim.punch).
+    // melee — как у Haldor (reach — зазор силуэтов, moveSpeed px/с, leash — не дальше px от места в строю).
+    unarmed: { atk: 8, attackMs: 950, attackAnim: 'punch', melee: { reach: 10, moveSpeed: 300, leash: 90 } },
+  },
+
 
   // Оружие лидера. rig — поправки к sprites.aren.weapon под эту текстуру (pivot — доли, tip — px текстуры).
   // skill — способность карточки лидера (тип = функция в BattleScene.castAbility). [ПРЕДЛОЖЕНИЕ] числа.
@@ -821,7 +828,11 @@ export const CONFIG = {
   // оставляет герою leaveHp × maxHp (ниже 25%, но не смертельный), сразу появляется лечащая искра: heal — доля maxHp,
   // score — очки в шкалу удачи, retries — сколько раз искра появится снова, если её упустили.
   script: {
-    1: { cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' } },
+    // sparks — поверх config.sparks в этом походе: шире окна, реже искры (учим искры, поход 1) [ПРЕДЛОЖЕНИЕ]
+    1: {
+      cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' },
+      sparks: { perfectWindowMs: 170, goodWindowMs: 380, spawnEveryMs: 4200 },
+    },
     2: {
       cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
       clutch: { enemy: 'brute', leaveHp: 0.2, heal: 0.6, score: 5, retries: 2 },
@@ -916,6 +927,20 @@ export const CONFIG = {
         squash: 0.035, squashPow: 6, dustEvery: 2, minRate: 0.4,
         hemDeg: 2.5, hemBack: 0.8, hemLag: 0.2,
         armFrontDeg: 6, skew: 0.22, liftPow: 1.6, plantLag: 0.03, bobLag: 0.04, wobbleLag: 0.08, armLag: 0.05, startMs: 340, stopMs: 300,
+      },
+    },
+    // [ПРЕДЛОЖЕНИЕ] Удар кулаком (лидер без оружия, anim.punch): короткий выпад корпуса, кулак вперёд, отдача.
+    // Бьёт рука без посоха — armBack (решение автора 03.12). Рука не выше плеча (решение 03.12): углы от покоя, + вперёд; покой — A-поза, рука отведена ~40° назад-вниз,
+    // потолок — плечо (~+60° для armBack), берём 52° (рука почти горизонтально, чуть ниже плеча). rig — фазы windup / thrust / back.
+    punch: {
+      windupMs: 150, back: 9, crouch: 0.06, leanDeg: 7,
+      thrustMs: 90, maxDash: 54, bite: 8, stretch: 0.1,
+      ringSize: 70, ringMs: 240, stars: 2,
+      overshoot: 6, returnMs: 240, settleMs: 160, settleSquash: 0.03,
+      rig: {
+        windup: { tr: -6, tx: -2, legA: -6, legB: 8, armBack: -24, armFront: 6, cape: 8, hem: 2 },
+        thrust: { tr: 9, tx: 3, legA: -20, legB: 22, armBack: 52, armFront: 2, cape: -26, hem: -3 },
+        back:   { tr: -2, legA: -4, legB: 4, armBack: 10, armFront: 0, cape: 10 },
       },
     },
     melee: {

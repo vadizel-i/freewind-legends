@@ -65,6 +65,7 @@ function once(fn) {
 export function resetAct(u, ms = 160) {
   u.actToken++;
   u.depthBias = 0;
+  u.rig?.setFront('armBack', false);
   stopLayer(u, u.act);
   stopLayer(u, u.rigAct);
   return Promise.all([
@@ -414,6 +415,52 @@ function slash(u, target, power, onImpact) {
     });
     u.tw.add(t);
   });
+}
+
+// ---------- Удар кулаком (лидер без оружия, SPEC §14, config.anim.punch) ----------
+// Замах: присед, корпус назад, рука-кулак (armFront) назад; выпад до контакта с корпусом вперёд; кулак вперёд (рука
+// не выше плеча); в кадр контакта — маленькое кольцо и звёздочки, onImpact; отдача и оседание. Позы рига —
+// config.anim.punch.rig (или свои config.rig.<юнит>.poses.punch).
+export async function punch(u, { target, onImpact, power = 1 } = {}) {
+  const c = A().punch, a = u.act, d = u.facingDir, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  u.depthBias = 1;
+  const R = u.rig ? rigPoseOf(u, 'punch', c.rig) : null;
+  const rg = (pose, ms, ease) => (R ? rigToOverlap(u, pose, ms, ease) : null);
+  const dash = dashLen(u, target, c);
+  const done = () => { if (token === u.actToken) u.depthBias = 0; u.rig?.setFront('armBack', false); };
+  u.rig?.setFront('armBack', true);   // рука-кулак поверх торса, иначе её не видно за грудью
+  // 1. Замах
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' }),
+    rg(R?.windup, c.windupMs, 'Sine.InOut'),
+  ]);
+  if (token !== u.actToken) { u.rig?.setFront('armBack', false); return impact(); }
+  // 2. Выпад до контакта: корпус вперёд, кулак летит
+  sfx.play('staff_swing');
+  await Promise.all([
+    tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.thrustMs, ease: 'Quad.In' }),
+    rg(R?.thrust, c.thrustMs, 'Quad.Out'),
+  ]);
+  if (token !== u.actToken) { u.rig?.setFront('armBack', false); return impact(); }
+  // 3. Контакт
+  const p = { x: u.x + a.x + d * u.height * 0.42, y: u.y - u.height * 0.5 };
+  fx.ring(s, p.x, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });
+  fx.stars(s, p.x, p.y, c.stars, { tint: CONFIG.colors.goldLight, size: 22 });
+  impact();
+  // 4. Отдача и оседание
+  await Promise.all([
+    tw(u, { targets: a, x: -d * c.overshoot, sx: 1, sy: 1, rot: 0, duration: c.returnMs, ease: 'Cubic.Out' }),
+    rg({ ...RIG_REST, ...R?.back }, c.returnMs, 'Cubic.Out'),
+  ]);
+  if (token !== u.actToken) return;
+  done();
+  await Promise.all([
+    tw(u, { targets: a, x: 0, duration: c.settleMs, ease: 'Sine.Out' }),
+    tw(u, { targets: a, sy: 1 - c.settleSquash, duration: c.settleMs / 2, yoyo: true, ease: 'Sine.InOut' }),
+    rg(RIG_REST, c.settleMs, 'Sine.InOut'),
+  ]);
 }
 
 // ---------- Каст (лидер, маг) ----------

@@ -74,7 +74,21 @@ export class Rig {
     }
     this.restoreTints();
     entries.sort((a, b) => a.depth - b.depth);
-    this.c.add(entries.flatMap((e) => e.imgs));
+    this.order = entries.flatMap((e) => e.imgs);
+    this.c.add(this.order);
+  }
+
+  // Рука поверх торса на время действия (удар кулаком: кулак летит вперёд мимо груди); off — порядок по depth конфига
+  setFront(role, on) {
+    const part = this.parts.find((p) => p.cfg.role === role);
+    if (!part || !!part.front === on || !this.c.scene) return;
+    part.front = on;
+    if (on) part.imgs.forEach((im) => this.c.bringToTop(im));
+    else {
+      this.c.removeAll();
+      this.c.add(this.order);
+      for (const p of this.parts) if (p.front) p.imgs.forEach((im) => this.c.bringToTop(im));
+    }
   }
 
   // Показать только строки [top, bottom) текстуры (px); bottom по умолчанию — до низа
