@@ -1185,8 +1185,12 @@ export const CONFIG = {
     // хвост trail; удар — мягкая вспышка flashSize (alpha flashAlpha), звёздочки, эллипс на полу.
     // mantle — «Ветер звёзд»: звёзд × starsMul, перья feathers на звезду по спирали (radius, turns), лучи rays из sky,
     // в конце розово-золотая волна по земле (waveMs), свечение лидера glow (Phaser preFX, WebGL).
+    // Полировка (docs/TASK_ftue.md п.8), все числа [ПРЕДЛОЖЕНИЕ]: charge — замах (магический круг под лидером:
+    // радиус r, кольца ringAlpha, точки dots/руны runes крутятся в разные стороны за spinMs; искры sparks
+    // стягиваются к навершию за sparkMs, свечение навершия растёт в tipGrow раз).
     starfall: {
-      raiseMs: 360, lift: 12, holdMs: 220, shade: 0.25, shadeMs: 320, returnMs: 380,
+      raiseMs: 400, lift: 12, holdMs: 0, shade: 0.45, shadeMs: 380, returnMs: 380,
+      charge: { r: 92, ringAlpha: 0.75, discAlpha: 0.3, dots: 10, runes: 6, spinMs: 2600, sparks: 14, sparkMs: [260, 380], sparkSize: 18, tipGrow: 1.9, fadeMs: 500 },
       // [ПРЕДЛОЖЕНИЕ] Лидер из частей: посох над головой, обе руки вверх; поза держится до возврата.
       // staffDeg — наклон посоха на экране (почти вертикально). Своя — config.rig.<юнит>.poses.starfall.
       rig: { pose: { tr: -4, ty: -2, armFront: 165, armBack: 150, cape: 12, hem: 3 }, staffDeg: -6 },

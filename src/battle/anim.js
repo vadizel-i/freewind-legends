@@ -1688,6 +1688,12 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   const tipGlow = fx.glow(s, tip0.x, tip0.y, { size: 70, tint: honey.m, alpha: 0, depth: 6000 });
   const tipCore = fx.glow(s, tip0.x, tip0.y, { size: 30, tint: honey.l, alpha: 0, depth: 6001 });
   if (u.weapon) { stickToTip(u, tipGlow); stickToTip(u, tipCore); }
+  // Замах: магический круг под лидером, искры со всего экрана стягиваются к навершию, звук ult_charge
+  sfx.play('ult_charge');
+  const circle = magicCircle(u, c.charge, mantle);
+  chargeSparks(u, c.charge, band, () => u.tipWorld ?? handPoint(u));
+  const kTip = c.charge.tipGrow;
+  s.tweens.add({ targets: [tipGlow, tipCore], scaleX: `*=${kTip}`, scaleY: `*=${kTip}`, duration: c.raiseMs + 200, ease: 'Sine.Out' });
   let glowFx = null;
   if (mantle && CONFIG.fx.phaserFx && s.renderer.type === Phaser.WEBGL && u.body.preFX) {
     glowFx = u.body.preFX.addGlow(M.glowColor, 0, 0, false, 0.1, 12);
@@ -1761,6 +1767,7 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     }
   }
   // 4. Возврат
+  circle.fade(c.charge.fadeMs);
   s.tweens.add({ targets: [tipGlow, tipCore], alpha: 0, duration: 300, onComplete: () => { tipGlow.destroy(); tipCore.destroy(); } });
   s.tweens.add({ targets: shade, alpha: 0, duration: c.shadeMs + 200, delay: mantle ? 300 : 0, ease: 'Sine.In', onComplete: () => shade.destroy() });
   s.tweens.add({ targets: rays, alpha: 0, duration: 500, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
@@ -1773,6 +1780,70 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
   if (glowFx) {
     await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
     u.body.preFX?.remove(glowFx);
+  }
+}
+
+// Магический круг на земле под юнитом (над затемнением, под самим юнитом): мягкий диск, два плоских кольца,
+// по внешнему бегут точки, по внутреннему — руны-звёздочки в другую сторону. fade(ms) гасит и уничтожает всё.
+function magicCircle(u, C, mantle) {
+  const s = u.scene, ADD = Phaser.BlendModes.ADD, flat = CONFIG.layout.zones.areaFlat;
+  const honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
+  const x = u.x, y = u.y, r = C.r * (u.rowScale ?? 1), depth = 5000 + y - 2;
+  const img = (key, size, tint, alpha) => {
+    const o = s.add.image(x, y, key).setTint(tint).setBlendMode(ADD).setDepth(depth).setAlpha(0);
+    o.setScale(size / o.width, (size / o.width) * flat);
+    s.tweens.add({ targets: o, alpha, duration: 260, ease: 'Sine.Out' });
+    return o;
+  };
+  const parts = [
+    img('fx_glow', r * 2.6, mantle ? rose.m : honey.m, C.discAlpha),
+    img('fx_ring', r * 2, honey.l, C.ringAlpha),
+    img('fx_ring', r * 1.3, mantle ? rose.l : honey.m, C.ringAlpha * 0.8),
+  ];
+  const dot = (key, size, tint) => {
+    const o = s.add.image(x, y, key).setTint(tint).setBlendMode(ADD).setDepth(depth + 1).setAlpha(0).setScale(size / 64);
+    s.tweens.add({ targets: o, alpha: 0.95, duration: 300, ease: 'Sine.Out' });
+    return o;
+  };
+  const dots = Array.from({ length: C.dots }, () => dot('fx_glow', 14, honey.l));
+  const runes = Array.from({ length: C.runes }, (_, i) => dot('fx_star', 20, i % 2 && mantle ? rose.l : honey.l));
+  parts.push(...dots, ...runes);
+  const ph = { a: 0 };
+  const place = () => {
+    dots.forEach((o, i) => { const t = ph.a + (i / dots.length) * Math.PI * 2; o.setPosition(x + Math.cos(t) * r, y + Math.sin(t) * r * flat); });
+    runes.forEach((o, i) => {
+      const t = -ph.a * 1.4 + (i / runes.length) * Math.PI * 2;
+      o.setPosition(x + Math.cos(t) * r * 0.65, y + Math.sin(t) * r * 0.65 * flat).setRotation(t);
+    });
+  };
+  place();
+  const spin = s.tweens.add({ targets: ph, a: Math.PI * 2, duration: C.spinMs, repeat: -1, ease: 'Linear', onUpdate: place });
+  return {
+    fade(ms) {
+      s.tweens.add({
+        targets: parts, alpha: 0, duration: ms, ease: 'Sine.In',
+        onComplete: () => { spin.remove(); parts.forEach((o) => o.destroy()); },
+      });
+    },
+  };
+}
+
+// Искры со всего поля стягиваются к точке tip() (навершие; читается каждый кадр — посох в это время поднимается).
+function chargeSparks(u, C, band, tip) {
+  const s = u.scene, honey = CONFIG.colors.fam.honey, W = s.layout.W;
+  for (let i = 0; i < C.sparks; i++) {
+    const a = (i / C.sparks) * Math.PI * 2 + Math.random() * 0.4;
+    const t0 = tip();
+    const fx0 = Phaser.Math.Clamp(t0.x + Math.cos(a) * W * 0.6, 10, W - 10);
+    const fy0 = Phaser.Math.Clamp(t0.y + Math.sin(a) * band.h * 0.4, band.top + 10, band.bottom - 10);
+    const img = fx.puff(s, 'fx_star', fx0, fy0, { size: C.sparkSize * Phaser.Math.FloatBetween(0.7, 1.2), tint: i % 3 ? honey.l : honey.m, alpha: 0, depth: 6002, rotation: a }, {
+      alpha: 0.95, rotation: a + 2, duration: Phaser.Math.Between(...C.sparkMs), delay: Phaser.Math.Between(0, 140), ease: 'Cubic.In',
+      onUpdate: (tw) => {
+        if (!img?.active) return;
+        const k = tw.progress * tw.progress, t = tip();
+        img.setPosition(fx0 + (t.x - fx0) * k, fy0 + (t.y - fy0) * k).setScale((C.sparkSize * (1 - 0.6 * k)) / 64);
+      },
+    });
   }
 }
 
