@@ -962,6 +962,8 @@ export const CONFIG = {
       windupMs: 150, back: 9, crouch: 0.06, leanDeg: 7,
       thrustMs: 90, maxDash: 54, bite: 8, stretch: 0.1,
       ringSize: 70, ringMs: 240, stars: 2,
+      // [ПРЕДЛОЖЕНИЕ] звук контакта кулака: hit_light пониженной высоты (глухой «бум», не дубина); выпад без свиста.
+      sfx: { name: 'hit_light', volume: 0.9, rate: [0.8, 0.95] },
       overshoot: 6, returnMs: 240, settleMs: 160, settleSquash: 0.03,
       rig: {
         windup: { tr: -6, tx: -2, legA: -6, legB: 8, armFront: -24, armBack: 6, cape: 8, hem: 2 },

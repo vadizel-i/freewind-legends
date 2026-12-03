@@ -438,7 +438,6 @@ export async function punch(u, { target, onImpact, power = 1 } = {}) {
   ]);
   if (token !== u.actToken) { u.rig?.setFront('armFront', false); return impact(); }
   // 2. Выпад до контакта: корпус вперёд, кулак летит
-  sfx.play('staff_swing');
   await Promise.all([
     tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.thrustMs, ease: 'Quad.In' }),
     rg(R?.thrust, c.thrustMs, 'Quad.Out'),
@@ -448,6 +447,7 @@ export async function punch(u, { target, onImpact, power = 1 } = {}) {
   const p = { x: u.x + a.x + d * u.height * 0.42, y: u.y - u.height * 0.5 };
   fx.ring(s, p.x, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });
   fx.stars(s, p.x, p.y, c.stars, { tint: CONFIG.colors.goldLight, size: 22 });
+  if (c.sfx) sfx.play(c.sfx.name, { volume: c.sfx.volume, rate: Phaser.Math.FloatBetween(...c.sfx.rate) });
   impact();
   // 4. Отдача и оседание
   await Promise.all([
