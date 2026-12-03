@@ -264,6 +264,7 @@ export const CONFIG = {
   // разброса высоты (pitch ±pitch), duck — приглушить музыку на duck.amount на время звука.
   // maxSame — сколько одинаковых id звучат одновременно, minGapMs — минимальный интервал одного id.
   // [ПРЕДЛОЖЕНИЕ] cast_magic — только скиллы посохом (сгусток Naia, залп и смерч Aren), на выбросе; обычный каст — staff_swing.
+  // v частых звуков (удары, касты, слаймы, шаги, искры удачи) снижены на 25–35% (03.12, по слуху автора).
   // low — фоновые звуки: не играют, если всего звучит maxTotal и больше (каша в волне).
   sfx: {
     volume: 0.35,
@@ -275,17 +276,17 @@ export const CONFIG = {
     duck: { amount: 0.3, fadeMs: 200 },
     ids: {
       ui_click: { n: 3, noPitch: true }, ui_confirm: { noPitch: true }, ui_back: { noPitch: true }, ui_deny: { noPitch: true },
-      card_tap: { n: 3 }, card_ready: { noPitch: true },
+      card_tap: { n: 3 }, card_ready: { noPitch: true, v: 0.6 },
       spark_perfect: {}, spark_good: {}, spark_miss: { v: 0.8 },
-      luck_twinkle: { n: 3, v: 0.7, low: true }, combo_up: { noPitch: true },
-      hit_light: { n: 3, v: 0.8, low: true }, hit_heavy: { n: 2 }, brute_grunt: { v: 0.9 },
-      shield_bash: { n: 2 }, shield_wave: {},
-      step_heavy: { n: 2, v: 0.5, low: true },
-      staff_swing: { n: 3, v: 0.8 }, cast_magic: { v: 0.7 },
-      leaf: { n: 3, v: 0.6, low: true }, tornado: { v: 0.9 }, heal: {},
-      spirit_cast: {}, seed_hit: { v: 0.8 },
+      luck_twinkle: { n: 3, v: 0.5, low: true }, combo_up: { noPitch: true },
+      hit_light: { n: 3, v: 0.55, low: true }, hit_heavy: { n: 2, v: 0.85 }, brute_grunt: { v: 0.8 },
+      shield_bash: { n: 2, v: 0.65 }, shield_wave: {},
+      step_heavy: { n: 2, v: 0.35, low: true },
+      staff_swing: { n: 3, v: 0.55 }, cast_magic: { v: 0.7 },
+      leaf: { n: 3, v: 0.45, low: true }, tornado: { v: 0.9 }, heal: {},
+      spirit_cast: { v: 0.7 }, seed_hit: { v: 0.6 },
       water_orb: { n: 2 }, splash: { n: 2 },
-      slime_jump: { n: 3, v: 0.4, low: true }, slime_hit: { n: 2, v: 0.8, low: true }, slime_die: {}, enemy_poof: { n: 2 },
+      slime_jump: { n: 3, v: 0.3, low: true }, slime_hit: { n: 2, v: 0.55, low: true }, slime_die: { v: 0.7 }, enemy_poof: { n: 2, v: 0.75 },
       boss_entry: { noPitch: true }, boss_charge: {}, boss_beam: {},
       ult_charge: { noPitch: true }, star: { n: 3, v: 0.7 }, starfall_chord: { noPitch: true, duck: true },
       wave_start: { noPitch: true }, hero_join: { noPitch: true }, hero_ko: {},

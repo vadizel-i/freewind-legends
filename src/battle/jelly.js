@@ -66,6 +66,11 @@ export class Jelly {
     this.paint(this.haze, CONFIG.colors.haze);
     this.paint(this.white, 0xffffff);
     this.meshes = [this.main, this.haze, this.white];
+    // Phaser с индексами разворачивает вершины: у каждого треугольника свои три (вершина k = узел сетки idx[k]).
+    // Узлы считаются один раз, затем раскладываются по всем копиям.
+    this.map = idx;
+    this.gx = new Float32Array(this.rest.length);
+    this.gy = new Float32Array(this.rest.length);
     this.proxies = [unit.body, unit.haze, unit.white];
     for (const im of this.proxies) im.setVisible(false);
     this.tint = null;
@@ -163,9 +168,14 @@ export class Jelly {
         x -= dSide * dent * (D.px * g1 + D.bulgePx * g2);
         y -= dent * D.px * 0.25 * g1;
       }
-      vs[i].x = x; vs[i].y = -y;
-      vh[i].x = x; vh[i].y = -y;
-      vw[i].x = x; vw[i].y = -y;
+      this.gx[i] = x; this.gy[i] = -y;
+    }
+    const map = this.map, gx = this.gx, gy = this.gy;
+    for (let k = 0; k < map.length; k++) {
+      const x = gx[map[k]], y = gy[map[k]];
+      vs[k].x = x; vs[k].y = y;
+      vh[k].x = x; vh[k].y = y;
+      vw[k].x = x; vw[k].y = y;
     }
   }
 
