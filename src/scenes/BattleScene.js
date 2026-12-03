@@ -72,6 +72,7 @@ export class BattleScene extends Phaser.Scene {
     this.autoAcc = { slot: 0, perfect: 0, pts: 0, ultAt: 0 };
 
     this.createHud();
+    this.prewarmText();
     this.applyLayout();
     this.input.on('pointerdown', (p) => this.onPointerDown(p));
     this.scale.on('resize', this.onResize, this);
@@ -787,11 +788,20 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ---------- Тексты и конец ----------
+  // Всплывающая надпись: текст запекается в текстуру один раз (fx.bakeText), дальше — картинка из пула
   floatText(x, y, str, color, size = 26) {
-    const t = this.add.text(x, y, str, {
-      fontFamily: FONT, fontSize: `${size}px`, color, stroke: CONFIG.colors.textStroke, strokeThickness: 5, resolution: 2,
-    }).setOrigin(0.5).setDepth(7000);
-    this.tweens.add({ targets: t, y: y - 46, alpha: 0, duration: 760, ease: 'Sine.Out', onComplete: () => t.destroy() });
+    const key = fx.bakeText(this, str, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: CONFIG.colors.textStroke, strokeThickness: 5 });
+    const t = fx.takeImage(this, key, x, y).setDepth(7000).setScale(0.5);
+    this.tweens.add({ targets: t, y: y - 46, alpha: 0, duration: 760, ease: 'Sine.Out', onComplete: () => fx.giveBack(this, t) });
+  }
+
+  // Заранее: надписи искр и шрифты цифр — первый тап не платит за создание текстур
+  prewarmText() {
+    const T = CONFIG.text;
+    this.floatText(0, -999, T.miss, '#e8dcc0', 26);
+    this.floatText(0, -999, T.perfect, '#ffe9a6', 40);
+    this.floatText(0, -999, T.good, '#fff6dc', 32);
+    fx.prewarm(this);
   }
 
   banner(str) {

@@ -15,6 +15,8 @@ export class SparkSystem {
     this.clock = 0;
     this.lastReal = scene.time.now;
     this.nextAt = this.cfg.firstDelayMs;
+    this.pool = [];   // отыгравшие искры (скрытые контейнеры) — переиспользуются в spawn
+    this.ringFrames = bakeRings(scene, this.cfg);
   }
 
   get zone() {
@@ -77,33 +79,52 @@ export class SparkSystem {
     const col = CONFIG.colors;
     const heal = kind === 'heal', fam = col.fam.pistachio;
     const tone = heal ? { m: fam.m, l: fam.l } : { m: col.gold, l: col.goldLight };
-    const root = this.scene.add.container(x, y).setDepth(5000);
+    // Из пула или новая: контейнер [ореол, ядро, блик, кольцо]
+    const v = this.pool.pop() ?? this.makeVisual();
+    const { root, glow, core, heart, ring } = v;
+    root.setPosition(x, y).setVisible(true).setActive(true).setAlpha(1).setScale(0);
     // Мягкий ореол (ADD); ядро сплошное — чтобы искра читалась на любом фоне
-    const glow = this.scene.add.image(0, 0, 'fx_glow').setTint(tone.m).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55);
-    const gBase = (this.cfg.glowRadius * 2.6) / glow.width;
-    glow.setScale(gBase);
-    const core = this.scene.add.circle(0, 0, this.cfg.coreRadius, tone.m, 1);
-    const heart = this.scene.add.circle(-6, -7, this.cfg.coreRadius * 0.42, tone.l, 0.9);
-    const ring = this.scene.add.graphics();
-    root.add([glow, core, heart, ring]);
-    root.setScale(0);
+    glow.setTint(tone.m).setAlpha(0.55).setScale(v.gBase);
+    core.setFillStyle(tone.m, 1);
+    heart.setFillStyle(tone.l, 0.9);
+    ring.setVisible(true);
     this.scene.tweens.add({ targets: root, scale: 1, duration: 170, ease: 'Back.Out' });
     // Ядро мягко «дышит»
-    this.scene.tweens.add({ targets: glow, scale: gBase * 1.12, alpha: 0.7, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    const spark = { x, y, born: now, root, ring, glow, kind, target, tone };
+    this.scene.tweens.add({ targets: glow, scale: v.gBase * 1.12, alpha: 0.7, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    const spark = { x, y, born: now, v, root, ring, glow, kind, target, tone };
     this.list.push(spark);
     this.scene.onSparkSpawn?.(spark);
   }
 
+  makeVisual() {
+    const sc = this.scene, c = this.cfg;
+    const root = sc.add.container(0, 0).setDepth(5000);
+    const glow = sc.add.image(0, 0, 'fx_glow').setBlendMode(Phaser.BlendModes.ADD);
+    const core = sc.add.circle(0, 0, c.coreRadius, 0xffffff, 1);
+    const heart = sc.add.circle(-6, -7, c.coreRadius * 0.42, 0xffffff, 0.9);
+    const ring = sc.add.image(0, 0, this.ringFrames.key, this.ringFrames.w4[0].name);
+    root.add([glow, core, heart, ring]);
+    return { root, glow, core, heart, ring, gBase: (c.glowRadius * 2.6) / glow.width };
+  }
+
+  // Искра отыграла: в пул (не уничтожаем)
+  release(s) {
+    if (!s.root.scene) return;
+    this.scene.tweens.killTweensOf(s.root);
+    s.root.setVisible(false).setActive(false);
+    this.pool.push(s.v);
+  }
+
+  // Кольцо — запечённая окружность (bakeRings): кадр ближайшего радиуса не меньше нужного, слегка уменьшенный
   drawRing(s, t) {
     const c = this.cfg;
     const k = Math.min(1, t / c.closeMs);
     const r = Phaser.Math.Linear(c.ringStartRadius, c.coreRadius, k);
     const inPerfect = Math.abs(t - c.closeMs) <= c.perfectWindowMs;
     const fade = t > c.closeMs ? 1 - (t - c.closeMs) / (c.lifeMs - c.closeMs) : 1;
-    s.ring.clear();
-    s.ring.lineStyle(inPerfect ? 6 : 4, inPerfect ? s.tone.l : s.tone.m, 0.9 * fade);
-    s.ring.strokeCircle(0, 0, r);
+    const set = inPerfect ? this.ringFrames.w6 : this.ringFrames.w4;
+    const f = set.find((q) => q.r >= r - 0.01) ?? set[set.length - 1];
+    s.ring.setFrame(f.name).setScale(r / f.r).setTint(inPerfect ? s.tone.l : s.tone.m).setAlpha(0.9 * fade);
   }
 
   // Возвращает true, если тап попал в искру.
@@ -129,12 +150,13 @@ export class SparkSystem {
     else if (!timeout && Math.abs(dt) <= c.goodWindowMs) result = 'good';
 
     this.scene.tweens.killTweensOf(s.glow);
+    this.scene.tweens.killTweensOf(s.root);   // поп появления мог ещё идти
     if (result === 'miss') {
-      this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 0.6, duration: 220, onComplete: () => s.root.destroy() });
+      this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 0.6, duration: 220, onComplete: () => this.release(s) });
     } else {
-      s.ring.clear();
+      s.ring.setVisible(false);
       this.burst(s.x, s.y, result === 'perfect' ? 10 : 6, s.tone.l);
-      this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 1.5, duration: 240, ease: 'Quad.Out', onComplete: () => s.root.destroy() });
+      this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 1.5, duration: 240, ease: 'Quad.Out', onComplete: () => this.release(s) });
     }
     this.onResult(result, s.x, s.y, Math.round(dt), timeout, s);
   }
@@ -149,4 +171,36 @@ export class SparkSystem {
     for (const s of this.list) s.root.destroy();
     this.list.length = 0;
   }
+}
+
+// Окружности кольца искры, запечённые в одну текстуру (кадры w4_* и w6_* — толщина линии 4 и 6 px).
+// Радиусы — геометрический ряд от coreRadius до ringStartRadius (шаг ×1.12): кольцо рисуется кадром
+// ближайшего большего радиуса с масштабом ≥ 0.89, так что толщина линии почти не меняется.
+const RING_KEY = 'fx_spark_ring';
+function bakeRings(scene, cfg) {
+  const radii = [];
+  for (let r = cfg.coreRadius; ; r *= 1.12) { radii.push(Math.ceil(r)); if (r >= cfg.ringStartRadius) break; }
+  const key = `${RING_KEY}_${radii.join('_')}`;
+  const sizeOf = (r, w) => Math.ceil(2 * r + w + 4);
+  if (!scene.textures.exists(key)) {
+    const c = document.createElement('canvas');
+    c.width = [4, 6].reduce((a, w) => a + radii.reduce((b, r) => b + sizeOf(r, w) + 2, 0), 0);
+    c.height = sizeOf(radii[radii.length - 1], 6);
+    const ctx = c.getContext('2d');
+    ctx.strokeStyle = '#ffffff';
+    const frames = [];
+    let x = 0;
+    for (const w of [4, 6]) for (const r of radii) {
+      const d = sizeOf(r, w);
+      ctx.lineWidth = w;
+      ctx.beginPath(); ctx.arc(x + d / 2, d / 2, r, 0, Math.PI * 2); ctx.stroke();
+      frames.push({ name: `w${w}_${r}`, x, d });
+      x += d + 2;
+    }
+    const tex = scene.textures.addCanvas(key, c);
+    for (const f of frames) tex.add(f.name, 0, f.x, 0, f.d, f.d);
+  }
+  // Текстура общая на игру; ключ зависит от радиусов (они могут отличаться по сценарию похода)
+  const pick = (w) => radii.map((r) => ({ r, name: `w${w}_${r}` }));
+  return { key, w4: pick(4), w6: pick(6) };
 }

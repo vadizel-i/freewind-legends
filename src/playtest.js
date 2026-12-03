@@ -25,8 +25,11 @@ export const SESSION_ID = 's_' + rid();   // новый запуск игры = 
 // ---------- журнал ----------
 let events = [];
 try { const a = JSON.parse(lsGet(K_EVENTS) || '[]'); if (Array.isArray(a)) events = a; } catch { events = []; }
-let flushTimer = 0;
+// Запись в localStorage — JSON всего журнала (до maxEvents), синхронно. В бою (run_start → run_end) не пишем,
+// чтобы не ронять кадр на тапе; сброс на run_end, pagehide и уходе вкладки в фон. Вне боя — с задержкой.
+let flushTimer = 0, inRun = false;
 function flush() {
+  clearTimeout(flushTimer);
   flushTimer = 0;
   if (events.length > P().maxEvents) events = events.slice(-P().maxEvents);
   lsSet(K_EVENTS, JSON.stringify(events));
@@ -38,8 +41,9 @@ export function record(name, data, look) {
   const e = { s: SESSION_ID, m: MODE, l: look ?? null, t: Date.now(), n: name, d: data };
   events.push(e);
   if (events.length > P().maxEvents * 1.2) events = events.slice(-P().maxEvents);
-  if (!flushTimer) flushTimer = setTimeout(flush, 600);
-  if (name === 'run_end') sendRunEnd(e);
+  if (name === 'run_start') inRun = true;
+  if (name === 'run_end') { inRun = false; sendRunEnd(e); }
+  if (!inRun && !flushTimer) flushTimer = setTimeout(flush, 600);
 }
 
 // ---------- Google Sheet через Apps Script (config.playtest.sheetUrl) ----------
