@@ -1791,9 +1791,9 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     }
   }
   // 4. Возврат
-  circle.fade(c.charge.fadeMs);
+  circle.fade(c.after.fadeMs);
   s.tweens.add({ targets: [tipGlow, tipCore], alpha: 0, duration: 300, onComplete: () => { tipGlow.destroy(); tipCore.destroy(); } });
-  s.tweens.add({ targets: shade, alpha: 0, duration: c.shadeMs + 200, delay: mantle ? 300 : 0, ease: 'Sine.In', onComplete: () => shade.destroy() });
+  s.tweens.add({ targets: shade, alpha: 0, duration: c.after.fadeMs, delay: mantle ? 200 : 0, ease: 'Sine.InOut', onComplete: () => shade.destroy() });
   s.tweens.add({ targets: rays, alpha: 0, duration: 500, ease: 'Sine.In', onComplete: () => rays.forEach((r) => r.destroy()) });
   await Promise.all([
     u.weapon ? tw(u, { targets: w, rot: 0, y: 0, duration: c.returnMs, ease: 'Back.Out' }) : null,
@@ -1801,10 +1801,8 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     U ? rigToOverlap(u, RIG_REST, c.returnMs, 'Sine.InOut') : null,
   ]);
   if (token === u.actToken) u.depthBias = 0;
-  if (glowFx) {
-    await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
-    u.body.preFX?.remove(glowFx);
-  }
+  // Свечение мантии догорает уже после ульты (не держит лидера)
+  if (glowFx) s.tweens.add({ targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In', onComplete: () => u.body.preFX?.remove(glowFx) });
 }
 
 // Кат-ин ульты: сцена s (бой или лаборатория) встаёт на паузу целиком — твины, часы, искры, волны, update;
@@ -1853,6 +1851,30 @@ function starImpact(s, at, groundY, c, mantle) {
     fade(r, { scaleX: sc, scaleY: sc * flat, alpha: 0, duration: I.waveMs, delay, ease: 'Cubic.Out' });
   });
   fx.stars(s, at.x, at.y, c.sparkles * 2, { tint: honey.l, size: 30, dist: [40, 110] });
+  stardust(s, at, groundY, c.after, mantle);
+}
+
+// Звёздная пыль после удара: взлетает и медленно оседает к земле, покачиваясь, гаснет и уничтожается.
+function stardust(s, at, groundY, A, mantle) {
+  const ADD = Phaser.BlendModes.ADD, honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
+  for (let i = 0; i < A.dust; i++) {
+    const x0 = at.x + Phaser.Math.Between(-A.spread / 2, A.spread / 2), y0 = at.y + Phaser.Math.Between(-20, 30);
+    const star = i % 3 === 0;
+    const o = s.add.image(x0, y0, star ? 'fx_star' : 'fx_glow').setBlendMode(ADD).setDepth(6300)
+      .setTint(mantle && i % 2 ? rose.l : honey.l).setAlpha(0.9).setScale((star ? Phaser.Math.Between(12, 18) : Phaser.Math.Between(8, 14)) / 64);
+    const top = y0 - Phaser.Math.Between(...A.rise), ms = Phaser.Math.Between(...A.dustMs), sway = Phaser.Math.Between(-24, 24);
+    const p = { t: 0 };
+    s.tweens.add({
+      targets: p, t: 1, duration: ms, ease: 'Linear',
+      onUpdate: () => {
+        const t = p.t, up = Math.min(1, t / 0.25), ease = 1 - (1 - up) * (1 - up);
+        // Вверх за первую четверть, дальше медленное оседание к земле с покачиванием
+        const y = t < 0.25 ? y0 + (top - y0) * ease : top + (groundY - 10 - top) * Math.pow((t - 0.25) / 0.75, 1.6) * 0.8;
+        o.setPosition(x0 + Math.sin(t * Math.PI * 2) * sway * t, y).setAlpha(0.9 * (1 - Math.pow(t, 2))).setRotation(t * 3);
+      },
+      onComplete: () => o.destroy(),
+    });
+  }
 }
 
 // Портал в sky: мягкое золотое свечение, кольцо и большая руна-звезда, которая медленно крутится.

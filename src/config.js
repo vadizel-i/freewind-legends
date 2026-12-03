@@ -1191,12 +1191,12 @@ export const CONFIG = {
     // радиус r, кольца ringAlpha, точки dots/руны runes крутятся в разные стороны за spinMs; искры sparks
     // стягиваются к навершию за sparkMs, свечение навершия растёт в tipGrow раз).
     starfall: {
-      raiseMs: 400, lift: 12, holdMs: 0, shade: 0.45, shadeMs: 380, returnMs: 380,
+      raiseMs: 400, lift: 12, holdMs: 0, shade: 0.45, shadeMs: 380, returnMs: 320,
       // cutin — кат-ин (сцена CutIn поверх, бой на паузе): полоса h под углом angleDeg на высоте y (доля полосы сцены),
       // въезд inMs (Back.Out), держится holdMs, выезд outMs; портрет portrait px, надпись font px; линии скорости
       // lines (cream, lineAlpha); с мантией — feathers перьев в полосе и светлая розово-золотая гамма.
-      cutin: { inMs: 200, holdMs: 300, outMs: 170, y: 0.34, angleDeg: -9, h: 190, portrait: 172, font: 78, lines: 26, lineAlpha: 0.2, feathers: 8 },
-      charge: { r: 92, ringAlpha: 0.75, discAlpha: 0.3, dots: 10, runes: 6, spinMs: 2600, sparks: 14, sparkMs: [260, 380], sparkSize: 18, tipGrow: 1.9, fadeMs: 500 },
+      cutin: { inMs: 180, holdMs: 260, outMs: 160, y: 0.34, angleDeg: -9, h: 190, portrait: 172, font: 78, lines: 26, lineAlpha: 0.2, feathers: 8 },
+      charge: { r: 92, ringAlpha: 0.75, discAlpha: 0.3, dots: 10, runes: 6, spinMs: 2600, sparks: 12, sparkMs: [260, 380], sparkSize: 18, tipGrow: 1.9 },
       // [ПРЕДЛОЖЕНИЕ] Лидер из частей: посох над головой, обе руки вверх; поза держится до возврата.
       // staffDeg — наклон посоха на экране (почти вертикально). Своя — config.rig.<юнит>.poses.starfall.
       rig: { pose: { tr: -4, ty: -2, armFront: 165, armBack: 150, cape: 12, hem: 3 }, staffDeg: -6 },
@@ -1204,14 +1204,17 @@ export const CONFIG = {
       // из него волной падают stars звёзд размером size [от, до] — интервал от gapMs[0] до gapMs[1] (ускорение),
       // полёт fallMs, хвост tail × размера и trail частиц. Затем большая звезда big в центр группы врагов.
       portal: { y: 0.24, size: 200, openMs: 260, alpha: 0.85, spinMs: 2400, leadMs: 80, closeMs: 460 },
-      stars: 7, gapMs: [110, 40], fallMs: 340, slantDeg: 28, size: [70, 90], trail: 8, tail: 2.6, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
-      big: { size: 170, fallMs: 420, delayMs: 60, trail: 12, tail: 3.2 },
+      stars: 7, gapMs: [110, 40], fallMs: 340, slantDeg: 28, size: [70, 90], trail: 6, tail: 2.6, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
+      big: { size: 170, fallMs: 420, delayMs: 40, trail: 10, tail: 3.2 },
       // Удар большой звезды: hit-stop всей сцены hitStopMs, зум камеры zoom → 1 за zoomMs, мягкая тряска shakeMs/shake,
       // волна по земле wave × ширины (waveMs), тёплая вспышка honey (ADD, flashAlpha) и лёгкий тёплый тон экрана
       // screenAlpha — не белый. Числа урона — fx.numbers.bigSize.
       impact: { hitStopMs: 80, zoom: 1.04, zoomMs: 460, shakeMs: 140, shake: 0.003, flashSize: 330, flashAlpha: 0.42, screenAlpha: 0.14, screenMs: 360, wave: 1.25, waveMs: 760, waveAlpha: 0.8 },
+      // Послевкусие: dust пылинок взлетают на rise px от места удара (разброс spread) и медленно оседают за dustMs;
+      // затемнение и круг гаснут за fadeMs.
+      after: { dust: 16, dustMs: [900, 1250], rise: [40, 110], spread: 170, fadeMs: 600 },
       mantle: {
-        starsMul: 1.45, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
+        starsMul: 1.3, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
         waveMs: 900, waveWidth: 1.2, glowStrength: 4, glowColor: 0xffe39a,
       },
     },
