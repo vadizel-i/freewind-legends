@@ -1,5 +1,6 @@
 // Аналитические события: консоль всегда, панель на экране при ?debug.
-export const DEBUG = new URLSearchParams(location.search).has('debug');
+import { STATE } from './state.js';
+export const DEBUG =new URLSearchParams(location.search).has('debug');
 
 const lines = [];
 let panel = null;
@@ -13,6 +14,13 @@ if (DEBUG) {
 }
 
 export function track(name, data = {}) {
+  // Лидер в коде всегда id 'aren'; в событиях пишем выбранный облик (aren / mira)
+  const look = STATE.look;
+  if (look && look !== 'aren') {
+    data = { ...data };
+    for (const k of ['hero', 'by', 'target']) if (data[k] === 'aren') data[k] = look;
+    if (typeof data.party === 'string') data.party = data.party.split(',').map((x) => (x === 'aren' ? look : x)).join(',');
+  }
   const t = (performance.now() / 1000).toFixed(1);
   console.log(`[event] ${name}`, data);
   if (!panel) return;
