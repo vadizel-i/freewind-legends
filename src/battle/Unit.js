@@ -24,6 +24,8 @@ export class Unit {
     this.stunUntil = 0;
     this.busyUntil = 0;
     this.baseTint = def.tint ?? null;
+    this.wetUntil = 0;         // мокрый (скилл Naia): до какого времени сцены, wetSlow — доля замедления
+    this.wetSlow = 0;
 
     // Слои позы и служебное состояние анимаций
     this.act = { x: 0, oy: 0, sx: 1, sy: 1, rot: 0 };
@@ -146,6 +148,49 @@ export class Unit {
     this.rig?.restoreTints();
   }
 
+  // Мокрый (скилл Naia): оттенок anim.wet.tint, капли и пузырьки, движение и атаки медленнее на slow (см. BattleScene)
+  setWet(ms, slow) {
+    if (!this.alive) return;
+    this.wetUntil = this.scene.time.now + ms;
+    this.wetSlow = slow;
+    if (!this.wet) { this.wet = true; this.wetClock = 0; this.bubbleClock = 0; this.applyTint(); }
+  }
+  isWet(now = this.scene.time.now) { return !!this.wet && now < this.wetUntil; }
+  // Множитель скорости (1 — обычная)
+  get speedMul() { return this.isWet() ? 1 - this.wetSlow : 1; }
+
+  // Тон тела: базовый (def.tint) × мокрый (умножение по каналам)
+  applyTint() {
+    const mul = (a, b) => ['r', 'g', 'b'].reduce((acc, _, i) => {
+      const sh = 16 - i * 8;
+      return acc | ((Math.round((((a >> sh) & 255) * ((b >> sh) & 255)) / 255)) << sh);
+    }, 0);
+    let t = this.baseTint;
+    if (this.wet) t = t === null ? CONFIG.anim.wet.tint : mul(t, CONFIG.anim.wet.tint);
+    for (const b of this.bodyParts) t === null ? b.clearTint() : b.setTint(t);
+  }
+
+  // Капли стекают вниз, пузырьки поднимаются; по окончании оттенок снимается
+  syncWet(dt) {
+    if (!this.alive || !this.isWet()) { this.wet = false; if (this.alive) this.applyTint(); return; }
+    const W = CONFIG.anim.wet, s = this.scene, h = this.height, half = (this.body.width * this.bodyScale * this.rowScale) * 0.3;
+    const dusk = CONFIG.colors.fam.dusk, p = CONFIG.anim.projectiles.water;
+    this.wetClock += dt;
+    this.bubbleClock += dt;
+    if (this.wetClock >= W.dripMs) {
+      this.wetClock = 0;
+      const x = this.x + Phaser.Math.FloatBetween(-half, half), y = this.y - h * Phaser.Math.FloatBetween(0.25, 0.8);
+      fx.puff(s, 'fx_drop', x, y, { size: W.dripSize, tint: p.color, alpha: 0.85, depth: this.y + 3, rotation: Math.PI / 2, add: false },
+        { y: y + Phaser.Math.Between(W.dripFall[0], W.dripFall[1]), alpha: 0, scaleX: '*=1.3', scaleY: '*=0.7', duration: Phaser.Math.Between(420, 560), ease: 'Quad.In' });
+    }
+    if (this.bubbleClock >= W.bubbleMs) {
+      this.bubbleClock = 0;
+      const x = this.x + Phaser.Math.FloatBetween(-half, half), y = this.y - h * Phaser.Math.FloatBetween(0.3, 0.7);
+      fx.puff(s, 'fx_glow', x, y, { size: W.bubbleSize, tint: dusk.l, alpha: 0.8, depth: this.y + 3 },
+        { y: y - Phaser.Math.Between(20, 36), x: x + Phaser.Math.Between(-6, 6), alpha: 0, scale: '*=1.4', duration: Phaser.Math.Between(560, 760), ease: 'Sine.Out' });
+    }
+  }
+
   // Сменить текстуру оружия (экипировка: staff_wood → staff_wind и т.д.)
   setWeaponTexture(key) {
     for (const im of this.weaponLayers) im.setTexture(key);
@@ -251,7 +296,8 @@ export class Unit {
     // Часы idle идут со скоростью сцены и стоят во время hit-stop
     const ts = this.scene.tweens.timeScale;
     if (this.freezeMs > 0) this.freezeMs -= dt * ts;
-    else this.idleClock += dt * ts;
+    else this.idleClock += dt * ts * this.speedMul;   // мокрый — и покой медленнее
+    if (this.wet) this.syncWet(dt * ts);
 
     const io = anim.idleOffsets(this);
     const a = this.act, r = this.react;

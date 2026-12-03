@@ -506,6 +506,78 @@ export function projectile(scene, from, to, kind, { onImpact, scale = 1, arcHeig
   }));
 }
 
+// ---------- Водяной сгусток (скилл Naia) ----------
+// Крупная сфера (anim.waterOrb.size) летит дугой: дрожит (вытягивается по полёту и обратно), внутри переливаются
+// блики, сверху светлый блик, за ней хвост капель. При попадании — кольцо, всплеск вверх с гравитацией и лужа
+// на полу (floorY) шириной radius × puddle. gold — ореол и кольцо мёда (бонус за искру).
+export function waterOrb(s, from, to, { floorY = to.y, radius = 120, gold = false, onImpact } = {}) {
+  const c = A().waterOrb, p = A().projectiles.water, dusk = CONFIG.colors.fam.dusk, honey = CONFIG.colors.fam.honey;
+  const ADD = Phaser.BlendModes.ADD, R = c.size / 2;
+  const rim = gold ? s.add.image(from.x, from.y, 'fx_glow').setTint(honey.m).setBlendMode(ADD).setDepth(5998).setAlpha(0.55).setScale((R * 5) / 64) : null;
+  const halo = s.add.image(from.x, from.y, 'fx_glow').setTint(dusk.m).setBlendMode(ADD).setDepth(6000).setAlpha(0.4).setScale((R * 3.6) / 64);
+  const body = s.add.image(from.x, from.y, 'fx_orb').setTint(p.color).setDepth(6001);
+  const base = c.size / 64;
+  const inner = Array.from({ length: c.inner }, (_, i) => s.add.image(from.x, from.y, 'fx_glow')
+    .setTint(i % 2 ? dusk.l : p.core).setBlendMode(ADD).setDepth(6002).setAlpha(0.6).setScale((R * 0.9) / 64));
+  const shine = s.add.image(from.x, from.y, 'fx_glow').setTint(0xffffff).setBlendMode(ADD).setDepth(6003).setAlpha(0.8).setScale((R * 0.6) / 64);
+  const parts = [rim, halo, body, ...inner, shine].filter(Boolean);
+  const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - c.arcHeight };
+  const st = { t: 0 };
+  let frame = 0;
+  const T = c.flightMs / 1000;
+  return new Promise((res) => s.tweens.add({
+    targets: st, t: 1, duration: c.flightMs, ease: 'Sine.InOut',
+    onUpdate: () => {
+      const t = st.t, m = 1 - t, sec = t * T;
+      const x = m * m * from.x + 2 * m * t * ctrl.x + t * t * to.x;
+      const y = m * m * from.y + 2 * m * t * ctrl.y + t * t * to.y;
+      const ang = Math.atan2(2 * m * (ctrl.y - from.y) + 2 * t * (to.y - ctrl.y), 2 * m * (ctrl.x - from.x) + 2 * t * (to.x - ctrl.x));
+      // Дрожь: сфера попеременно вытягивается по полёту и сплющивается
+      const wob = c.wobble * Math.sin(sec * c.wobbleHz * Math.PI * 2);
+      rim?.setPosition(x, y);
+      halo.setPosition(x, y);
+      body.setPosition(x, y).setRotation(ang).setScale(base * (1 + wob + 0.06), base * (1 - wob));
+      inner.forEach((im, i) => {
+        const a = (i / inner.length) * Math.PI * 2 + sec * c.shimmerHz * Math.PI * 2 * (i % 2 ? -1 : 1);
+        im.setPosition(x + Math.cos(a) * R * 0.32, y + Math.sin(a) * R * 0.32)
+          .setAlpha(0.35 + 0.3 * Math.sin(sec * 9 + i * 2));
+      });
+      shine.setPosition(x - R * 0.3, y - R * 0.34);
+      // Хвост: капли гаснут на месте, каждая третья — падает вниз
+      if (frame++ % c.trailEvery === 0 && frame < c.trail * c.trailEvery) {
+        fx.puff(s, 'fx_drop', x - Math.cos(ang) * R * 0.7, y - Math.sin(ang) * R * 0.7, { size: R * Phaser.Math.FloatBetween(0.6, 0.9), tint: p.color, alpha: 0.7, depth: 5999, rotation: ang, add: false },
+          { scaleX: 0.01, scaleY: 0.01, alpha: 0, duration: 320 });
+        if (frame % 3 === 0) fx.splash(s, x, y + R * 0.4, 1, { tint: p.color, size: R * 0.45, speed: [10, 50], gravity: c.gravity * 0.7, ms: 420, depth: 5999, spread: 0.5 });
+      }
+    },
+    onComplete: () => {
+      parts.forEach((o) => o.destroy());
+      fx.ring(s, to.x, to.y, { size: c.ringSize, tint: p.color, ms: 360 });
+      if (gold) fx.ring(s, to.x, to.y, { size: c.ringSize * 1.3, tint: honey.m, alpha: 0.8, ms: 440 });
+      fx.splash(s, to.x, to.y, c.splashUp, { tint: p.color, size: R * 0.55, speed: c.splashSpeed, gravity: c.gravity, ms: 720, spread: 0.55 });
+      fx.splash(s, to.x, to.y, Math.round(c.splashUp / 3), { tint: p.core, size: R * 0.4, speed: c.splashSpeed, gravity: c.gravity, ms: 640, spread: 0.7, add: true });
+      puddle(s, to.x, floorY, radius * c.puddle);
+      onImpact?.();
+      res();
+    },
+  }));
+}
+
+// Лужа-эллипс на полу (ширина w): растекается, держится puddleMs, высыхает за dryMs (бледнеет и сжимается).
+function puddle(s, x, y, w) {
+  const c = A().waterOrb, p = A().projectiles.water, flat = CONFIG.layout.zones.areaFlat;
+  const depth = y - (w * flat) / 2 - 1;
+  const k = w / 128;
+  const pool = s.add.image(x, y, 'fx_puddle').setTint(p.color).setAlpha(0).setDepth(depth).setScale(k * 0.4, k * flat * 0.4);
+  const gloss = s.add.image(x - w * 0.12, y - w * flat * 0.1, 'fx_puddle').setTint(CONFIG.colors.fam.dusk.l).setAlpha(0).setDepth(depth + 0.1).setScale(k * 0.18, k * flat * 0.12);
+  s.tweens.add({ targets: pool, alpha: c.puddleAlpha, scaleX: k, scaleY: k * flat, duration: 220, ease: 'Back.Out' });
+  s.tweens.add({ targets: gloss, alpha: c.puddleAlpha * 0.6, scaleX: k * 0.45, scaleY: k * flat * 0.3, duration: 260, ease: 'Sine.Out' });
+  s.tweens.add({
+    targets: [pool, gloss], alpha: 0, scaleX: '*=0.85', scaleY: '*=0.85', delay: c.puddleMs, duration: c.dryMs, ease: 'Sine.In',
+    onComplete: () => { pool.destroy(); gloss.destroy(); },
+  });
+}
+
 // ---------- Реакция на удар ----------
 
 export async function hit(u, { from = null, crit = false } = {}) {
@@ -918,7 +990,8 @@ export function resetWeapon(u, ms = 200) {
 // ---------- Каст посохом (Naia — вода, Aren — лист) ----------
 // посох назад 30–40° с приседом, свет стягивается к навершию → взмах вперёд с перелётом →
 // снаряд из tip → отдача → возврат пружиной.
-export async function staffCast(u, { target, point, kind = 'water', onImpact, scale = 1, gold = false } = {}) {
+// orb — водяной сгусток вместо обычного снаряда (скилл Naia): { floorY, radius } для лужи (anim.waterOrb).
+export async function staffCast(u, { target, point, kind = 'water', onImpact, scale = 1, gold = false, orb = null } = {}) {
   if (!u.weapon) return cast(u, { target, point, kind, onImpact, scale });
   const c = A().staffCast, a = u.act, w = u.wpn, d = u.facingDir, s = u.scene;
   const token = ++u.actToken;
@@ -960,7 +1033,9 @@ export async function staffCast(u, { target, point, kind = 'water', onImpact, sc
   // 3. Снаряд из навершия, вспышка навершия
   const from = u.tipWorld;
   const to = target ? chestPoint(target) : point;
-  const flight = projectile(s, from, to, kind, { onImpact: impact, scale, gold });
+  const flight = orb
+    ? waterOrb(s, from, to, { ...orb, gold, onImpact: impact })
+    : projectile(s, from, to, kind, { onImpact: impact, scale, gold });
   tipFlash(u, pr.color, pr.core);
   s.tweens.add({ targets: glowImg, scale: gBase * 1.6, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => glowImg.destroy() });
   s.tweens.add({ targets: core, alpha: 0, duration: c.recoilMs, ease: 'Quad.Out', onComplete: () => core.destroy() });

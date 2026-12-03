@@ -342,15 +342,16 @@ export class BattleScene extends Phaser.Scene {
     if (!this.frontHero()) return;
     const W = this.layout.W, M = CONFIG.melee;
     // Перемещение своей походкой (def.move: stomp | glide | прыжок слайма), заход не длиннее anim.moveDist
+    // Мокрый враг (скилл Naia) ходит и бьёт медленнее: e.speedMul
     const hop = (e, dist) => {
-      const ms = Math.max(350, (dist / e.def.speed) * 1000);
+      const ms = Math.max(350, (dist / (e.def.speed * e.speedMul)) * 1000);
       e.busyUntil = time + ms;
       anim.move(e, { dx: -dist, durationMs: ms });
     };
     for (const e of this.aliveEnemies()) {
       if (!e.ladderPos) { this.claimSlot(e); if (!e.ladderPos) continue; }
       if (time < e.stunUntil) continue;
-      e.attackTimer += delta;
+      e.attackTimer += delta * e.speedMul;
       const t = this.enemyTarget(e);
       if (!t) continue;
       if (e.def.melee) {
@@ -467,15 +468,20 @@ export class BattleScene extends Phaser.Scene {
       });
       targets = hit.length;
     } else if (ab.type === 'splash') {
+      // Водяной сгусток по самой плотной группе: урон по площади, лужа под группой, задетые мокрые (ab.wet)
       const c = this.densestEnemy(ab.radius);
       if (!c) return false;
       const cx = c.x, cy = c.y - c.height * 0.3;
       const hit = this.aliveEnemies().filter((e) => Phaser.Math.Distance.Between(cx, cy, e.x, e.y - e.height * 0.3) <= ab.radius);
+      const floorY = hit.reduce((a, e) => a + e.y, 0) / Math.max(1, hit.length);
       anim.staffCast(hero, {
-        point: { x: cx, y: cy }, kind: 'water', scale: 1.5, gold: bonus,
+        point: { x: cx, y: cy }, kind: 'water', scale: 1.5, gold: bonus, orb: { floorY, radius: ab.radius },
         onImpact: () => {
-          this.splashFx(cx, cy, ab.radius);
-          hit.forEach((e) => e.alive && e.damage(dmg(ab.damage), { from: hero }));
+          for (const e of hit) {
+            if (!e.alive) continue;
+            e.damage(dmg(ab.damage), { from: hero });
+            if (ab.wet) e.setWet(ab.wet.ms, ab.wet.slow);
+          }
         },
       });
       targets = hit.length;
@@ -546,13 +552,6 @@ export class BattleScene extends Phaser.Scene {
     });
     track('ability_cast', { hero: u.id, ability: mantle ? 'starfall_mantle' : 'starfall', targets: targets.length, sparkBonus: bonus });
     return true;
-  }
-
-  splashFx(x, y, radius) {
-    const p = CONFIG.anim.projectiles.water;
-    fx.ring(this, x, y, { size: radius * 2.2, tint: p.color, ms: 460, depth: 5500 });
-    fx.ring(this, x, y + 30, { size: radius * 2.4, tint: p.core, ms: 520, depth: 5500, flat: 0.35 });
-    fx.splash(this, x, y, p.splash + 4, { tint: p.color, size: 18, gravity: p.gravity });
   }
 
   // ---------- Искры ----------

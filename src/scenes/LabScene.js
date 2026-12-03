@@ -44,6 +44,8 @@ export class LabScene extends Phaser.Scene {
       { id: 'shieldBash', label: 'удар щитом', branch: () => 'anim.shieldBash', run: (u, t) => this.runAs('haldor', (h, f) => anim.shieldBash(h, { target: f, onImpact: impactOn(f, h) })) },
       { id: 'bashWave', label: 'щит: волна', branch: () => 'anim.shieldWave', run: () => this.bashWave(), title: 'Скилл Haldor: удар щитом + ударная волна по трём дорожкам' },
       { id: 'castNaia', label: 'каст Naia', branch: () => 'anim.staffCast', run: () => this.runAs('naia', (h, f) => anim.staffCast(h, { target: f, kind: 'water', onImpact: impactOn(f, h) })) },
+      { id: 'orbNaia', label: 'сгусток Naia', branch: () => 'anim.waterOrb', run: () => this.orbNaia(), title: 'Скилл Naia: водяной сгусток, лужа, враг мокрый (heroes.naia.ability.wet)' },
+      { id: 'wet', label: 'мокрый', branch: () => 'anim.wet', run: () => this.wetEnemy(), title: 'Враг стенда мокрый (оттенок, капли, пузырьки) без снаряда' },
       { id: 'castAren', label: 'каст Aren', branch: () => 'anim.staffCast', run: () => this.runAs('aren', (h, f) => anim.staffCast(h, { target: f, kind: 'leaf', onImpact: impactOn(f, h) })) },
       { id: 'healAren', label: 'лечение Aren', branch: () => 'anim.heal', run: () => this.healAren() },
       { id: 'water', label: 'снаряды', branch: () => 'anim.projectiles', run: async () => {}, title: 'Ползунки снарядов (вода, лист, искра)' },
@@ -329,6 +331,23 @@ export class LabScene extends Phaser.Scene {
         });
       },
     }));
+  }
+
+  // Скилл Naia: сгусток во врага стенда (или в точку), лужа под ним, враг мокрый
+  orbNaia() {
+    const ab = CONFIG.heroes.naia.ability, g = this.stage.ground;
+    return this.runAs('naia', (h, f) => anim.staffCast(h, {
+      target: f, point: f ? null : { x: this.layout.W * 0.7, y: (g.top + g.bottom) / 2 - 60 }, kind: 'water', scale: 1.5, gold: this.goldPreview,
+      orb: { floorY: f?.alive ? f.y : (g.top + g.bottom) / 2, radius: ab.radius },
+      onImpact: () => { if (f?.root.active && f.alive) { anim.hit(f, { from: h }); f.setWet(ab.wet.ms, ab.wet.slow); } },
+    }));
+  }
+
+  async wetEnemy() {
+    const e = this.enemy, w = CONFIG.heroes.naia.ability.wet;
+    if (!e?.alive) return;
+    e.setWet(w.ms, w.slow);
+    await new Promise((r) => this.time.delayedCall(w.ms, r));
   }
 
   starfall() {
