@@ -44,7 +44,11 @@ function load() {
 
 // Облик лидера читают Unit, риг и портреты через config.leader.look — держим его равным STATE.look
 function applyLook(look) {
-  if (look && CONFIG.leader.looks.includes(look)) CONFIG.leader.look = look;
+  if (!look || !CONFIG.leader.looks.includes(look)) return;
+  CONFIG.leader.look = look;
+  // Подпись карточек лагеря и боя — имя выбранного облика (Aren / Mira), а не имя героя-лидера из config.heroes
+  const lead = Object.values(CONFIG.heroes).find((h) => h.leader);
+  if (lead) lead.name = look[0].toUpperCase() + look.slice(1);
 }
 
 export const STATE = load();
