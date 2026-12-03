@@ -80,6 +80,7 @@ export class GearScene extends Phaser.Scene {
   constructor() { super('Gear'); }
 
   create() {
+    this.closing = false;   // сцена переиспользуется: без сброса «назад» работает только при первом открытии
     ensureTextures(this);
     ensureGearIcons(this);
     const G = CONFIG.gear, col = CONFIG.colors;
