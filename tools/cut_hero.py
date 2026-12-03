@@ -39,6 +39,10 @@ HEROES = {
     'brute': dict(S=0.45, hem=(820, 1020), split_x=650, leg_x=(330, 1010), arm_top_y=0, ext_arm=0.30, ext_leg=0.17,
                   fist='L', prefix='brute3', names=dict(armf='club'), arm_below_x=(380, 960),
                   arm_axis=dict(L=(285, 0, 1254, 1254))),
+    # Страж (лицом к камере, симметричен): торс — noarms до низа лиственной юбки (граница — низ зелёного по столбцам),
+    # руки armL/armR (экранные слева/справа), ноги — из pose ниже юбки.
+    'guardian': dict(S=0.45, hem=(800, 1010), split_x=585, leg_x=(200, 1010), arm_top_y=445, ext_arm=0.25, ext_leg=0.17,
+                     fist='L', prefix='guardian3', names=dict(armf='arml', armb='armr'), arm_below_x=(330, 930)),
 }
 
 
@@ -310,6 +314,10 @@ def main():
             rgba[E, :3] = np.clip(cols[E], 0, 255).astype(np.uint8)
             al = np.where(E, 255, al)
         # мягкая кромка у продления не нужна (под торсом); у видимой части — родная альфа pose
+        lab_, n_ = ndi.label(al > 0)                  # случайные островки продления (вне руки) — убрать
+        if n_ > 1:
+            sz_ = ndi.sum(al > 0, lab_, range(1, n_ + 1))
+            al = np.where(lab_ == (int(np.argmax(sz_)) + 1), al, 0)
         rgba[..., 3] = al
         box = bbox_of(al)
         crop = Image.fromarray(rgba).crop(box)
