@@ -65,7 +65,7 @@ function once(fn) {
 export function resetAct(u, ms = 160) {
   u.actToken++;
   u.depthBias = 0;
-  u.rig?.setFront('armBack', false);
+  u.rig?.setFront('armFront', false);
   stopLayer(u, u.act);
   stopLayer(u, u.rigAct);
   return Promise.all([
@@ -429,21 +429,21 @@ export async function punch(u, { target, onImpact, power = 1 } = {}) {
   const R = u.rig ? rigPoseOf(u, 'punch', c.rig) : null;
   const rg = (pose, ms, ease) => (R ? rigToOverlap(u, pose, ms, ease) : null);
   const dash = dashLen(u, target, c);
-  const done = () => { if (token === u.actToken) u.depthBias = 0; u.rig?.setFront('armBack', false); };
-  u.rig?.setFront('armBack', true);   // рука-кулак поверх торса, иначе её не видно за грудью
+  const done = () => { if (token === u.actToken) u.depthBias = 0; u.rig?.setFront('armFront', false); };
+  u.rig?.setFront('armFront', true);   // рука-кулак поверх торса, иначе её не видно за грудью
   // 1. Замах
   await Promise.all([
     tw(u, { targets: a, x: -d * c.back, sy: 1 - c.crouch, sx: 1 + c.crouch * 0.6, rot: -c.leanDeg * DEG * 0.6, duration: c.windupMs, ease: 'Quad.Out' }),
     rg(R?.windup, c.windupMs, 'Sine.InOut'),
   ]);
-  if (token !== u.actToken) { u.rig?.setFront('armBack', false); return impact(); }
+  if (token !== u.actToken) { u.rig?.setFront('armFront', false); return impact(); }
   // 2. Выпад до контакта: корпус вперёд, кулак летит
   sfx.play('staff_swing');
   await Promise.all([
     tw(u, { targets: a, x: d * dash, sx: 1 + c.stretch, sy: 1 - c.stretch * 0.5, rot: c.leanDeg * DEG, duration: c.thrustMs, ease: 'Quad.In' }),
     rg(R?.thrust, c.thrustMs, 'Quad.Out'),
   ]);
-  if (token !== u.actToken) { u.rig?.setFront('armBack', false); return impact(); }
+  if (token !== u.actToken) { u.rig?.setFront('armFront', false); return impact(); }
   // 3. Контакт
   const p = { x: u.x + a.x + d * u.height * 0.42, y: u.y - u.height * 0.5 };
   fx.ring(s, p.x, p.y, { size: c.ringSize * power, tint: 0xfff6dc, ms: c.ringMs });

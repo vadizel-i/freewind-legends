@@ -168,7 +168,9 @@ export const CONFIG = {
         { role: 'legA',     texture: 'aren3_legr', pivot: { x: 45.1, y: 54.6 }, attach: { x: 200.9, y: 450.6 }, depth: 2, angle: 0, scale: 1, shade: 0.14 },
         { role: 'legB',     texture: 'aren3_legl', pivot: { x: 50.4, y: 28.2 }, attach: { x: 93.5, y: 450.6 },  depth: 3, angle: 0, scale: 1 },
         { role: 'armFront', texture: 'aren3_armf', pivot: { x: 104.4, y: 23.7 }, attach: { x: 74, y: 293.9 }, depth: 8, angle: 0, scale: 1,
-          hold: { x: 24.6, y: 139.5 }, grip: { top: 115 } },
+          hold: { x: 24.6, y: 139.5 }, grip: { top: 115 },
+          // bare — рука без посоха (лидер без оружия): подменяется в Unit.equipWeapon(null); висит чуть наружу, ось — плечо
+          alt: { bare: { texture: 'aren3_armf_bare', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
       ],
       poses: ARM_POSES,
       gear: {
@@ -215,7 +217,8 @@ export const CONFIG = {
         { role: 'legA',     texture: 'mira3_legr', pivot: { x: 49.8, y: 55 }, attach: { x: 216.3, y: 464.8 }, depth: 2, angle: 0, scale: 1, shade: 0.12 },
         { role: 'legB',     texture: 'mira3_legl', pivot: { x: 51.8, y: 57.7 }, attach: { x: 111.5, y: 464.8 }, depth: 3, angle: 0, scale: 1 },
         { role: 'armFront', texture: 'mira3_armf', pivot: { x: 108.9, y: 26.8 }, attach: { x: 95.1, y: 306.3 }, depth: 8, angle: 0, scale: 1,
-          hold: { x: 26.3, y: 133.9 }, grip: { top: 116 } },
+          hold: { x: 26.3, y: 133.9 }, grip: { top: 116 },
+          alt: { bare: { texture: 'mira3_armf_bare', pivot: { x: 32, y: 6 }, angle: 30, scale: 1 } } },
       ],
       poses: ARM_POSES,
       gear: {
@@ -930,17 +933,17 @@ export const CONFIG = {
       },
     },
     // [ПРЕДЛОЖЕНИЕ] Удар кулаком (лидер без оружия, anim.punch): короткий выпад корпуса, кулак вперёд, отдача.
-    // Бьёт рука без посоха — armBack (решение автора 03.12). Рука не выше плеча (решение 03.12): углы от покоя, + вперёд; покой — A-поза, рука отведена ~40° назад-вниз,
-    // потолок — плечо (~+60° для armBack), берём 52° (рука почти горизонтально, чуть ниже плеча). rig — фазы windup / thrust / back.
+    // Бьёт левая рука без посоха — armFront с alt.bare (арты автора, решение 03.12). Рука не выше плеча (решение 03.12): углы от покоя, + вперёд; покой — A-поза, рука отведена ~40° назад-вниз,
+    // потолок — плечо (~+120°), берём 110° (кулак на уровне груди, ниже плеча). rig — фазы windup / thrust / back.
     punch: {
       windupMs: 150, back: 9, crouch: 0.06, leanDeg: 7,
       thrustMs: 90, maxDash: 54, bite: 8, stretch: 0.1,
       ringSize: 70, ringMs: 240, stars: 2,
       overshoot: 6, returnMs: 240, settleMs: 160, settleSquash: 0.03,
       rig: {
-        windup: { tr: -6, tx: -2, legA: -6, legB: 8, armBack: -24, armFront: 6, cape: 8, hem: 2 },
-        thrust: { tr: 9, tx: 3, legA: -20, legB: 22, armBack: 52, armFront: 2, cape: -26, hem: -3 },
-        back:   { tr: -2, legA: -4, legB: 4, armBack: 10, armFront: 0, cape: 10 },
+        windup: { tr: -6, tx: -2, legA: -6, legB: 8, armFront: -24, armBack: 6, cape: 8, hem: 2 },
+        thrust: { tr: 9, tx: 3, legA: -20, legB: 22, armFront: 110, armBack: -12, cape: -26, hem: -3 },
+        back:   { tr: -2, legA: -4, legB: 4, armFront: 10, armBack: 0, cape: 10 },
       },
     },
     melee: {

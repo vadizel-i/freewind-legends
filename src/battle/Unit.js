@@ -212,6 +212,8 @@ export class Unit {
     for (const im of this.weaponLayers) im.setVisible(this.armed);
     this.handBack?.setVisible(this.armed);
     this.handFront?.setVisible(this.armed);
+    // Без посоха — рука без отверстия под древко (cfg.alt.bare), с посохом — обычная
+    this.rig?.swap('armFront', this.armed ? null : 'bare');
     if (!w) { this.weaponKey = null; this.weaponRig = null; return; }
     this.weaponKey = key;
     this.weaponRig = w.rig;
