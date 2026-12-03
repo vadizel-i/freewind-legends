@@ -16,7 +16,7 @@ export class BootScene extends Phaser.Scene {
       bar.fillStyle(CONFIG.colors.gold, 1).fillRoundedRect(160, height / 2 - 10, (width - 320) * p, 20, 10);
     });
     const base = ['aren', 'mira', 'haldor', 'naia', 'slime', 'haldor_body', 'naia_body', 'naia_staff', 'shield', 'staff_wood', 'staff_wind',
-      'brute', 'spirit', 'seed', 'guardian'];
+      'brute2', 'spirit', 'seed', 'guardian'];
     for (const key of base) this.load.image(key, `assets/${key}.png`);
     // Части рига (config.rig): торс и все части, которых ещё нет в очереди
     const queued = new Set(base);

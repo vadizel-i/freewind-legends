@@ -98,6 +98,7 @@ export class LabPanel {
       ...this.group('Враги',
         this.buttons(Object.keys(CONFIG.enemies).map((id) => opt(id, id)), (o) => o.value === lab.enemyType, (o) => { lab.showEnemy(o.value); this.render(); }),
         this.buttons([opt('атака', 'attack'), opt('походка', 'gait'), opt('попадание', 'hit'), opt('смерть', 'death')], () => false, (o) => lab.enemyAction(o.value)),
+        this.buttons([opt('кабан: удар', 'attack'), opt('кабан: шаг', 'gait')], () => false, (o) => { lab.bruteAction(o.value); this.render(); }),
         this.h('div', { className: 'note', textContent: 'Тип врага на стенде. Атака — по Haldor (или по выбранной цели-герою).' })),
       ...this.group('Лидер',
         this.buttons(Object.keys(CONFIG.weapons).map((k) => opt(k, k)), (o) => o.value === CONFIG.leader.weapon,

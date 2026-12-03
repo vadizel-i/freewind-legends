@@ -725,6 +725,39 @@ export async function lunge(u, { target, onImpact } = {}) {
   await tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
 }
 
+// ---------- Кабан: удар дубиной (цельный спрайт, anim.bruteSmash) ----------
+// Наклон вокруг точки опоры: rot > 0 — вперёд по взгляду (Unit сам учитывает sprites.facing).
+export async function bruteSmash(u, { target, onImpact } = {}) {
+  const c = A().bruteSmash, a = u.act, d = u.facingDir, s = u.scene;
+  const token = ++u.actToken;
+  const impact = once(onImpact);
+  // Замах: корпус назад, присед, чуть вверх
+  await tw(u, { targets: a, x: -d * c.back, oy: -c.rise, rot: -c.backDeg * DEG, sy: 1 - c.squash, sx: 1 + c.squash, duration: c.windupMs, ease: 'Sine.InOut' });
+  if (token !== u.actToken) return impact();
+  if (c.holdMs > 0) await new Promise((res) => s.time.delayedCall(c.holdMs, res));
+  if (token !== u.actToken) return impact();
+  // Удар: резкий наклон вперёд с рывком к цели
+  const dash = Phaser.Math.Clamp(target && u.edgeGapTo ? u.edgeGapTo(target) + c.bite : c.maxDash / 2, 0, c.maxDash);
+  await tw(u, { targets: a, x: d * dash, oy: 0, rot: c.fwdDeg * DEG, sy: 1 + c.stretch, sx: 1 - c.stretch * 0.7, duration: c.strikeMs, ease: 'Quad.In' });
+  // Пыль у цели (точка удара перед кабаном) и под ногами, мягкая тряска
+  const hx = u.x + a.x + d * u.height * c.dustReach, hy = u.y;
+  for (let i = 0; i < c.dust; i++) {
+    const dx = Phaser.Math.Between(-16, 16) * u.rowScale;
+    particle(s, hx + dx, hy - 2, Phaser.Math.Between(6, 10) * u.rowScale, 0xd8bf94, 0.6, hy - 1, {
+      x: hx + dx * 2.2, y: hy - Phaser.Math.Between(10, 24) * u.rowScale, scale: 1.9, alpha: 0, duration: Phaser.Math.Between(380, 560),
+    }, false);
+  }
+  dust(u, c.dustFeet);
+  s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  u.heavyHit = { knockMul: c.knockMul, squashMul: c.squashMul };
+  impact();
+  u.heavyHit = null;
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, sy: 1, sx: 1, duration: c.impactHoldMs, ease: 'Sine.Out' });
+  if (token !== u.actToken) return;
+  await tw(u, { targets: a, x: 0, oy: 0, rot: 0, sy: 1, sx: 1, duration: c.returnMs, ease: 'Back.Out' });
+}
+
 // ---------- Босс: атака с заметной подготовкой ----------
 
 export async function bossAttack(u, { target, onImpact } = {}) {

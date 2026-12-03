@@ -99,8 +99,9 @@ export const CONFIG = {
     // Высота непрозрачной части 501 px против 500 у старого, значит scale 0.16 даёт прежний рост на экране.
     slime:  { footX: 0.464, footY: 0.988, scale: 0.16, facing: -1 },
     // Новые враги (docs/TASK_art.md п.3): рост height — относительно Haldor, как у героев [ПРЕДЛОЖЕНИЕ].
-    // Кабан: опора — середина между ступнями (x 83..350 на нижнем ряду → 0.44).
-    brute:  { footX: 0.44, footY: 0.99, scale: 0.2, facing: -1, height: 0.92 },
+    // Кабан (цельный brute2.png 512×563, дубина поднята): опора — середина между ступнями (левая 117..217,
+    // правая 353..460 → 288 → 0.563), низ ступней y ≈ 552..559 → 0.99. Рост height — как у старого brute.
+    brute2: { footX: 0.563, footY: 0.99, scale: 0.18, facing: -1, height: 0.92 },
     // Дух парит (idle hover): опора — под ножками (x 119..288 → 0.41). hand — точка броска, доли текстуры:
     // между лапками (замер в ?lab: левая ≈ 0.11, 0.62, правая ≈ 0.32, 0.67).
     spirit: { footX: 0.41, footY: 0.99, scale: 0.2, facing: -1, height: 0.68, hand: { x: 0.22, y: 0.64 } },
@@ -476,11 +477,12 @@ export const CONFIG = {
     },
     // [ПРЕДЛОЖЕНИЕ] hp/atk/темп/скорость новых врагов — первые прикидки; в волны пока не добавлены.
     // deathColor — цвет всплеска при смерти (иначе anim.enemyDeath.burstColor).
-    // Кабан-задира (танк): медленный, толстый, бьёт тяжёлым выпадом (heavy → anim.lungeHeavy).
+    // Кабан-задира (танк): медленный, толстый, бьёт дубиной с наклоном корпуса (anim.bruteSmash).
+    // Цельный спрайт brute2, без рига (решение автора 02.12).
     brute: {
-      texture: 'brute', hp: 120, atk: 9, attackMs: 2000, speed: 80,
+      texture: 'brute2', hp: 120, atk: 9, attackMs: 2000, speed: 80,
       melee: { reach: 10 }, aggro: 'front',
-      attackAnim: 'lunge', heavy: true, idle: 'sway', move: 'stomp', tint: null, deathColor: 0xd8bf94,
+      attackAnim: 'bruteSmash', idle: 'sway', move: 'stomp', tint: null, deathColor: 0xd8bf94,
     },
     // Лесной дух (дальнобой): парит на своём слоте и бросает семечко (anim.projectiles.seed) из лапок.
     spirit: {
@@ -659,6 +661,17 @@ export const CONFIG = {
     lungeHeavy: {
       windupMs: 300, back: 18, squash: 0.1, leanDeg: 6, dashMs: 120, bite: 12, maxDash: 80, hop: 4, returnMs: 380,
       knockMul: 1.6, squashMul: 1.4, dust: 4, shakeMs: 90, shakeIntensity: 0.002,
+    },
+    // Удар кабана (цельный спрайт, наклон вокруг точки опоры). Замах windupMs: корпус откидывается назад
+    // (backDeg), отходит (back), приседает (squash) и чуть поднимается (rise); пауза holdMs. Удар strikeMs:
+    // резкий наклон вперёд (fwdDeg) с рывком к цели (bite, maxDash), вытягивание (stretch). В момент удара —
+    // пыль у цели (dust; на dustReach роста впереди) и под ногами (dustFeet), мягкая короткая тряска (shakeMs, shakeIntensity),
+    // цель отлетает сильнее (knockMul, squashMul). Задержка в ударе impactHoldMs, возврат returnMs.
+    bruteSmash: {
+      windupMs: 340, backDeg: 9, back: 14, squash: 0.08, rise: 4, holdMs: 90,
+      strikeMs: 110, fwdDeg: 15, bite: 12, maxDash: 70, stretch: 0.06,
+      dust: 6, dustReach: 0.5, dustFeet: 3, shakeMs: 90, shakeIntensity: 0.0025, knockMul: 1.6, squashMul: 1.4,
+      impactHoldMs: 110, returnMs: 380,
     },
     // Атака стража из ядра (sprites.guardian.core). Покой: ядро пульсирует (pulseMs, размер pulseSize в px
     // текстуры, яркость pulseMin..pulseMax). Замах windupMs: тело откидывается (leanDeg, back) и приседает
