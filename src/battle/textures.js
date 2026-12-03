@@ -48,6 +48,15 @@ function ensureFxTextures(scene) {
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   });
+  // Хвост кометы: яркий справа (у головы), гаснет влево, мягкий по краям; origin (1, 0.5)
+  canvasTex(scene, 'fx_tail', 128, 32, (ctx, w, h) => {
+    for (let x = 0; x < w; x++) {
+      const k = Math.pow(x / (w - 1), 1.6), half = (h / 2) * (0.35 + 0.65 * (x / (w - 1)));
+      const g = ctx.createLinearGradient(0, h / 2 - half, 0, h / 2 + half);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${k})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(x, h / 2 - half, 1, half * 2);
+    }
+  });
   // Мягкое кольцо
   canvasTex(scene, 'fx_ring', 128, 128, (ctx, w) => {
     const g = ctx.createRadialGradient(w / 2, w / 2, w * 0.3, w / 2, w / 2, w / 2);

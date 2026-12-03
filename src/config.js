@@ -1199,9 +1199,14 @@ export const CONFIG = {
       // [ПРЕДЛОЖЕНИЕ] Лидер из частей: посох над головой, обе руки вверх; поза держится до возврата.
       // staffDeg — наклон посоха на экране (почти вертикально). Своя — config.rig.<юнит>.poses.starfall.
       rig: { pose: { tr: -4, ty: -2, armFront: 165, armBack: 150, cape: 12, hem: 3 }, staffDeg: -6 },
-      stars: 9, staggerMs: 110, fallMs: 460, slantDeg: 28, size: 48, trail: 14, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
+      // Портал в sky над группой (y — доля sky, size px; открывается за openMs, руна крутится за spinMs):
+      // из него волной падают stars звёзд размером size [от, до] — интервал от gapMs[0] до gapMs[1] (ускорение),
+      // полёт fallMs, хвост tail × размера и trail частиц. Затем большая звезда big в центр группы врагов.
+      portal: { y: 0.24, size: 200, openMs: 260, alpha: 0.85, spinMs: 2400, leadMs: 80, closeMs: 460 },
+      stars: 7, gapMs: [110, 40], fallMs: 340, slantDeg: 28, size: [70, 90], trail: 8, tail: 2.6, flashSize: 150, flashAlpha: 0.55, sparkles: 4,
+      big: { size: 170, fallMs: 420, delayMs: 60, trail: 12, tail: 3.2 },
       mantle: {
-        starsMul: 1.5, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
+        starsMul: 1.45, feathers: 2, radius: 26, turns: 1.5, featherSize: 26, rays: 5, rayAlpha: 0.2,
         waveMs: 900, waveWidth: 1.2, glowStrength: 4, glowColor: 0xffe39a,
       },
     },

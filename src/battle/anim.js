@@ -1731,36 +1731,54 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     }
   }
   await wait(u, c.holdMs);
-  // 2. Звёзды
+  // 2. Портал в sky над группой врагов (по наклону slant, чтобы звёзды падали из него на группу)
   const list = targets.filter((t) => t.alive);
+  const xs = list.length ? list.map((t) => t.x) : [L.W * 0.7];
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const P = c.portal, py = sky.top + (sky.bottom - sky.top) * P.y;
+  const px = Phaser.Math.Clamp(cx - Math.tan(slant) * (groundY - py), L.W * 0.18, L.W * 0.82);
+  const portal = openPortal(s, px, py, P, mantle);
+  await wait(u, P.leadMs);
+  // 3. Звёзды волной с ускорением: интервал от gapMs[0] к gapMs[1]; урон — на большой звезде
   const n = Math.round(c.stars * (mantle ? M.starsMul : 1));
   const falls = [];
+  let at = 0, last = 0;
   for (let i = 0; i < n; i++) {
+    last = at;
     const t = list.length ? list[i % list.length] : null;
-    falls.push(new Promise((res) => s.time.delayedCall(i * c.staggerMs, () => {
-      const to = t ? chestPoint(t) : { x: L.W * Phaser.Math.FloatBetween(0.5, 0.9), y: groundY - 40 };
+    falls.push(new Promise((res) => s.time.delayedCall(at, () => {
+      const to = t?.alive ? chestPoint(t) : { x: cx + Phaser.Math.Between(-90, 90), y: groundY - 40 };
       const fy = t ? t.y : groundY;
-      to.x += Phaser.Math.Between(-10, 10);
-      const fromY = sky.top + (sky.bottom - sky.top) * Phaser.Math.FloatBetween(0.05, 0.35);
-      fallingStar(s, { x: to.x - Math.tan(slant) * (to.y - fromY), y: fromY }, to, c, { mantle, gold }, () => {
+      to.x += Phaser.Math.Between(-26, 26); to.y += Phaser.Math.Between(-14, 14);
+      const from = { x: px + Phaser.Math.Between(-P.size * 0.18, P.size * 0.18), y: py + Phaser.Math.Between(-P.size * 0.08, P.size * 0.08) };
+      const size = Phaser.Math.Between(c.size[0], c.size[1]);
+      fallingStar(s, from, to, { ...c, size }, { mantle, gold }, () => {
         fx.puff(s, 'fx_glow', to.x, to.y, { size: c.flashSize * 0.3, tint: honey.l, alpha: c.flashAlpha, depth: 6500 },
           { scale: c.flashSize / 64, alpha: 0, duration: 440, ease: 'Sine.Out' });
         fx.stars(s, to.x, to.y, c.sparkles, { tint: honey.l, size: 24 });
         sfx.play('star');
         fx.ring(s, to.x, fy - 2, { size: 130 * (t?.rowScale ?? 1), tint: mantle ? rose.l : honey.m, alpha: 0.75, ms: 480, flat, depth: fy - 1 });
         if (gold) fx.ring(s, to.x, to.y, { size: c.flashSize * 0.9, tint: honey.m, alpha: 0.7, ms: 460 });
-        if (t) hit.get(t)?.();
         res();
       });
     })));
+    at += c.gapMs[0] + (c.gapMs[1] - c.gapMs[0]) * (i / Math.max(1, n - 2));
   }
-  await Promise.all(falls);
+  // Большая звезда — в центр группы, через delayMs после последней
+  const B = c.big, bigTo = { x: cx, y: groundY - 30 };
+  const big = new Promise((res) => s.time.delayedCall(last + B.delayMs, () =>
+    fallingStar(s, { x: px, y: py }, bigTo, { ...c, size: B.size, fallMs: B.fallMs, trail: B.trail, tail: B.tail }, { mantle, gold, big: true }, res)));
+  await big;
+  // Удар большой звезды: урон всем целям сразу
+  fx.puff(s, 'fx_glow', bigTo.x, bigTo.y, { size: c.flashSize * 0.5, tint: honey.l, alpha: c.flashAlpha, depth: 6500 },
+    { scale: (c.flashSize * 2) / 64, alpha: 0, duration: 560, ease: 'Sine.Out' });
+  fx.stars(s, bigTo.x, bigTo.y, c.sparkles * 2, { tint: honey.l, size: 30, dist: [40, 110] });
   hit.forEach((h) => h());
   sfx.play('starfall_chord');
+  portal.close(P.closeMs);
+  await Promise.all(falls);
   // 3. Мантия: розово-золотая волна по земле и перья с неё
   if (mantle) {
-    const xs = list.length ? list.map((t) => t.x) : [L.W * 0.7];
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
     fx.ring(s, cx, groundY, { size: L.W * M.waveWidth, tint: rose.l, alpha: 0.8, ms: M.waveMs, flat, depth: groundY - 1 });
     s.time.delayedCall(140, () => fx.ring(s, cx, groundY, { size: L.W * M.waveWidth * 0.9, tint: honey.l, alpha: 0.7, ms: M.waveMs, flat, depth: groundY - 1 }));
     for (let i = 0; i < 8; i++) {
@@ -1813,6 +1831,39 @@ function freezeScene(s, ms) {
     };
     game.events.on('step', step);
   });
+}
+
+// Портал в sky: мягкое золотое свечение, кольцо и большая руна-звезда, которая медленно крутится.
+// close(ms) — расширяется и гаснет, всё уничтожается.
+function openPortal(s, x, y, P, mantle) {
+  const ADD = Phaser.BlendModes.ADD, honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
+  const make = (key, size, tint, alpha, add = true) => {
+    const o = s.add.image(x, y, key).setTint(tint).setDepth(6100).setAlpha(0);
+    if (add) o.setBlendMode(ADD);
+    const k = size / o.width;
+    o.setScale(k * 0.2);
+    s.tweens.add({ targets: o, alpha, scale: k, duration: P.openMs, ease: 'Back.Out' });
+    return o;
+  };
+  const parts = [
+    // Диск — обычным смешением (тёплый, а не белый на светлом небе), кольца и руна — ADD
+    make('fx_glow', P.size * 1.7, mantle ? rose.d : honey.d, P.alpha * 0.55, false),
+    make('fx_ring', P.size, honey.m, P.alpha),
+    make('fx_ring', P.size * 0.7, mantle ? rose.m : honey.m, P.alpha * 0.8),
+    make('fx_star', P.size * 0.95, honey.m, P.alpha * 0.6),
+    make('fx_glow', P.size * 0.36, honey.m, P.alpha * 0.8),
+  ];
+  const spin = s.tweens.add({ targets: parts[3], rotation: Math.PI * 2, duration: P.spinMs, repeat: -1, ease: 'Linear' });
+  const pulse = s.tweens.add({ targets: parts[4], alpha: P.alpha * 0.6, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+  return {
+    close(ms) {
+      pulse.remove();
+      s.tweens.add({
+        targets: parts, alpha: 0, scale: '*=1.3', duration: ms, ease: 'Sine.In',
+        onComplete: () => { spin.remove(); parts.forEach((o) => o.destroy()); },
+      });
+    },
+  };
 }
 
 // Магический круг на земле под юнитом (над затемнением, под самим юнитом): мягкий диск, два плоских кольца,
@@ -1880,12 +1931,16 @@ function chargeSparks(u, C, band, tip) {
 }
 
 // Звезда-искра с хвостом летит по прямой из from в to с ускорением; с мантией вокруг вьются перья по спирали.
-function fallingStar(s, from, to, c, { mantle, gold }, onArrive) {
+function fallingStar(s, from, to, c, { mantle, gold, big = false }, onArrive) {
   const M = c.mantle, ADD = Phaser.BlendModes.ADD, honey = CONFIG.colors.fam.honey, rose = CONFIG.colors.fam.rosewood;
-  const glow = s.add.image(from.x, from.y, 'fx_glow').setTint(gold ? honey.l : honey.m).setBlendMode(ADD).setDepth(6200).setAlpha(0.8).setScale((c.size * 2.4) / 64);
+  const glow = s.add.image(from.x, from.y, 'fx_glow').setTint(gold ? honey.l : honey.m).setBlendMode(ADD).setDepth(6200).setAlpha(0).setScale((c.size * 2.4) / 64);
   const star = s.add.image(from.x, from.y, 'fx_star').setTint(honey.l).setBlendMode(ADD).setDepth(6201).setScale(c.size / 64);
   const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
+  // Хвост кометы: растёт с разгоном, гаснет к концу (fx_tail, яркий у головы); у большой — второй, розовый с мантией
+  const tails = [honey.m, big ? (mantle ? rose.l : honey.l) : null].filter((x) => x != null).map((tint, k) =>
+    s.add.image(from.x, from.y, 'fx_tail').setOrigin(1, 0.5).setTint(tint).setBlendMode(ADD).setDepth(6199 - k)
+      .setRotation(Math.atan2(uy, ux)).setAlpha(k ? 0.5 : 0.75).setScale(0.01, (c.size * (k ? 0.5 : 0.8)) / 32));
   const feathers = mantle ? Array.from({ length: M.feathers }, (_, k) => s.add.image(from.x, from.y, 'fx_feather')
     .setTint(k % 2 ? rose.l : honey.l).setDepth(6199).setScale(M.featherSize / 64)) : [];
   const st = { t: 0 };
@@ -1894,21 +1949,27 @@ function fallingStar(s, from, to, c, { mantle, gold }, onArrive) {
     targets: st, t: 1, duration: c.fallMs, ease: 'Quad.In',
     onUpdate: () => {
       const t = st.t, x = from.x + dx * t, y = from.y + dy * t;
-      star.setPosition(x, y).setRotation(t * 5);
-      glow.setPosition(x, y);
+      // Из портала звезда проявляется (иначе свечения только что вылетевших складываются в белое пятно)
+      const k = Math.min(1, t * 5);
+      star.setPosition(x, y).setRotation(t * 5).setScale((c.size * (0.4 + 0.6 * k)) / 64);
+      glow.setPosition(x, y).setAlpha(0.8 * k);
+      const tl = Math.min(len * t, c.size * (c.tail ?? 2) * (0.4 + t));
+      tails.forEach((o, k) => o.setPosition(x, y).setScale(tl / 128 * (k ? 0.8 : 1), o.scaleY));
       feathers.forEach((f, k) => {
         const ph = t * M.turns * Math.PI * 2 + k * Math.PI, r = M.radius * (1 - t * 0.4);
         f.setPosition(x - ux * 18 - uy * Math.cos(ph) * r + ux * Math.sin(ph) * r * 0.35, y - uy * 18 + ux * Math.cos(ph) * r + uy * Math.sin(ph) * r * 0.35)
           .setRotation(Math.atan2(uy, ux) + Math.PI / 2 + Math.sin(ph) * 0.6);
       });
-      if (trail < c.trail && frame++ % 2 === 0) {
+      if (trail < c.trail && frame++ % 3 === 0) {
         trail++;
-        fx.puff(s, 'fx_glow', x, y, { size: c.size * 0.8, tint: honey.m, alpha: 0.6, depth: 6198 }, { scale: 0.01, alpha: 0, duration: 340 });
+        fx.puff(s, 'fx_glow', x, y, { size: c.size * 0.8, tint: honey.m, alpha: 0.6, depth: 6198 }, { scale: 0.01, alpha: 0, duration: 420 });
         if (trail % 3 === 0) fx.puff(s, 'fx_star', x, y, { size: c.size * 0.4, tint: honey.l, alpha: 0.9, depth: 6198 }, { y: y - 6, scale: 0.01, alpha: 0, duration: 420 });
       }
     },
     onComplete: () => {
       star.destroy(); glow.destroy();
+      // Хвост догорает за звездой
+      s.tweens.add({ targets: tails, alpha: 0, scaleX: 0.01, duration: 220, ease: 'Sine.In', onComplete: () => tails.forEach((o) => o.destroy()) });
       // Перья после удара разлетаются и плавно опадают
       feathers.forEach((f) => s.tweens.add({
         targets: f, x: f.x + Phaser.Math.Between(-50, 50), y: f.y + Phaser.Math.Between(10, 50), rotation: f.rotation + Phaser.Math.FloatBetween(-2, 2),
