@@ -1043,6 +1043,100 @@ export async function shieldBash(u, { target, onImpact, power = 1 } = {}) {
   ]);
 }
 
+// ---------- Ударная волна щита (скилл Haldor) ----------
+// Размер волны от точки удара (x, y — пол под щитом): вперёд до переднего врага frontX + waveCols ширин колонки colW,
+// по высоте — до самой дальней из дорожек lanesY (+ yPad), чтобы волна накрывала все три дорожки.
+export function shieldWaveSize({ x, y, frontX, colW, waveCols, lanesY = [] }) {
+  const c = A().shieldWave;
+  const rx = Math.max(colW, frontX - x + colW * waveCols);
+  const ry = Math.max(rx * CONFIG.layout.zones.areaFlat, ...lanesY.map((ly) => Math.abs(ly - y) + c.yPad));
+  return { rx, ry };
+}
+
+// Полуэллипс на полу вперёд (dir) растёт до rx/ry; по краю пыль и камешки, у щита трещина-вспышка, мягкая тряска.
+// targets — юниты; onReach(u) — в момент, когда край волны доходит до юнита. gold — край мёдом (бонус за искру).
+export function shieldWave(s, { x, y, rx, ry, dir = 1, gold = false, targets = [], onReach } = {}) {
+  const c = A().shieldWave, fam = CONFIG.colors.fam.copper, honey = CONFIG.colors.fam.honey;
+  const flat = CONFIG.layout.zones.areaFlat;
+  const depth = y - ry - 2;   // под всеми, кто стоит на накрытых дорожках
+  const g = s.add.graphics().setDepth(depth);
+  // Мягкая заливка внутри (свечение, без жёсткой задней кромки)
+  const fill = s.add.image(x + dir * rx * 0.35, y, 'fx_glow').setTint(fam.l).setAlpha(0).setDepth(depth - 0.5);
+  const edgePt = (th, k) => ({ x: x + dir * Math.cos(th) * rx * k, y: y + Math.sin(th) * ry * k });
+  const SEG = 28, SPAN = Math.PI / 2 + 0.3;
+  const arc = (k, lw, color, alpha) => {
+    for (let i = 0; i < SEG; i++) {
+      const a0 = -SPAN + (2 * SPAN * i) / SEG, a1 = -SPAN + (2 * SPAN * (i + 1)) / SEG;
+      // Концы дуги (за спиной) гаснут
+      const fade = Math.min(1, (SPAN - Math.abs((a0 + a1) / 2)) / 0.6);
+      const p0 = edgePt(a0, k), p1 = edgePt(a1, k);
+      g.lineStyle(lw, color, alpha * fade).lineBetween(p0.x, p0.y, p1.x, p1.y);
+    }
+  };
+  const st = { t: 0, a: 1 };
+  const draw = () => {
+    g.clear();
+    const k = Math.max(0.05, st.t), A0 = c.edgeAlpha * st.a * (1 - st.t * 0.35);
+    // Тёмная медная тень чуть снаружи (читается на светлой тропе), основная полоса, светлая кромка, отстающее эхо
+    arc(k * 1.02, c.lineW * 1.4, fam.d, A0 * c.shadeAlpha);
+    arc(k, c.lineW, fam.m, A0);
+    arc(k * 0.985, c.lineW * 0.4, fam.l, A0);
+    arc(k * c.echo, c.lineW * 0.6, fam.l, A0 * 0.55);
+    if (gold) arc(k * 1.06, c.lineW * 0.5, honey.m, A0 * 0.9);
+    fill.setScale((rx * 1.5 * k) / 64, (ry * 2 * k) / 64).setAlpha(c.fillAlpha * st.a * 4 * (1 - st.t * 0.5));
+  };
+  // Трещина-вспышка у щита: плоская звезда из ломаных лучей (ADD) и мягкое свечение
+  const cr = s.add.graphics().setDepth(y - 0.5).setBlendMode(Phaser.BlendModes.ADD);
+  for (let i = 0; i < c.cracks; i++) {
+    const a = -Math.PI * 0.85 + (Math.PI * 1.7 * (i + Math.random() * 0.5)) / c.cracks;
+    const len = c.crackLen * Phaser.Math.FloatBetween(0.6, 1.1);
+    let px = x, py = y;
+    cr.lineStyle(3, fam.l, 0.9).beginPath().moveTo(px, py);
+    for (let j = 1; j <= 3; j++) {
+      const r = (len * j) / 3, jit = Phaser.Math.FloatBetween(-0.25, 0.25);
+      px = x + dir * Math.cos(a + jit) * r; py = y + Math.sin(a + jit) * r * flat;
+      cr.lineTo(px, py);
+    }
+    cr.strokePath();
+  }
+  const cg = s.add.image(x, y, 'fx_glow').setTint(fam.l).setBlendMode(Phaser.BlendModes.ADD).setDepth(y - 0.4).setAlpha(0.7);
+  cg.setScale(c.crackGlow / 64, (c.crackGlow * flat) / 64);
+  s.tweens.add({ targets: [cr, cg], alpha: 0, duration: c.cracksMs, ease: 'Quad.Out', onComplete: () => { cr.destroy(); cg.destroy(); } });
+  s.cameras.main.shake(c.shakeMs, c.shakeIntensity);
+  // Пыль и камешки по краю, когда волна проходит доли dustAt
+  const marks = [...c.dustAt];
+  const pebblesEach = Math.ceil(c.pebbles / Math.max(1, marks.length));
+  const kick = (k) => {
+    for (let i = 0; i < c.dust; i++) {
+      const p = edgePt(Phaser.Math.FloatBetween(-Math.PI / 2, Math.PI / 2), k);
+      particle(s, p.x, p.y - 2, Phaser.Math.Between(6, 10), 0xd8bf94, 0.6, p.y + 1, {
+        x: p.x + dir * Phaser.Math.Between(6, 18), y: p.y - Phaser.Math.Between(10, 22), scale: 1.9, alpha: 0, duration: Phaser.Math.Between(380, 560),
+      }, false);
+    }
+    for (let i = 0; i < pebblesEach; i++) {
+      const p = edgePt(Phaser.Math.FloatBetween(-Math.PI / 2, Math.PI / 2), k);
+      fx.splash(s, p.x, p.y, 1, {
+        key: 'fx_pebble', tint: i % 2 ? CONFIG.colors.shadow : CONFIG.colors.grassDark, size: c.pebbleSize * Phaser.Math.FloatBetween(0.7, 1.2),
+        speed: c.pebbleSpeed, gravity: c.pebbleGravity, ms: 420, depth: p.y + 2, spread: 0.6, spin: Phaser.Math.FloatBetween(-9, 9),
+      });
+    }
+  };
+  // Удар по каждому юниту — когда до него доходит край (обратная Cubic.Out к доле радиуса)
+  for (const u of targets) {
+    const d = Math.min(1, Math.hypot((u.x - x) / rx, (u.y - y) / ry));
+    const t = 1 - Math.cbrt(1 - d);
+    s.time.delayedCall(t * c.growMs, () => onReach?.(u));
+  }
+  return new Promise((res) => s.tweens.add({
+    targets: st, t: 1, duration: c.growMs, ease: 'Cubic.Out',
+    onUpdate: () => { while (marks.length && st.t >= marks[0]) kick(marks.shift()); draw(); },
+    onComplete: () => s.tweens.add({
+      targets: st, a: 0, duration: c.fadeMs, ease: 'Sine.In', onUpdate: draw,
+      onComplete: () => { g.destroy(); fill.destroy(); res(); },
+    }),
+  }));
+}
+
 // ---------- Победа ----------
 // Оружие (щит) вверх, корпус распрямляется, свободная рука вскидывается, пара мягких подскоков; поза держится.
 // holdMs — вернуть позу через столько мс (для ?lab); без него поза остаётся до конца забега.

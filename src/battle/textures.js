@@ -69,6 +69,34 @@ function ensureFxTextures(scene) {
     ctx.quadraticCurveTo(w * 0.45, h * 0.88, 2, h / 2);
     ctx.fill();
   });
+  // Камешек: неровный многоугольник с тенью снизу (обычный режим, tint)
+  canvasTex(scene, 'fx_pebble', 32, 32, (ctx, w) => {
+    const pts = [[0.2, 0.42], [0.42, 0.18], [0.72, 0.22], [0.88, 0.5], [0.7, 0.82], [0.34, 0.86], [0.12, 0.64]];
+    const g = ctx.createLinearGradient(0, 0, 0, w);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(170,170,170,1)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * w) : ctx.moveTo(x * w, y * w))); ctx.closePath(); ctx.fill();
+  });
+  // Водяная сфера: тело с более плотным краем (объём), обычный режим, красится tint
+  canvasTex(scene, 'fx_orb', 64, 64, (ctx, w) => {
+    const c = w / 2;
+    const g = ctx.createRadialGradient(c * 0.85, c * 0.8, 2, c, c, c - 1);
+    g.addColorStop(0, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.6, 'rgba(235,240,248,0.85)');
+    g.addColorStop(0.9, 'rgba(200,210,225,1)');
+    g.addColorStop(1, 'rgba(200,210,225,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c - 1, 0, Math.PI * 2); ctx.fill();
+  });
+  // Лужа: плоский диск с мягким краем и чуть светлее кромкой (сплющивается scaleY), обычный режим
+  canvasTex(scene, 'fx_puddle', 128, 128, (ctx, w) => {
+    const c = w / 2;
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    g.addColorStop(0, 'rgba(255,255,255,0.7)');
+    g.addColorStop(0.72, 'rgba(255,255,255,0.8)');
+    g.addColorStop(0.86, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, w);
+  });
   // Листик (обычный режим, красится tint)
   canvasTex(scene, 'fx_leaf', 32, 48, (ctx, w, h) => {
     ctx.fillStyle = 'rgba(255,255,255,1)';

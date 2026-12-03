@@ -58,16 +58,18 @@ export function stars(scene, x, y, n, { tint = 0xfff6dc, size = 26, dist = [24, 
 }
 
 // Брызги: капли по дугам вниз с гравитацией
-export function splash(scene, x, y, n, { tint = 0x8fd0e8, size = 14, speed = [140, 260], gravity = 900, ms = 520, depth = 6100, add = false } = {}) {
+// key — текстура (камешки: fx_pebble, крутятся spin рад/с), spread — разброс угла от вертикали (рад).
+export function splash(scene, x, y, n, { tint = 0x8fd0e8, size = 14, speed = [140, 260], gravity = 900, ms = 520, depth = 6100, add = false, key = 'fx_drop', spread = 1.1, spin = 0 } = {}) {
   for (let i = 0; i < n; i++) {
     if (!canSpawn(scene)) return;
     scene.__particles++;
-    const a = -Math.PI / 2 + Phaser.Math.FloatBetween(-1.1, 1.1);
+    const a = -Math.PI / 2 + Phaser.Math.FloatBetween(-spread, spread);
     const v = Phaser.Math.Between(speed[0], speed[1]);
     const vx = Math.cos(a) * v, vy = Math.sin(a) * v;
-    const img = scene.add.image(x, y, 'fx_drop').setTint(tint).setDepth(depth);
+    const img = scene.add.image(x, y, key).setTint(tint).setDepth(depth);
     if (add) img.setBlendMode(ADD());
     img.setScale(size / img.width);
+    const r0 = Math.random() * Math.PI * 2;
     const T = ms / 1000;
     // Время — параметр; движение — парабола (не линейное)
     scene.tweens.add({
@@ -75,7 +77,7 @@ export function splash(scene, x, y, n, { tint = 0x8fd0e8, size = 14, speed = [14
       onUpdate: (tw, o) => {
         const t = o.t * T;
         img.setPosition(x + vx * t, y + vy * t + 0.5 * gravity * t * t)
-          .setRotation(Math.atan2(vy + gravity * t, vx)).setAlpha(1 - o.t * o.t);
+          .setRotation(spin ? r0 + spin * t : Math.atan2(vy + gravity * t, vx)).setAlpha(1 - o.t * o.t);
       },
       onComplete: () => { img.destroy(); scene.__particles--; },
     });

@@ -244,6 +244,18 @@ export class BattleScene extends Phaser.Scene {
     return alive.reduce((a, b) => (b.x < a.x ? b : a), alive[0]);
   }
 
+  // Передний враг каждой дорожки (по ladderPos.t) среди стоящих на экране
+  laneFronts() {
+    const best = new Map();
+    for (const e of this.aliveEnemies()) {
+      if (!this.onScreen(e)) continue;
+      const key = e.ladderPos ? e.ladderPos.t.toFixed(2) : Math.round(e.y);
+      const b = best.get(key);
+      if (!b || e.x < b.x) best.set(key, e);
+    }
+    return [...best.values()];
+  }
+
   mostWounded() {
     const hurt = this.aliveHeroes().filter((h) => h.hp < h.maxHp);
     return hurt.reduce((a, b) => (b.hpRatio < a.hpRatio ? b : a), hurt[0]);
@@ -422,23 +434,35 @@ export class BattleScene extends Phaser.Scene {
         },
       });
     } else if (ab.type === 'bash') {
-      const hit = this.aliveEnemies().filter((e) => e.x - hero.x <= ab.radius + 90);
+      // Передняя колонка: передний враг каждой дорожки; волна — по всем трём дорожкам (anim.shieldWave)
+      const hit = this.laneFronts();
       if (!hit.length) return false;
       const front = hit.reduce((a, b) => (b.x < a.x ? b : a), hit[0]);
+      if (front.x - hero.x > ab.reach) return false;
       anim.shieldBash(hero, {
         target: front, power: CONFIG.anim.melee.bashPower,
         onImpact: () => {
-          if (bonus) { const p = hero.tipWorld ?? anim.chestPoint(front); fx.ring(this, p.x, p.y, { size: 190, tint: CONFIG.colors.fam.honey.m, alpha: 0.8, ms: 420 }); }
-          for (const e of hit) {
-            if (!e.alive) continue;
-            e.damage(dmg(ab.damage), { from: hero });
-            e.stunUntil = this.time.now + 350;
-            e.busyUntil = 0;
-            anim.resetAct(e);
-            this.tweens.getTweensOf(e).forEach((t) => t.stop());
-            this.tweens.add({ targets: e, x: e.x + ab.knockback, duration: 260, ease: 'Quad.Out' });
-          }
-          this.softShake();
+          const tip = hero.tipWorld ?? anim.chestPoint(front);
+          if (bonus) fx.ring(this, tip.x, tip.y, { size: 190, tint: CONFIG.colors.fam.honey.m, alpha: 0.8, ms: 420 });
+          const colW = front.frameRect().width * CONFIG.formation.enemyGrid.colGap;
+          const lanesY = CONFIG.formation.enemyGrid.lanes.map((t) => formation.depthOf(this.stage.ground, t).y);
+          const size = anim.shieldWaveSize({ x: tip.x, y: hero.y, frontX: front.x, colW, waveCols: ab.waveCols, lanesY });
+          const heavy = { knockMul: CONFIG.anim.shieldBash.knockMul, squashMul: CONFIG.anim.shieldBash.squashMul };
+          anim.shieldWave(this, {
+            x: tip.x, y: hero.y, ...size, dir: hero.facingDir, gold: bonus, targets: hit,
+            onReach: (e) => {
+              if (!e.alive || this.state !== 'fight') return;
+              hero.heavyHit = heavy;
+              e.damage(dmg(ab.damage), { from: hero });
+              hero.heavyHit = null;
+              if (!e.alive) return;
+              e.stunUntil = this.time.now + ab.stunMs;
+              e.busyUntil = 0;
+              anim.resetAct(e);
+              this.tweens.getTweensOf(e).forEach((t) => t.stop());
+              this.tweens.add({ targets: e, x: e.x + ab.knockback, duration: 260, ease: 'Quad.Out' });
+            },
+          });
         },
       });
       targets = hit.length;

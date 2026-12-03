@@ -440,9 +440,12 @@ export const CONFIG = {
       // без врагов возвращается в строй.
       melee: { reach: 14, moveSpeed: 320, leash: 80 },   // leash короче — справа больше места врагам
       portrait: { cx: 200, cy: 120, half: 108 },
-      // [ПРЕДЛОЖЕНИЕ] удар щитом: урон и отброс передних врагов
+      // [ПРЕДЛОЖЕНИЕ] удар щитом: ударная волна по полу на все три дорожки, урон и отброс передней колонки
+      // (передний враг каждой дорожки). reach — передний враг ближней дорожки не дальше reach px от Haldor,
+      // иначе скилл не срабатывает. Радиус волны — до переднего врага + waveCols ширин колонки врагов
+      // (ширина врага × enemyGrid.colGap); враги получают удар, когда до них доходит край волны.
       fam: 'copper',
-      ability: { type: 'bash', icon: 'bash', damage: 26, knockback: 90, radius: 140, cooldownMs: 7000 },
+      ability: { type: 'bash', icon: 'bash', damage: 26, knockback: 110, stunMs: 450, reach: 260, waveCols: 1.5, cooldownMs: 7000 },
     },
     aren: {
       name: 'Aren', texture: 'aren',
@@ -456,9 +459,10 @@ export const CONFIG = {
       name: 'Naia', texture: 'naia',
       hp: 95, atk: 13, attackMs: 1500, range: 9999, attackAnim: 'staffCast', projectile: 'water',
       portrait: { cx: 186, cy: 116, half: 106 },
-      // [ПРЕДЛОЖЕНИЕ] водный всплеск по самой плотной группе
+      // [ПРЕДЛОЖЕНИЕ] водяной сгусток по самой плотной группе (anim.waterOrb); задетые враги мокрые:
+      // wet.ms — сколько, wet.slow — замедление движения и атак (0.3 = на 30% медленнее), вид — anim.wet.
       fam: 'dusk',
-      ability: { type: 'splash', icon: 'splash', damage: 22, radius: 150, cooldownMs: 8000 },
+      ability: { type: 'splash', icon: 'splash', damage: 22, radius: 150, cooldownMs: 8000, wet: { ms: 2000, slow: 0.3 } },
     },
   },
 
@@ -713,6 +717,28 @@ export const CONFIG = {
         back:   { tr: -3, legA: -6, legB: 6, armBack: 4, armFront: -6, cape: 14 },
       },
     },
+    // [ПРЕДЛОЖЕНИЕ] Ударная волна щита (скилл Haldor): после рывка щит бьёт в землю. Полуэллипс на полу вперёд от
+    // щита (медная семья), растёт за growMs (Cubic.Out) до радиуса скилла; по высоте — до всех дорожек + yPad px.
+    // lineW — толщина края (px), shadeAlpha — тёмная тень края, fillAlpha — заливка внутри, echo — второй, отстающий край (доля радиуса).
+    // По краю: пыль dust штук на каждом из dustAt (доли роста), камешки pebbles (размер pebbleSize, px) с гравитацией.
+    // Трещина у щита: cracks лучей длиной crackLen px (cracksMs), мягкое свечение crackGlow px. Тряска shakeMs/shakeIntensity.
+    shieldWave: {
+      growMs: 420, fadeMs: 260, yPad: 22, lineW: 12, fillAlpha: 0.2, echo: 0.78, edgeAlpha: 0.9, shadeAlpha: 0.3,
+      dust: 5, dustAt: [0.25, 0.5, 0.8], pebbles: 9, pebbleSize: 9, pebbleSpeed: [140, 260], pebbleGravity: 1100,
+      cracks: 5, crackLen: 46, cracksMs: 320, crackGlow: 120, shakeMs: 90, shakeIntensity: 0.0025,
+    },
+    // [ПРЕДЛОЖЕНИЕ] Водяной сгусток (скилл Naia): крупная сфера (size px, ×2 от обычной капли с ability-масштабом),
+    // летит дугой arcHeight за flightMs, дрожит (wobble — доля размера, wobbleHz) и переливается (бликами inner,
+    // крутятся shimmerHz об/с), хвост из капель trail (каждые trailEvery кадров). При попадании — всплеск вверх
+    // splashUp капель (скорость splashSpeed, gravity), кольцо, лужа на полу под группой: эллипс puddle × радиус скилла,
+    // держится puddleMs, высыхает за dryMs.
+    waterOrb: {
+      size: 44, flightMs: 560, arcHeight: 130, wobble: 0.09, wobbleHz: 7, inner: 3, shimmerHz: 0.8, trail: 18, trailEvery: 1,
+      splashUp: 14, splashSpeed: [220, 380], gravity: 950, ringSize: 150, puddle: 1.5, puddleAlpha: 0.5, puddleMs: 1500, dryMs: 500,
+    },
+    // [ПРЕДЛОЖЕНИЕ] Мокрый враг: оттенок tint (dusk light, не бирюза — слаймы бирюзовые), капли стекают вниз каждые
+    // dripMs (размер dripSize, px, падают на dripFall px), пузырьки вверх каждые bubbleMs. Анимации покоя тоже медленнее (slow).
+    wet: { tint: 0xc9d6f6, dripMs: 140, dripSize: 10, dripFall: [26, 48], bubbleMs: 320, bubbleSize: 9 },
     // Победа: оружие вверх (weaponLift px, наклон weaponDeg), корпус распрямляется, свободная рука вскидывается,
     // hops мягких подскоков высотой hop. rig — поза частей (свободная рука вверх-назад: вперёд она прячется за торсом).
     victory: {

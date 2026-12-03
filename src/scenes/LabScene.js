@@ -42,6 +42,7 @@ export class LabScene extends Phaser.Scene {
       { id: 'attack', label: 'атака', branch: () => 'anim.melee', run: (u, t) => anim.melee(u, { target: t, onImpact: impactOn(t, u) }) },
       { id: 'cast', label: 'каст', branch: () => 'anim.cast', run: (u, t) => anim.cast(u, { target: t, kind: u.def.projectile ?? 'water', onImpact: impactOn(t, u) }) },
       { id: 'shieldBash', label: 'удар щитом', branch: () => 'anim.shieldBash', run: (u, t) => this.runAs('haldor', (h, f) => anim.shieldBash(h, { target: f, onImpact: impactOn(f, h) })) },
+      { id: 'bashWave', label: 'щит: волна', branch: () => 'anim.shieldWave', run: () => this.bashWave(), title: 'Скилл Haldor: удар щитом + ударная волна по трём дорожкам' },
       { id: 'castNaia', label: 'каст Naia', branch: () => 'anim.staffCast', run: () => this.runAs('naia', (h, f) => anim.staffCast(h, { target: f, kind: 'water', onImpact: impactOn(f, h) })) },
       { id: 'castAren', label: 'каст Aren', branch: () => 'anim.staffCast', run: () => this.runAs('aren', (h, f) => anim.staffCast(h, { target: f, kind: 'leaf', onImpact: impactOn(f, h) })) },
       { id: 'healAren', label: 'лечение Aren', branch: () => 'anim.heal', run: () => this.healAren() },
@@ -304,6 +305,30 @@ export class LabScene extends Phaser.Scene {
       durationMs: sk.durationMs, tickMs: sk.tickMs, hitHalfW: sk.hitHalfW, gold,
       onTick: (x, half) => { if (e?.alive && Math.abs(e.x - x) <= half) hitE(); },
     });
+  }
+
+  // Скилл Haldor: удар щитом, волна по полу до врага стенда (+ waveCols колонок), враг получает тяжёлый удар
+  bashWave() {
+    return this.runAs('haldor', (h, f) => anim.shieldBash(h, {
+      target: f, power: CONFIG.anim.melee.bashPower,
+      onImpact: () => {
+        const ab = CONFIG.heroes.haldor.ability, tip = h.tipWorld ?? anim.chestPoint(h);
+        const colW = (f?.frameRect().width ?? 90) * CONFIG.formation.enemyGrid.colGap;
+        const lanesY = CONFIG.formation.enemyGrid.lanes.map((t) => formation.depthOf(this.stage.ground, t).y);
+        const frontX = f?.alive ? f.x : tip.x + 120;
+        const size = anim.shieldWaveSize({ x: tip.x, y: h.y, frontX, colW, waveCols: ab.waveCols, lanesY });
+        const sb = CONFIG.anim.shieldBash;
+        anim.shieldWave(this, {
+          x: tip.x, y: h.y, ...size, dir: h.facingDir, gold: this.goldPreview, targets: f?.alive ? [f] : [],
+          onReach: (e) => {
+            if (!e.root.active || !e.alive) return;
+            h.heavyHit = { knockMul: sb.knockMul, squashMul: sb.squashMul };
+            anim.hit(e, { from: h });
+            h.heavyHit = null;
+          },
+        });
+      },
+    }));
   }
 
   starfall() {
