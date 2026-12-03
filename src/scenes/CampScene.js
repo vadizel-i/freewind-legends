@@ -321,8 +321,7 @@ export class CampScene extends Phaser.Scene {
     if (this.sheet) return;
     sfx.play('ui_confirm');
     this.input.enabled = false;
-    this.cameras.main.fadeOut(320, 59, 42, 46);
-    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Battle', { type: 'normal' }));
+    this.scene.launch('Expedition');
   }
 
   update(time, delta) {

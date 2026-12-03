@@ -6,6 +6,7 @@ import { BattleScene } from './scenes/BattleScene.js';
 import { LabScene } from './scenes/LabScene.js';
 import { ResultScene } from './scenes/ResultScene.js';
 import { CampScene } from './scenes/CampScene.js';
+import { ExpeditionScene } from './scenes/ExpeditionScene.js';
 
 export const LAB = new URLSearchParams(location.search).has('lab');
 
@@ -18,7 +19,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
   render: { antialias: true, roundPixels: false },
-  scene: [BootScene, CampScene, BattleScene, ResultScene, LabScene],
+  scene: [BootScene, CampScene, ExpeditionScene, BattleScene, ResultScene, LabScene],
   callbacks: { preBoot: (g) => g.registry.set('lab', LAB) },
 });
 
