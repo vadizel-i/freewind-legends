@@ -4,6 +4,7 @@ import { track } from '../analytics.js';
 import { css } from '../battle/textures.js';
 import { computeLayout } from '../battle/layout.js';
 import { STATE, partyPower } from '../state.js';
+import { scriptFor } from '../script.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 const D = 9600;
@@ -37,7 +38,8 @@ function cardTexture(scene, type, w, h, locked) {
 }
 
 // Выбор похода — шторка поверх лагеря (CampScene уходит в паузу ввода, пока она открыта).
-// С похода 4 — две карточки и закрытая «Mountains» (тизер); минимальная сила отряда — config.expedition.minPower.
+// Карточки — config.script[N].cards; с похода 4 две и закрытая «Mountains» (тизер); минимальная сила отряда —
+// config.expedition.minPower (проверяется после сценария, script.locks).
 export class ExpeditionScene extends Phaser.Scene {
   constructor() { super('Expedition'); }
 
@@ -45,10 +47,11 @@ export class ExpeditionScene extends Phaser.Scene {
     const X = CONFIG.expedition, col = CONFIG.colors, T = CONFIG.text;
     this.W = this.scale.width;
     this.H = this.scale.height;
-    const fixed = X.fixed[STATE.run];
-    const types = fixed ?? X.all;
+    const S = scriptFor(STATE.run);   // карточки, замки и тизер — по сценарию (config.script)
+    const types = S.cards ?? X.all;
     const power = partyPower();
-    const teaser = !fixed;
+    const teaser = !!S.teaser;
+    this.locks = S.locks !== false;
     const { w, h, gap, titleH, teaserH } = X.card;
     const sh = titleH + types.length * (h + gap) + (teaser ? teaserH + gap : 0) + 36 + computeLayout(this).safeBottom;
     this.top = this.H - sh;
@@ -67,7 +70,7 @@ export class ExpeditionScene extends Phaser.Scene {
 
     let y = titleH + h / 2;
     types.forEach((type) => {
-      const need = X.minPower[type] ?? 0, locked = !fixed && power < need;
+      const need = X.minPower[type] ?? 0, locked = this.locks && power < need;
       body.add(this.card(this.W / 2, y, type, locked, need, power));
       y += h + gap;
     });

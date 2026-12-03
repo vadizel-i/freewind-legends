@@ -63,23 +63,26 @@ export class SparkSystem {
     return best;
   }
 
-  spawn(now) {
+  // kind: 'heal' — лечащая искра (сценарный Clutch, config.script[N].clutch): фисташковая, появляется вне очереди
+  spawn(now, { kind = 'gold', target = null } = {}) {
     const { x, y } = this.pickSpot();
     const col = CONFIG.colors;
+    const heal = kind === 'heal', fam = col.fam.pistachio;
+    const tone = heal ? { m: fam.m, l: fam.l } : { m: col.gold, l: col.goldLight };
     const root = this.scene.add.container(x, y).setDepth(5000);
     // Мягкий ореол (ADD); ядро сплошное — чтобы искра читалась на любом фоне
-    const glow = this.scene.add.image(0, 0, 'fx_glow').setTint(col.gold).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55);
+    const glow = this.scene.add.image(0, 0, 'fx_glow').setTint(tone.m).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55);
     const gBase = (this.cfg.glowRadius * 2.6) / glow.width;
     glow.setScale(gBase);
-    const core = this.scene.add.circle(0, 0, this.cfg.coreRadius, col.gold, 1);
-    const heart = this.scene.add.circle(-6, -7, this.cfg.coreRadius * 0.42, col.goldLight, 0.9);
+    const core = this.scene.add.circle(0, 0, this.cfg.coreRadius, tone.m, 1);
+    const heart = this.scene.add.circle(-6, -7, this.cfg.coreRadius * 0.42, tone.l, 0.9);
     const ring = this.scene.add.graphics();
     root.add([glow, core, heart, ring]);
     root.setScale(0);
     this.scene.tweens.add({ targets: root, scale: 1, duration: 170, ease: 'Back.Out' });
     // Ядро мягко «дышит»
     this.scene.tweens.add({ targets: glow, scale: gBase * 1.12, alpha: 0.7, duration: 360, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    this.list.push({ x, y, born: now, root, ring, glow });
+    this.list.push({ x, y, born: now, root, ring, glow, kind, target, tone });
   }
 
   drawRing(s, t) {
@@ -89,7 +92,7 @@ export class SparkSystem {
     const inPerfect = Math.abs(t - c.closeMs) <= c.perfectWindowMs;
     const fade = t > c.closeMs ? 1 - (t - c.closeMs) / (c.lifeMs - c.closeMs) : 1;
     s.ring.clear();
-    s.ring.lineStyle(inPerfect ? 6 : 4, inPerfect ? CONFIG.colors.goldLight : CONFIG.colors.gold, 0.9 * fade);
+    s.ring.lineStyle(inPerfect ? 6 : 4, inPerfect ? s.tone.l : s.tone.m, 0.9 * fade);
     s.ring.strokeCircle(0, 0, r);
   }
 
@@ -119,15 +122,15 @@ export class SparkSystem {
       this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 0.6, duration: 220, onComplete: () => s.root.destroy() });
     } else {
       s.ring.clear();
-      this.burst(s.x, s.y, result === 'perfect' ? 10 : 6);
+      this.burst(s.x, s.y, result === 'perfect' ? 10 : 6, s.tone.l);
       this.scene.tweens.add({ targets: s.root, alpha: 0, scale: 1.5, duration: 240, ease: 'Quad.Out', onComplete: () => s.root.destroy() });
     }
-    this.onResult(result, s.x, s.y, Math.round(dt), timeout);
+    this.onResult(result, s.x, s.y, Math.round(dt), timeout, s);
   }
 
-  burst(x, y, n) {
-    fx.ring(this.scene, x, y, { size: this.cfg.ringStartRadius * 2.2, tint: CONFIG.colors.goldLight, ms: 300, depth: 5001 });
-    fx.stars(this.scene, x, y, Math.ceil(n / 2), { tint: CONFIG.colors.goldLight, size: 28, dist: [50, 85], depth: 5001 });
+  burst(x, y, n, tint = CONFIG.colors.goldLight) {
+    fx.ring(this.scene, x, y, { size: this.cfg.ringStartRadius * 2.2, tint, ms: 300, depth: 5001 });
+    fx.stars(this.scene, x, y, Math.ceil(n / 2), { tint, size: 28, dist: [50, 85], depth: 5001 });
   }
 
   clear() {

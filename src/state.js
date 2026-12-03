@@ -1,10 +1,12 @@
 import { CONFIG } from './config.js';
 import { DEBUG, track } from './analytics.js';
+import { scriptFor, partyFor } from './script.js';
 
 // Состояние игрока (docs/TASK_meta.md п.1): золото, уровни героев, отряд, инвентарь шмоток, что надето,
 // номер похода, счётчик сундуков. Хранится в localStorage (config.meta.saveKey); любая ошибка хранилища
-// (приватное окно, запрет) — играем без сохранения. Значения нового игрока — из config: отряд config.party,
-// надето config.leader (weapon / costume / necklace), инвентарь — то, что надето.
+// (приватное окно, запрет) — играем без сохранения. Значения нового игрока — из config: отряд — из config.script
+// (partyFor(run), считается от номера похода), надето config.leader (weapon / costume / necklace).
+// Стартовый посох надет, но в инвентаре его нет: деревянный посох — награда сундука похода 1 (SPEC §14).
 const KEY = () => CONFIG.meta.saveKey;
 
 function fresh() {
@@ -14,9 +16,10 @@ function fresh() {
     v: 1,
     gold: CONFIG.meta.startGold,
     levels: Object.fromEntries(Object.keys(CONFIG.heroes).map((id) => [id, 1])),
-    party: [...CONFIG.party],
+    party: partyFor(1),
+    pendingJoin: [],   // кто присоединился после последнего похода (сценка в лагере ещё не показана)
     look: L.look,
-    inventory: Object.values(equipped).filter(Boolean),
+    inventory: [],
     equipped,
     run: 1,        // номер следующего похода (1-based)
     chests: 0,     // сколько сундуков открыто
@@ -30,7 +33,9 @@ function load() {
     if (!raw) return base;
     const s = JSON.parse(raw);
     if (s?.v !== base.v) return base;
-    return { ...base, ...s, levels: { ...base.levels, ...s.levels }, equipped: { ...base.equipped, ...s.equipped } };
+    const st = { ...base, ...s, levels: { ...base.levels, ...s.levels }, equipped: { ...base.equipped, ...s.equipped } };
+    st.party = partyFor(st.run);   // отряд — всегда по номеру похода
+    return st;
   } catch { return base; }
 }
 
@@ -80,6 +85,35 @@ export function spendGold(n) {
 
 // Снять вещь (ожерелье и костюм; оружие у лидера всегда в руке)
 export function unequip(slot) { STATE.equipped[slot] = null; save(); }
+
+// Конец победного похода: следующий номер, отряд по сценарию; кто пришёл — в pendingJoin (сценка в лагере)
+export function completeRun() {
+  const prev = STATE.party;
+  STATE.run++;
+  STATE.party = partyFor(STATE.run);
+  STATE.pendingJoin = STATE.party.filter((id) => !prev.includes(id));
+  save();
+  return STATE.pendingJoin;
+}
+
+// Забрать новичков для сценки (один раз)
+export function takeJoins() {
+  const j = STATE.pendingJoin ?? [];
+  if (j.length) { STATE.pendingJoin = []; save(); }
+  return j;
+}
+
+// ?debug: «как будто пройдены походы до n» — вещи гарантированных сундуков получены и надеты, отряд по сценарию
+export function debugSetRun(n) {
+  for (let k = 1; k < n; k++) {
+    const id = scriptFor(k).chest?.item;
+    if (id) equip(id);
+  }
+  STATE.run = n;
+  STATE.party = partyFor(n);
+  STATE.pendingJoin = [];
+  save();
+}
 
 // Сила отряда — сумма уровней героев отряда (минимум для карточек похода, config.expedition.minPower)
 export const partyPower = () => STATE.party.reduce((s, id) => s + (STATE.levels[id] ?? 1), 0);

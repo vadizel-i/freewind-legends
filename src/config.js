@@ -374,14 +374,8 @@ export const CONFIG = {
     wetVolume: 0.45,
   },
 
-  // Ход похода: какой фон на каких волнах, марш между волнами, босс.
-  // Сегмент босса играется, только если в config.enemies есть запись enemy (guardian — древесный страж).
+  // Ход похода: марш между волнами, босс. Какой фон на каких волнах и какая музыка — config.routes (по типу похода).
   run: {
-    segments: [
-      { waves: [0, 1], bg: 'forest_1' },
-      { waves: [2], bg: 'forest_2' },
-      { boss: true, enemy: 'guardian', bg: 'forest_3' },
-    ],
     marchMs: 2600,           // 2–3 с
     marchDistance: 900,      // px мира, на сколько уезжает основной слой
     sparksDuringMarch: false,
@@ -507,6 +501,8 @@ export const CONFIG = {
     luck: 'Luck',
     combo: 'Combo',
     boss: 'Boss',
+    clutch: 'Clutch!',
+    joined: 'joined the party',
     victory: 'Victory',
     defeat: 'Defeat',
     retry: 'Tap to play again',
@@ -647,7 +643,7 @@ export const CONFIG = {
   // levelMul — +HP и урона героя за каждый уровень после первого; noLoseRuns — первые N походов проиграть
   // нельзя (SPEC §2: HP героев не падает ниже 1); gold — золото за победу [min, max].
   meta: {
-    saveKey: 'freewind_save_v1',
+    saveKey: 'freewind_save_v2',
     startGold: 0,
     levelMul: 0.1,
     noLoseRuns: 2,
@@ -710,6 +706,9 @@ export const CONFIG = {
       haldor: { x: 0.21, up: 92,  k: 1.0 },
       naia:   { x: 0.79, up: 92,  k: 1.0 },
     },
+    // Сценка присоединения героя (CampScene.playJoin): выходит из-за палатки (from — точка фона, доли текстуры),
+    // идёт на своё место walkMs, над ним плашка с именем на plaqueMs. [ПРЕДЛОЖЕНИЕ] числа.
+    join: { from: [0.22, 0.425], startScale: 0.5, delayMs: 700, walkMs: 1900, plaqueMs: 2300, plaqueY: 230 },
     gear: { size: 116, gap: 34, labelSize: 20 },
     cards: { h: 176, gap: 12, margin: 14, portrait: 38 },
     upgrade: { costs: [30, 50, 80, 120], maxLevel: 5 },
@@ -718,11 +717,10 @@ export const CONFIG = {
   },
 
   // Выбор похода (src/scenes/ExpeditionScene.js, TASK_meta п.5). [ПРЕДЛОЖЕНИЕ]
-  // fixed — какие карточки в походах до сценария (потом уйдёт в config.script): 1–3 одна карточка, дальше all.
+  // Какие карточки в походе — config.script[N].cards (после сценария — script.after); all — запас, если cards нет.
   // minPower — минимум «силы отряда» (сумма уровней героев отряда) для карточки; недоступная — с замком.
   // Иллюстрация — кроп фона (bg: ключ config.backgrounds, cropY — доли высоты картинки сверху/снизу).
   expedition: {
-    fixed: { 1: ['normal'], 2: ['normal'], 3: ['rare'] },
     all: ['normal', 'rare'],
     minPower: { normal: 0, rare: 4, legendary: 6 },
     types: {
@@ -756,11 +754,10 @@ export const CONFIG = {
 
   // Волны по походам (SPEC §14): 1 — только слаймы, 2 — слаймы + кабан, 3 — слаймы + кабан + дух.
   // spawnGapMs — пауза между появлением врагов внутри волны; порядок в spawns = порядок появления.
-  // Пока сценария походов нет (config.script, docs/TASK_meta.md), бой играет waves = waveSets[3]:
-  // отряд из трёх героев и страж — это состав похода 3. Сетка держит до 9 врагов (3 дорожки × 3 колонки).
+  // Набор на поход выбирает config.script[N].waves. Сетка держит до 9 врагов (3 дорожки × 3 колонки).
   waveSets: {
     // [ПРЕДЛОЖЕНИЕ] поход 1: было — отдельного набора не было; стало 2 / 3 / 4 слайма. Лидер один: без тапов
-    // 3 слайма у него занимают ~45 с, поэтому волны меньше, чем в походе 2 (время уточнится вместе с config.script).
+    // 3 слайма у него занимают ~45 с, поэтому волны меньше, чем в походе 2.
     1: [
       { spawns: [{ type: 'slime', count: 2 }], spawnGapMs: 800 },
       { spawns: [{ type: 'slime', count: 3 }], spawnGapMs: 800 },
@@ -785,7 +782,50 @@ export const CONFIG = {
       { spawns: [{ type: 'slime', count: 2 }, { type: 'brute', count: 1 }, { type: 'spirit', count: 2 }], spawnGapMs: 550 },
     ],
   },
-  get waves() { return this.waveSets[3]; },
+  get waves() { return this.waveSets[3]; },   // только для ?lab; в бою — config.script[N].waves
+
+  // Маршрут по типу похода (BattleScene): какой фон на каких волнах, музыка боя, босс в конце.
+  // Сегмент босса играется, только если в config.enemies есть запись enemy (guardian — древесный страж).
+  // Редкий поход целиком на закатном bg_forest_3 (арена, фон стоит на месте), музыка boss с первой волны.
+  // [ПРЕДЛОЖЕНИЕ] обычный поход без стража: босс — только редкий (SPEC §14, поход 3).
+  routes: {
+    normal: {
+      music: 'battle',
+      segments: [
+        { waves: [0, 1], bg: 'forest_1' },
+        { waves: [2], bg: 'forest_2' },
+      ],
+    },
+    rare: {
+      music: 'boss',
+      segments: [
+        { waves: [0, 1, 2], bg: 'forest_3' },
+        { boss: true, enemy: 'guardian', bg: 'forest_3' },
+      ],
+    },
+  },
+
+  // Сценарий походов (SPEC §14, docs/TASK_meta.md п.6). Ключ — номер похода; after — всё, что дальше (случайные веса:
+  // сундук по удаче — config.result.luck, карточки — expedition.all, замки по expedition.minPower).
+  // party — кто в бою (порядок = ближайший к врагу первым); кто присоединился после похода — разница со следующим
+  // составом (state.completeRun, сценка в лагере). cards — типы карточек похода; teaser — закрытая «Mountains»;
+  // locks: false — замки «силы отряда» не проверяются. waves — ключ config.waveSets. chest { rarity, item } —
+  // гарантированная награда (перекрывает бросок сундука). clutch — сценарный Clutch (SPEC §3): первый удар enemy
+  // оставляет герою leaveHp × maxHp (ниже 25%, но не смертельный), сразу появляется лечащая искра: heal — доля maxHp,
+  // score — очки в шкалу удачи, retries — сколько раз искра появится снова, если её упустили.
+  script: {
+    1: { cards: ['normal'], party: ['aren'], waves: 1, locks: false, chest: { rarity: 'common', item: 'staff_wood' } },
+    2: {
+      cards: ['normal'], party: ['aren'], waves: 2, locks: false, chest: { rarity: 'common', item: 'cloak' },
+      clutch: { enemy: 'brute', leaveHp: 0.2, heal: 0.6, score: 5, retries: 2 },
+    },
+    3: { cards: ['rare'], party: ['haldor', 'aren'], waves: 3, locks: false, chest: { rarity: 'rare', item: 'restore' } },
+    4: {
+      cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: false,
+      chest: { rarity: 'legendary', item: 'mantle' },
+    },
+    after: { cards: ['normal', 'rare'], teaser: true, party: ['haldor', 'aren', 'naia'], waves: 3, locks: true },
+  },
   wavePauseMs: 1400,
   abilityStartCharge: 0.5,   // карточки стартуют наполовину заряженными
 

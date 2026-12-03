@@ -184,7 +184,7 @@ export class LabScene extends Phaser.Scene {
 
   // Вход босса (как в бою): фон босса, пауза, приземление стража на слот сетки.
   async bossEntrance() {
-    const seg = CONFIG.run.segments.find((x) => x.boss);
+    const seg = CONFIG.routes.rare.segments.find((x) => x.boss);
     const type = seg?.enemy, bg = seg?.bg ?? 'forest_3';
     if (!CONFIG.enemies[type]) return;
     const token = ++this.bossToken;

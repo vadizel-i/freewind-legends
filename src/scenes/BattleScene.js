@@ -12,6 +12,7 @@ import * as fx from '../battle/fx.js';
 import * as formation from '../battle/formation.js';
 import { playMusic } from '../audio/music.js';
 import { STATE, loadout, levelMul } from '../state.js';
+import { scriptFor, routeFor } from '../script.js';
 import { computeLuck } from './ResultScene.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
@@ -19,16 +20,27 @@ const FONT = '"Trebuchet MS", Verdana, sans-serif';
 export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
 
-  // data.type — тип похода из лагеря (config.expedition.types): задаёт бонус удачи и минимум редкости сундука
-  init(data) { this.runType = data?.type ?? 'normal'; }
+  // data.type — тип похода из лагеря (config.expedition.types): задаёт бонус удачи и минимум редкости сундука и
+  // маршрут (config.routes). data.jump — отладка (?debug): 'result' — сразу к итогам (jumpChest — редкость сундука),
+  // 'boss' — сразу к боссу.
+  init(data) {
+    this.runType = data?.type ?? 'normal';
+    this.jump = data?.jump ?? null;
+    this.jumpChest = data?.jumpChest ?? null;
+  }
 
   create() {
-    playMusic(this, 'battle');
+    // Поход из сценария (config.script[N]): волны, маршрут по типу похода (config.routes), музыка маршрута
+    this.script = scriptFor(STATE.run);
+    this.route = routeFor(this.runType);
+    this.waves = CONFIG.waveSets[this.script.waves] ?? CONFIG.waves;
+    playMusic(this, this.route.music);
     this.state = 'fight';
     this.score = 0;
     this.streak = 0;
     this.stats = { perfect: 0, good: 0, miss: 0 };
     this.waveIndex = -1;
+    this.clutch = null;
     this.spawning = false;
     this.enemies = [];
     this.ladder = [];
@@ -56,8 +68,13 @@ export class BattleScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
 
-    track('run_start', { run: this.runNo, waves: CONFIG.waves.length, party: this.party.join(',') });
-    this.time.delayedCall(700, () => this.startWave(0));
+    track('run_start', { run: this.runNo, type: this.runType, waves: this.waves.length, party: this.party.join(',') });
+    if (this.jump === 'result') {
+      this.score = Math.round(CONFIG.hud.luckMax * 0.6);
+      this.time.delayedCall(500, () => this.endRun('win'));
+    } else if (this.jump === 'boss') {
+      this.time.delayedCall(500, () => this.startBoss());
+    } else this.time.delayedCall(700, () => this.startWave(0));
   }
 
   // Герой с учётом уровня (meta.levelMul): HP и урон автоатаки
@@ -94,11 +111,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   // ---------- Ход похода (config.run) ----------
-  segmentForWave(i) { return CONFIG.run.segments.find((s) => s.waves?.includes(i)); }
+  segmentForWave(i) { return this.route.segments.find((s) => s.waves?.includes(i)); }
   bgForWave(i) { return this.segmentForWave(i)?.bg ?? CONFIG.stage.background; }
   // Сегмент босса играется, только если его враг есть в config.enemies
   get bossSegment() {
-    const s = CONFIG.run.segments.find((x) => x.boss);
+    const s = this.route.segments.find((x) => x.boss);
     return s && CONFIG.enemies[s.enemy] ? s : null;
   }
 
@@ -154,7 +171,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- HUD (src/ui/Hud.js): тропа похода слева, удача справа ----------
   createHud() {
-    this.hud = new Hud(this, { waves: CONFIG.waves.length, boss: !!this.bossSegment });
+    this.hud = new Hud(this, { waves: this.waves.length, boss: !!this.bossSegment });
   }
 
   layoutHud() { this.hud.layout(this.layout); }
@@ -173,13 +190,13 @@ export class BattleScene extends Phaser.Scene {
     this.waveCleared = false;
     this.spawning = true;
     this.waveStartedAt = this.time.now;
-    const w = CONFIG.waves[i];
+    const w = this.waves[i];
     const queue = w.spawns.flatMap((s) => Array(s.count).fill(s.type));
     // Сетка — по самому широкому врагу волны, чтобы крупные не наезжали на соседей
     const widest = [...new Set(queue)].reduce((a, b) =>
       (formation.halfWidth(this, this.layout, CONFIG.enemies[b], 1) > formation.halfWidth(this, this.layout, CONFIG.enemies[a], 1) ? b : a));
     this.setLadder(widest, queue.length);
-    this.banner(`${CONFIG.text.wave} ${i + 1}/${CONFIG.waves.length}`);
+    this.banner(`${CONFIG.text.wave} ${i + 1}/${this.waves.length}`);
     sfx.play('wave_start');
     this.hud.waveStart(i);
     queue.forEach((type, k) => {
@@ -223,7 +240,7 @@ export class BattleScene extends Phaser.Scene {
   onWaveCleared() {
     this.waveCleared = true;
     track('wave_complete', { wave: this.waveIndex + 1, ms: Math.round(this.time.now - this.waveStartedAt) });
-    const last = this.waveIndex + 1 >= CONFIG.waves.length;
+    const last = this.waveIndex + 1 >= this.waves.length;
     if (this.bossActive || (last && !this.bossSegment)) { this.endRun('win'); return; }
     if (last) { this.startBoss(); return; }
     this.startMarch(this.waveIndex + 1);
@@ -250,7 +267,7 @@ export class BattleScene extends Phaser.Scene {
   // Вход босса: фон босса, пауза, тяжёлое приземление.
   async startBoss() {
     const seg = this.bossSegment;
-    this.waveIndex = CONFIG.waves.length;
+    this.waveIndex = this.waves.length;
     this.waveCleared = false;
     this.bossActive = true;
     this.spawning = true;
@@ -380,8 +397,48 @@ export class BattleScene extends Phaser.Scene {
   }
 
   hitHero(e, t) {
+    const C = this.script.clutch;
+    if (C && !this.clutch && e.id === C.enemy) { this.startClutch(e, t, C); return; }
     t.damage(e.def.atk, { from: e });
     if (!t.alive) track('hero_death', { hero: t.id, wave: this.waveIndex + 1 });
+  }
+
+  // ---------- Сценарный Clutch (SPEC §3, config.script[N].clutch) ----------
+  // Первый удар мини-босса оставляет герою leaveHp × maxHp (ниже 25%; noLoseRuns не даёт упасть ниже 1 HP),
+  // сразу появляется лечащая искра; тап в окно Perfect/Good лечит героя и даёт Clutch (очки в шкалу удачи).
+  startClutch(e, t, C) {
+    this.clutch = { hero: t, left: C.retries };
+    const amount = t.hp - t.maxHp * C.leaveHp;
+    t.damage(amount > 0 ? amount : e.def.atk, { from: e, crit: true });
+    this.softShake();
+    track('clutch_setup', { hero: t.id, hp: Math.round(t.hpRatio * 100) + '%' });
+    this.time.delayedCall(450, () => this.spawnClutchSpark());
+  }
+
+  spawnClutchSpark() {
+    const c = this.clutch;
+    if (this.state !== 'fight' || !c?.hero.alive) return;
+    this.sparks.spawn(this.time.now, { kind: 'heal', target: c.hero });
+  }
+
+  onClutchSpark(result, x, y) {
+    const C = this.script.clutch, c = this.clutch, h = c.hero;
+    sfx.play(result === 'miss' ? 'spark_miss' : `spark_${result}`);
+    if (result === 'miss') {
+      // Не попали — искра появляется снова (retries раз): сцена Clutch не должна пропасть
+      if (c.left > 0 && h.alive) { c.left--; this.time.delayedCall(700, () => this.spawnClutchSpark()); }
+      return;
+    }
+    this.stats[result]++;
+    this.streak++;
+    const before = Math.round(h.hpRatio * 100);
+    h.heal(h.maxHp * C.heal);
+    this.score += C.score;
+    sfx.play('heal');
+    const fam = CONFIG.colors.fam.pistachio;
+    fx.ring(this, h.x, h.y - h.height * 0.5, { size: 260, tint: fam.l, ms: 520, depth: 5001 });
+    this.floatText(x, y - 56, `${CONFIG.text.clutch} +${C.score}`, '#c6f28a', 44);
+    track('clutch', { hero: h.id, result, hpBefore: before + '%', score: this.score });
   }
 
   updateEnemies(time, delta) {
@@ -612,7 +669,8 @@ export class BattleScene extends Phaser.Scene {
     return Math.min(s.comboMax, 1 + s.comboStep * Math.max(0, this.streak - 1));
   }
 
-  onSparkResult(result, x, y, dtMs, timeout) {
+  onSparkResult(result, x, y, dtMs, timeout, spark) {
+    if (spark?.kind === 'heal') { this.onClutchSpark(result, x, y); return; }
     this.stats[result]++;
     const s = CONFIG.sparks;
     if (!(result === 'miss' && timeout)) sfx.play(`spark_${result}`);
@@ -675,7 +733,8 @@ export class BattleScene extends Phaser.Scene {
       luck: result === 'win' ? Math.round(computeLuck(this.score, this.runType ?? 'normal').total) : 0,
     });
     // Итоги поверх боя (src/scenes/ResultScene.js): герои празднуют на фоне
-    const data = { result, score: this.score, type: this.runType ?? 'normal', from: this.hud.luckTarget() };
+    const chest = this.jump === 'result' ? { rarity: this.jumpChest } : this.script.chest ?? null;   // гарантированная награда по сценарию
+    const data = { result, score: this.score, type: this.runType ?? 'normal', from: this.hud.luckTarget(), chest, debug: this.jump === 'result' };
     this.time.delayedCall(CONFIG.result.delayMs, () => this.scene.launch('Result', data));
   }
 }

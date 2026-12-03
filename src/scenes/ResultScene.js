@@ -6,7 +6,7 @@ import { ensureTextures, ensurePlaque, css } from '../battle/textures.js';
 import * as fx from '../battle/fx.js';
 import { Chest } from '../ui/Chest.js';
 import { makeButton, popIn } from '../ui/Button.js';
-import { STATE, save, addGold, addItem, equip, owns } from '../state.js';
+import { STATE, save, addGold, addItem, equip, owns, completeRun } from '../state.js';
 
 // Итоги похода поверх боя (docs/TASK_meta.md п.3, числа — config.result).
 // Победа: Victory → золото счётчиком → шкала удачи из боя докручивается до итога → сундук по редкости
@@ -22,6 +22,15 @@ export function computeLuck(score, type = 'normal') {
   const meter = L.meterMax * fill;
   const extra = L.base + (L.typeBonus[type] ?? 0);
   return { fill, meter, total: Math.min(L.cap, meter + extra) };
+}
+
+// Сценарный сундук: итог удачи подгоняется под редкость награды (шкала не обгоняет сундук и не отстаёт от него):
+// не меньше порога этой редкости и меньше порога следующей
+export function fitLuck(total, rarity) {
+  const L = CONFIG.result.luck, i = RARITY_ORDER.indexOf(rarity);
+  const lo = i > 0 ? L.rarityAt[rarity] : 0, nextR = RARITY_ORDER[i + 1];
+  const hi = nextR ? L.rarityAt[nextR] - 1 : L.cap;
+  return Phaser.Math.Clamp(total, lo, hi);
 }
 
 export function rarityForLuck(luck, type = 'normal') {
@@ -95,6 +104,8 @@ export class ResultScene extends Phaser.Scene {
     const R = CONFIG.result, type = this.res.type ?? 'normal';
     const luck = computeLuck(this.res.score ?? 0, type);
     this.rarity = this.res.chest?.rarity ?? rarityForLuck(luck.total, type);
+    if (this.res.chest?.rarity) luck.total = fitLuck(luck.total, this.rarity);
+    luck.meter = Math.min(luck.meter, luck.total);
     this.itemId = this.res.chest?.item ?? rollItem(this.rarity);
     this.title(CONFIG.text.victory, '#ffe9a6');
     await this.wait(380);
@@ -336,7 +347,7 @@ export class ResultScene extends Phaser.Scene {
 
   finishButtons(item, dup = false) {
     const y = this.H * CONFIG.result.buttonsY, W = this.W;
-    const done = () => { STATE.run++; save(); this.leave(); };
+    const done = () => { if (!this.res.debug) completeRun(); this.leave(); };
     if (!item || dup || STATE.equipped[item.slot] === this.itemId) {
       popIn(this, makeButton(this, W / 2, y, { label: CONFIG.text.next, depth: 120, onTap: done }), 400);
       return;
