@@ -701,11 +701,12 @@ export class BattleScene extends Phaser.Scene {
     const bonus = this.sparkBonus();
     const mantle = this.loadout.costume === 'mantle';
     const dmg = Math.round(CONFIG.ult.damage * (mantle ? CONFIG.ult.mantleMul : 1) * (bonus ? CONFIG.abilities.sparkBonusMul : 1));
-    u.busyUntil = this.time.now + 2600;
+    // Лидер занят до конца ульты (её длина зависит от паузы на кат-ин и hit-stop) — освобождается по окончании
+    u.busyUntil = Infinity;
     anim.starfall(u, {
       targets, mantle, gold: bonus,
-      onStar: (t) => { if (t.alive) t.damage(dmg, { crit: true, from: u }); },
-    });
+      onStar: (t) => { if (t.alive) t.damage(dmg, { crit: true, from: u, big: true }); },
+    }).finally(() => { u.busyUntil = this.time.now + 150; });
     track('ability_cast', { hero: u.id, ability: mantle ? 'starfall_mantle' : 'starfall', targets: targets.length, sparkBonus: bonus });
     return true;
   }

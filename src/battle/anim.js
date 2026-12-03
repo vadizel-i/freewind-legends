@@ -1710,6 +1710,9 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     tw(u, { targets: a, oy: -6, sy: 1.04, sx: 0.98, rot: -3 * DEG, duration: c.raiseMs, ease: 'Sine.Out' }),
     tw(u, { targets: [tipGlow, tipCore], alpha: 0.95, duration: c.raiseMs, ease: 'Sine.Out' }),
   ]);
+  // Кат-ин: полоса с портретом и «Starfall!» поверх паузы боя (сцена CutIn)
+  const pk = s.textures.exists(`portrait_${u.tex}`) ? `portrait_${u.tex}` : `portrait_${u.def?.texture}`;
+  await cutIn(s, { y: band.top + band.h * c.cutin.y, portrait: pk, mantle });
   // Лучи из sky (мантия): мягкие диагональные полосы до пола
   const slant = c.slantDeg * DEG;
   const groundY = targets.length ? targets.reduce((m, t) => m + t.y, 0) / targets.length : u.y;
@@ -1781,6 +1784,35 @@ export async function starfall(u, { targets = [], onStar, mantle = false, gold =
     await tw(u, { targets: glowFx, outerStrength: 0, duration: 300, ease: 'Sine.In' });
     u.body.preFX?.remove(glowFx);
   }
+}
+
+// Кат-ин ульты: сцена s (бой или лаборатория) встаёт на паузу целиком — твины, часы, искры, волны, update;
+// поверх идёт сцена CutIn, по её окончании s продолжает с того же места (часы Phaser и твины считают delta,
+// искры — свои часы с потолком 100 мс на кадр, так что скачка времени после паузы нет).
+function cutIn(s, data) {
+  const mgr = s.scene;
+  if (!mgr.get('CutIn') || mgr.isActive('CutIn')) return Promise.resolve();
+  return new Promise((res) => {
+    mgr.pause();
+    mgr.launch('CutIn', { ...data, onDone: () => { if (s.sys.isPaused()) mgr.resume(); res(); } });
+    mgr.bringToTop('CutIn');
+  });
+}
+
+// Hit-stop всей сцены на ms (по часам игрового цикла: сцена на паузе своих часов не ведёт)
+function freezeScene(s, ms) {
+  if (ms <= 0 || s.sys.isPaused()) return Promise.resolve();
+  const game = s.game, t0 = game.loop.time;
+  s.scene.pause();
+  return new Promise((res) => {
+    const step = (time) => {
+      if (time - t0 < ms) return;
+      game.events.off('step', step);
+      if (s.sys.isPaused()) s.scene.resume();
+      res();
+    };
+    game.events.on('step', step);
+  });
 }
 
 // Магический круг на земле под юнитом (над затемнением, под самим юнитом): мягкий диск, два плоских кольца,

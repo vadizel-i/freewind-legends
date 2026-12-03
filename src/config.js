@@ -514,6 +514,7 @@ export const CONFIG = {
     retry: 'Tap to play again',
     tapChest: 'Tap!',
     ultUnlocked: 'Starfall unlocked!',   // [ПРЕДЛОЖЕНИЕ] плашка сценки ульты
+    ultCutin: 'Starfall!',               // [ПРЕДЛОЖЕНИЕ] надпись в кат-ине ульты (anim.starfall.cutin)
     equip: 'Equip',
     later: 'Later',
     equipped: 'Equipped',
@@ -1190,6 +1191,10 @@ export const CONFIG = {
     // стягиваются к навершию за sparkMs, свечение навершия растёт в tipGrow раз).
     starfall: {
       raiseMs: 400, lift: 12, holdMs: 0, shade: 0.45, shadeMs: 380, returnMs: 380,
+      // cutin — кат-ин (сцена CutIn поверх, бой на паузе): полоса h под углом angleDeg на высоте y (доля полосы сцены),
+      // въезд inMs (Back.Out), держится holdMs, выезд outMs; портрет portrait px, надпись font px; линии скорости
+      // lines (cream, lineAlpha); с мантией — feathers перьев в полосе и светлая розово-золотая гамма.
+      cutin: { inMs: 200, holdMs: 300, outMs: 170, y: 0.34, angleDeg: -9, h: 190, portrait: 172, font: 78, lines: 26, lineAlpha: 0.2, feathers: 8 },
       charge: { r: 92, ringAlpha: 0.75, discAlpha: 0.3, dots: 10, runes: 6, spinMs: 2600, sparks: 14, sparkMs: [260, 380], sparkSize: 18, tipGrow: 1.9, fadeMs: 500 },
       // [ПРЕДЛОЖЕНИЕ] Лидер из частей: посох над головой, обе руки вверх; поза держится до возврата.
       // staffDeg — наклон посоха на экране (почти вертикально). Своя — config.rig.<юнит>.poses.starfall.
