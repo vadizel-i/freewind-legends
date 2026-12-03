@@ -22,6 +22,7 @@ function fresh() {
     ultUnlocked: false,  // ульта «Звездопад» открывается победой над стражем (поход 3)
     hints: {},           // показанные подсказки первого раза: { id: true } (config.hints)
     inventory: [],
+    seenGear: [],        // вещи, которые игрок уже видел на экране снаряжения (точка «!» у кнопки в лагере)
     equipped,
     run: 1,        // номер следующего похода (1-based)
     chests: 0,     // сколько сундуков открыто
@@ -91,6 +92,8 @@ export const loadout = () => ({ ...STATE.equipped, look: STATE.look });
 // Множитель HP и урона героя от уровня (config.meta.levelMul за каждый уровень после первого)
 export const levelMul = (id) => 1 + CONFIG.meta.levelMul * ((STATE.levels[id] ?? 1) - 1);
 
+export const hasNewGear = () => STATE.inventory.some((id) => !STATE.seenGear.includes(id));
+export function markGearSeen() { STATE.seenGear = [...STATE.inventory]; save(); }
 export const owns = (itemId) => STATE.inventory.includes(itemId);
 export const isEquipped = (itemId) => STATE.equipped[CONFIG.items[itemId]?.slot] === itemId;
 

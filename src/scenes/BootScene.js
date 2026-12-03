@@ -50,6 +50,7 @@ export class BootScene extends Phaser.Scene {
       for (const key of [ch.closed, ch.open]) if (key) this.load.image(key, `assets/${key}.png`);
     }
     this.load.image('bg_camp', 'assets/bg_camp.jpg');
+    this.load.image('ui_socket', 'assets/ui_socket.png');   // гнездо кнопки снаряжения в лагере
     for (const bg of Object.values(CONFIG.backgrounds)) this.load.image(bg.key, bg.file);
     preloadMusic(this);
     preloadSfx(this);

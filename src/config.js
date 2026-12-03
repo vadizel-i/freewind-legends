@@ -750,7 +750,11 @@ export const CONFIG = {
     // идёт на своё место walkMs, над ним плашка с именем на plaqueMs. [ПРЕДЛОЖЕНИЕ] числа.
     join: { from: [0.22, 0.425], startScale: 0.5, delayMs: 700, walkMs: 1900, plaqueMs: 2300, plaqueY: 230 },
     upgrade: { costs: [30, 50, 80, 120], maxLevel: 5 },
-    button: { w: 440, h: 88, bottom: 56 },
+    // Верх (тихая зона TASK_hud) и низ лагеря, логические px (720×1558): плашка золота, заголовок Camp, знак звука;
+    // кнопка снаряжения (гнездо ui_socket с рюкзаком, точка «!» у новой вещи) и Adventure с подписью похода.
+    top: { gold: { x: 40, y: 26, w: 236, h: 86, coin: 104, coinX: 54, textX: 72, size: 40, stroke: 7 }, title: { size: 44, stroke: 8, lineW: 120, lineH: 4, lineY: 28 }, sound: 86, soundPad: 20 },
+    bag: { x: 100, w: 112, icon: 0.5, dot: 15 },
+    button: { w: 420, h: 84, x: 420, bottom: 80, size: 40, labelY: -9, subSize: 19, subY: 24, sub: 'Forest · Expedition' },
     sheet: { rowH: 104, topPad: 28 },
   },
 
@@ -856,14 +860,14 @@ export const CONFIG = {
     spark:   { text: 'Tap the spark!',   from: 1, slow: 0.5, r: 46, urgent: true },
     luck:    { text: 'Perfect = luck!',  from: 1, autoMs: 2500, r: 30, urgent: true },
     chest:   { text: 'Tap to open',      from: 1, r: 110 },
-    gear:    { text: 'New gear!',        from: 2, r: 52 },
+    gear:    { text: 'New gear!',        from: 2, r: 52, side: 'above', edge: 50 },   // над кнопкой снаряжения
     equip:   { text: 'Equip',            from: 2, r: 44 },
-    // go: над кнопкой Adventure стоит ряд карточек героев — плашка снизу, вплотную к кнопке (edge от центра кнопки), чтобы не закрывать карточки [ПРЕДЛОЖЕНИЕ]
-    go:      { text: 'Adventure!',       from: 2, r: 70, side: 'below', edge: 0 },
+    // gear / go: плашка над кнопкой (edge — от центра кнопки до плашки), кнопки снизу экрана [ПРЕДЛОЖЕНИЕ]
+    go:      { text: 'Adventure!',       from: 2, r: 70, side: 'above', edge: 50 },
     card:    { text: 'Use skill!',       from: 2, r: 70 },
     heal:    { text: 'Catch the heal!',  from: 2, r: 46, urgent: true },
-    // upgrade: плашка над карточкой, не на ней (edge от центра кнопки до плашки ≈ высота карточки ряда − полкнопки), иначе закрывает имя/уровень [ПРЕДЛОЖЕНИЕ]
-    upgrade: { text: 'Level up',         from: 3, r: 44, edge: 112 },
+    // upgrade: плашка под кнопкой апгрейда лидера, не на герое и не на плашке имени [ПРЕДЛОЖЕНИЕ]
+    upgrade: { text: 'Level up',         from: 3, r: 44, side: 'below', edge: 30 },   // под кнопкой лидера: земля, героя не закрывает
     ult:     { text: 'Starfall!',        from: 4, r: 70 },
   },
 

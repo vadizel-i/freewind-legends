@@ -307,7 +307,21 @@ function drawBadge(ctx, size, kind) {
   ctx.restore();
 }
 
+// Знак рюкзака (кнопка снаряжения в лагере): без диска, медь — корпус mid, клапан dark, пряжка мёдом
+function drawBag(ctx, size) {
+  const f = famCss('copper'), h = famCss('honey'), k = size / 128;
+  ctx.save(); ctx.scale(k, k); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  inked(ctx, () => { ctx.beginPath(); ctx.moveTo(40, 44); ctx.bezierCurveTo(40, 10, 88, 10, 88, 44); }, 'rgba(0,0,0,0)', 7);   // ручка
+  inked(ctx, () => { ctx.beginPath(); ctx.moveTo(26, 52); ctx.quadraticCurveTo(26, 40, 40, 40); ctx.lineTo(88, 40); ctx.quadraticCurveTo(102, 40, 102, 52); ctx.lineTo(106, 100); ctx.quadraticCurveTo(106, 114, 92, 114); ctx.lineTo(36, 114); ctx.quadraticCurveTo(22, 114, 22, 100); ctx.closePath(); }, f.m, 6);   // корпус
+  inked(ctx, () => { ctx.beginPath(); ctx.moveTo(26, 52); ctx.quadraticCurveTo(26, 40, 40, 40); ctx.lineTo(88, 40); ctx.quadraticCurveTo(102, 40, 102, 52); ctx.lineTo(104, 72); ctx.quadraticCurveTo(64, 88, 24, 72); ctx.closePath(); }, f.d, 6);   // клапан
+  inked(ctx, () => { ctx.beginPath(); ctx.roundRect(54, 74, 20, 22, 5); }, h.m, 5);   // пряжка
+  ctx.fillStyle = INK(); ctx.beginPath(); ctx.arc(64, 87, 3.2, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,243,214,0.28)'; ctx.beginPath(); ctx.ellipse(40, 98, 5, 10, 0, 0, 7); ctx.fill();   // блик на корпусе
+  ctx.restore();
+}
+
 export function ensureBadges(scene) {
+  canvasTex(scene, 'badge_bag', 128, 128, (ctx, w) => drawBag(ctx, w));
   for (const kind of Object.keys(GLYPH)) canvasTex(scene, `badge_${kind}`, 128, 128, (ctx, w) => drawBadge(ctx, w, kind));
 }
 

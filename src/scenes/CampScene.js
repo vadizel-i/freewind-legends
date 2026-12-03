@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import * as sfx from '../audio/sfx.js';
+import { isMuted, setMuted } from '../audio/sfx.js';
 import { playMusic } from '../audio/music.js';
 import { track } from '../analytics.js';
 import { Unit } from '../battle/Unit.js';
@@ -7,11 +8,10 @@ import * as formation from '../battle/formation.js';
 import { computeLayout } from '../battle/layout.js';
 import { ensureTextures, ensurePlaque, PLAQUE_PAD, css } from '../battle/textures.js';
 import { makeButton, popIn } from '../ui/Button.js';
-import { makeMuteButton } from '../ui/MuteButton.js';
 import { Hints } from '../ui/Hint.js';
 import * as anim from '../battle/anim.js';
 import { scriptFor } from '../script.js';
-import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins } from '../state.js';
+import { STATE, save, loadout, owns, equip, unequip, spendGold, takeJoins, hasNewGear, markGearSeen } from '../state.js';
 
 const FONT = '"Trebuchet MS", Verdana, sans-serif';
 const UI = 9000;          // слои интерфейса выше героев (глубина героя = его y)
@@ -62,20 +62,32 @@ export class CampScene extends Phaser.Scene {
 
     // Всё стоит прямо на картинке лагеря: Adventure у низа, герои по config.camp.stand
     const B = C.button;
-    this.btnY = this.H - safeBottom - B.bottom - B.h / 2;
+    this.btnY = this.H - safeBottom - B.bottom;   // центр Adventure и кнопки снаряжения: общая линия
 
     this.buildBackdrop();
     this.buildHeroes();
     this.buildTop();
     this.buildHeroRow();
-    this.adventure = makeButton(this, this.W / 2, this.btnY, { w: B.w, h: B.h, label: CONFIG.text.adventure, size: 40, depth: UI, onTap: () => this.openExpedition() });
+    this.buildGearButton();
+    this.adventure = makeButton(this, B.x, this.btnY, { w: B.w, h: B.h, label: CONFIG.text.adventure, size: B.size, depth: UI, onTap: () => this.openExpedition() });
+    this.adventure.label.y = B.labelY;
+    this.adventure.add(this.add.text(0, B.subY, `${B.sub} ${STATE.run}`, { fontFamily: FONT, fontStyle: 'bold', fontSize: `${B.subSize}px`, color: css(col.fam.honey.d), resolution: 2 }).setOrigin(0.5));
     popIn(this, this.adventure, 120);
     this.tweens.add({ targets: this.adventure, scale: 1.035, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut', delay: 900 });
-    this.events.once('shutdown', () => { this.heroes.forEach((u) => u.destroy()); });
+    // Ресайз (поворот, смена высоты игры): раскладка считается от H и safe-area — пересобираем сцену.
+    // Пока открыта шторка, выбор похода или идёт сценка героя — не трогаем (раскладка обновится при следующем входе)
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => { this.scale.off('resize', this.onResize, this); this.heroes.forEach((u) => u.destroy()); });
     this.hints = new Hints(this, this.hintTargets());
     this.cameras.main.fadeIn(420, 59, 42, 46);
     track('camp_enter', { run: STATE.run, gold: STATE.gold });
     if (this.joining.length) this.playJoins();
+  }
+
+  onResize() {
+    if (this.sheet || this.joining.length || this.scene.isActive('Expedition')) return;
+    if (this.scale.height === this.H && this.scale.width === this.W) return;
+    this.scene.restart();
   }
 
   // ---------- подсказки первого раза (src/ui/Hint.js) ----------
@@ -85,7 +97,7 @@ export class CampScene extends Phaser.Scene {
     const H = CONFIG.hints;
     const at = (id, x, y) => ({ x, y, r: H[id].r, side: H[id].side, edge: H[id].edge });   // side/edge — где стоит плашка (config.hints)
     return {
-      gear: () => null,   // [п.4] кнопка снаряжения
+      gear: () => (this.gearBtn ? at('gear', this.gearBtn.x, this.gearBtn.y) : null),               // кнопка снаряжения с рюкзаком
       equip: () => (this.sheet && this.equipBtn ? at('equip', this.equipBtn.x, this.sheetBody.body.y + this.equipBtn.y) : null),   // кнопка Equip в шторке
       go: () => at('go', this.adventure.x, this.adventure.y),                                        // кнопка Adventure
       upgrade: () => (this.upBtn ? at('upgrade', this.upBtn.x, this.upBtn.y) : null),             // кнопка апгрейда лидера
@@ -96,7 +108,7 @@ export class CampScene extends Phaser.Scene {
   offerHints() {
     const free = this.input.enabled && !this.sheet && !this.adventure.disabled && !this.joining.length;
     const weaponOwned = Object.keys(CONFIG.items).some((k) => CONFIG.items[k].slot === 'weapon' && owns(k));
-    this.hints.offer('gear', () => this.input.enabled && !this.sheet && !STATE.equipped.weapon && weaponOwned);
+    this.hints.offer('gear', () => this.input.enabled && !this.sheet && !STATE.equipped.weapon && weaponOwned && !!this.gearBtn);
     this.hints.offer('equip', () => !!this.sheet && this.sheetSlot === 'weapon' && !STATE.equipped.weapon);
     this.hints.offer('go', () => free && !!STATE.equipped.weapon && STATE.run === 2);
     const lead = Object.keys(CONFIG.heroes).find((id) => CONFIG.heroes[id].leader), lv = STATE.levels[lead] ?? 1, U = CONFIG.camp.upgrade;
@@ -269,18 +281,27 @@ export class CampScene extends Phaser.Scene {
     await this.pause(260);
   }
 
-  // ---------- верх: золото, Camp, звук ----------
+  // ---------- верх: золото, Camp, звук (тихая зона TASK_hud, числа — config.camp.top) ----------
   buildTop() {
-    const y = this.safeTop + CONFIG.hud.topPad + 30, P = PLAQUE_PAD, col = CONFIG.colors;
-    const txt = (x, str, size, color, ox = 0.5) => this.add.text(x, y, str, {
-      fontFamily: FONT, fontStyle: 'bold', fontSize: `${size}px`, color, stroke: css(col.ink), strokeThickness: 6, resolution: 2,
+    const T = CONFIG.camp.top, g = T.gold, P = PLAQUE_PAD, col = CONFIG.colors;
+    const y = this.safeTop + g.y + g.h / 2;
+    const txt = (x, str, size, color, stroke, ox = 0.5) => this.add.text(x, y, str, {
+      fontFamily: FONT, fontStyle: 'bold', fontSize: `${size}px`, color, stroke: css(col.ink), strokeThickness: stroke, resolution: 2,
     }).setOrigin(ox, 0.5).setDepth(UI + 2);
-    this.add.image(20 - P, y - 30 - P, ensurePlaque(this, 200, 60)).setOrigin(0).setDepth(UI + 1);
-    this.coin = this.add.image(20 + 28, y, 'badge_coin').setDisplaySize(44, 44).setDepth(UI + 2);
-    this.goldText = txt(20 + 62, String(STATE.gold), 30, css(col.fam.honey.l), 0);
-    this.add.image(this.W / 2 - 100 - P, y - 30 - P, ensurePlaque(this, 200, 60)).setOrigin(0).setDepth(UI + 1);
-    txt(this.W / 2, CONFIG.text.camp, 32, css(col.cream));
-    makeMuteButton(this, this.W - 20 - CONFIG.hud.mute.size / 2, y, UI + 2);
+    this.add.image(g.x - P, this.safeTop + g.y - P, ensurePlaque(this, g.w, g.h, 22)).setOrigin(0).setDepth(UI + 1);
+    this.coin = this.add.image(g.coinX, y, 'badge_coin').setDisplaySize(g.coin, g.coin).setDepth(UI + 2);
+    this.goldText = txt(g.x + g.textX, String(STATE.gold), g.size, css(col.cream), g.stroke, 0);
+    txt(this.W / 2, CONFIG.text.camp, T.title.size, css(col.fam.honey.l), T.title.stroke);
+    this.add.rectangle(this.W / 2, y + T.title.lineY, T.title.lineW, T.title.lineH, col.fam.honey.m).setDepth(UI + 2);
+    // Звук: значок badge_sound / badge_mute справа
+    const snd = this.add.image(this.W - T.soundPad - T.sound / 2, y, isMuted() ? 'badge_mute' : 'badge_sound').setDisplaySize(T.sound, T.sound).setDepth(UI + 2);
+    const hit = this.add.zone(snd.x, snd.y, T.sound * 1.5, T.sound * 1.5).setDepth(UI + 3).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', () => {
+      setMuted(!isMuted());
+      if (!isMuted()) sfx.play('ui_click');
+      snd.setTexture(isMuted() ? 'badge_mute' : 'badge_sound');
+      this.tweens.add({ targets: snd, scale: { from: snd.scale * 0.88, to: snd.scale }, duration: 180, ease: 'Back.Out' });
+    });
   }
 
   // Счётчик золота: докручивается до значения
@@ -291,7 +312,36 @@ export class CampScene extends Phaser.Scene {
   }
 
   // Тап по лидеру / кнопке снаряжения: пока шторка выбора вещи (экран Gear — UI3)
-  openGear() { if (this.camp.gear) this.openSheet('weapon'); }
+  openGear() {
+    if (!this.camp.gear || this.sheet || this.joining.length) return;
+    markGearSeen();
+    this.gearDot?.setVisible(false);
+    this.openSheet('weapon');
+  }
+
+  // Кнопка снаряжения (после похода 1): гнездо ui_socket слева внизу, внутри рюкзак; новая вещь — точка «!»
+  buildGearButton() {
+    this.gearBtn = null;
+    if (!this.camp.gear) return;
+    const Bg = CONFIG.camp.bag, col = CONFIG.colors, y = this.btnY, k = Bg.w / this.textures.get('ui_socket').getSourceImage().width;
+    const c = this.add.container(Bg.x, y).setDepth(UI);
+    c.add(this.add.image(0, Bg.w * 0.42, 'fx_glow').setTint(col.ink).setAlpha(0.55).setDisplaySize(Bg.w * 1.1, Bg.w * 0.3));   // мягкая тень
+    const sock = this.add.image(0, 0, 'ui_socket').setScale(k);
+    c.add(sock);
+    c.add(this.add.image(0, 2, 'badge_bag').setDisplaySize(Bg.w * Bg.icon * 1.4, Bg.w * Bg.icon * 1.4));
+    this.gearDot = this.add.container(Bg.w * 0.36, -sock.displayHeight * 0.36);
+    this.gearDot.add([this.add.circle(0, 0, Bg.dot, col.fam.rosewood.m).setStrokeStyle(3, col.ink), this.add.text(0, 0, '!', { fontFamily: FONT, fontStyle: 'bold', fontSize: '22px', color: css(col.cream), resolution: 2 }).setOrigin(0.5)]);
+    this.gearDot.setVisible(hasNewGear());
+    c.add(this.gearDot);
+    c.setSize(Bg.w * 1.5, sock.displayHeight * 1.5).setInteractive({ useHandCursor: true });
+    c.on('pointerdown', () => {
+      sfx.play('ui_click');
+      this.tweens.add({ targets: c, scale: 0.92, duration: 70, yoyo: true });
+      this.openGear();
+    });
+    this.tweens.add({ targets: this.gearDot, scale: 1.18, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+    this.gearBtn = c;
+  }
 
   // Применить надетое к лидеру в сцене
   applyGear() {
