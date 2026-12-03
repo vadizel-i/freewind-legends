@@ -88,7 +88,7 @@ export class CampScene extends Phaser.Scene {
   // тогда правится только соответствующая строка. Круг r — из config.hints.<id>.r.
   hintTargets() {
     const H = CONFIG.hints, G = CONFIG.camp.gear;
-    const at = (id, x, y) => ({ x, y, r: H[id].r });
+    const at = (id, x, y) => ({ x, y, r: H[id].r, side: H[id].side, edge: H[id].edge });   // side/edge — где стоит плашка (config.hints)
     return {
       gear: () => at('gear', this.W / 2 - (G.size + G.gap), this.gearY),                          // слот оружия в лагере
       equip: () => (this.sheet && this.equipBtn ? at('equip', this.equipBtn.x, this.sheetBody.body.y + this.equipBtn.y) : null),   // кнопка Equip в шторке

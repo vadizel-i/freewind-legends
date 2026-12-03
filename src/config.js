@@ -838,10 +838,12 @@ export const CONFIG = {
     chest:   { text: 'Tap to open',      from: 1, r: 110 },
     gear:    { text: 'New gear!',        from: 2, r: 52 },
     equip:   { text: 'Equip',            from: 2, r: 44 },
-    go:      { text: 'Adventure!',       from: 2, r: 70 },
+    // go: над кнопкой Adventure стоит ряд карточек героев — плашка снизу, вплотную к кнопке (edge от центра кнопки), чтобы не закрывать карточки [ПРЕДЛОЖЕНИЕ]
+    go:      { text: 'Adventure!',       from: 2, r: 70, side: 'below', edge: 0 },
     card:    { text: 'Use skill!',       from: 2, r: 70 },
     heal:    { text: 'Catch the heal!',  from: 2, r: 46, urgent: true },
-    upgrade: { text: 'Level up',         from: 3, r: 44 },
+    // upgrade: плашка над карточкой, не на ней (edge от центра кнопки до плашки ≈ высота карточки ряда − полкнопки), иначе закрывает имя/уровень [ПРЕДЛОЖЕНИЕ]
+    upgrade: { text: 'Level up',         from: 3, r: 44, edge: 112 },
     ult:     { text: 'Starfall!',        from: 4, r: 70 },
   },
 

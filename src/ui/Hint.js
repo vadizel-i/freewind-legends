@@ -117,7 +117,7 @@ export class Hint {
       g.lineStyle(4, this.col.cream, a * (1 - u)).strokeCircle(x, y, r * (1 + H.ringGrow * u));
     });
     // Плашка над целью (хвостик вниз); у верхнего края — под целью (хвостик вверх)
-    const edge = r * (1 + H.ringGrow * 0.5);
+    const edge = pos.edge ?? r * (1 + H.ringGrow * 0.5);   // edge — своё расстояние от центра цели до плашки (px), если кольцо мешает
     let above = y - edge - P.gap - P.tail - this.h / 2 > 10;
     if (pos.side) above = pos.side === 'above';
     const bob = Math.sin((this.t / P.bobMs) * Math.PI * 2) * P.bobPx;
